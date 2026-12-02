@@ -1,0 +1,103 @@
+---
+name: review
+description: Pha 3 - chấm bản dựng bằng một vai KHÁC, không phải vai đã dựng. Giao mỗi màn cho một agent soát riêng chỉ có quyền đọc, không có đường nào ghi file, và không biết vì sao Builder đã cắt chỗ nào. Trả về chỗ hở kèm bằng chứng theo cặp "dòng thiết kế ↔ dòng code", rồi gom thành một bảng.
+when_to_use: Sau khi đã dựng xong một màn hoặc một lô màn, hoặc khi cần rà một màn đã có code xem có thiếu gì so với bản thiết kế. Cũng dùng khi người dùng hỏi "màn này đã đủ chưa", "có thiếu gì so với thiết kế không".
+argument-hint: "<tên-màn> hoặc nhiều tên cách nhau bởi dấu cách"
+effort: high
+---
+
+# Pha 3 - Chấm bằng một vai khác
+
+Agent tự chấm bài mình **luôn** nói đủ. Không phải vì nó nói dối - mà vì nó đang đọc lại ý định của
+chính nó, không đọc code. Vì sao khoảng cách này là bắt buộc:
+[two-roles.md](../../references/two-roles.md).
+
+> **Luật đầu tiên của pha này, áp cho chính bạn.**
+> Nếu không mở được agent `parity-auditor` - không có công cụ sinh agent, plugin chưa nạp, hay vì
+> bất cứ lý do gì - thì **DỪNG và báo**: *"Pha 3 chưa chạy được vì không mở được vai soát."*
+>
+> **Đừng tự chấm rồi gọi đó là Pha 3.** Phiên này có `Write`, `Edit`, `Bash`, và nó vừa dựng (hoặc
+> vừa đọc) chính đoạn code đang cần chấm. Không có khoá nào của Claude Code ép pha này đi qua vai
+> soát - chỉ có luật này. Một Pha 3 giả còn tệ hơn không có Pha 3, vì sau đó người ta tin là đã
+> soát rồi.
+
+---
+
+## Làm gì
+
+Với **mỗi** màn trong `$ARGUMENTS`, mở một agent `parity-auditor` riêng. Nhiều màn thì mở **song
+song, trong cùng một lượt** - các màn độc lập nhau, không có lý do chạy nối đuôi.
+
+Mỗi agent nhận đúng **ba đường dẫn** và **không gì khác**:
+
+```
+1. file thiết kế của màn
+2. file (hoặc thư mục) code của màn
+3. parity-<màn>.md
+```
+
+Kèm theo bản mẫu giao việc: [templates/prompt-auditor.md](../../templates/prompt-auditor.md).
+
+**Không đưa cho nó:** lý lẽ của Builder, Danh sách lệch, lịch sử phiên dựng, hay câu "chỗ này cố ý
+để vậy". Biết là mất khoảng cách - và mất khoảng cách là mất toàn bộ giá trị của pha này.
+
+---
+
+## Vì sao là agent riêng, không phải `context: fork`
+
+Cả hai cách đều cho ngữ cảnh sạch. Khác nhau ở **quyền**:
+
+| | Thấy lịch sử phiên? | Ghi được file? |
+|---|---|---|
+| `context: fork` + `agent: Explore` | không | **có** - `Explore` vẫn có `Bash`, mà `Bash` ghi được |
+| `agents/parity-auditor.md` | không | **không** - chỉ `Read, Grep, Glob` |
+
+Vai soát phải **không có đường nào** sửa thứ nó đang chấm, kể cả đường vòng qua shell. Khai trong
+`tools:` của file agent là cách duy nhất làm được điều đó: `allowed-tools` ở skill **không hạn chế
+công cụ**, nó chỉ miễn hỏi phép (xem [docs/claude-code-features.md](../../docs/claude-code-features.md)).
+
+Hệ quả thực dụng: auditor **không chạy được** `check-parity.mjs`. Đúng như vậy - lệnh đó do phiên
+chính chạy, ở bước cuối.
+
+---
+
+## Auditor phải trả về gì
+
+Một dòng cho mỗi chỗ hở, và mỗi dòng phải có **cặp dòng**:
+
+```
+| mã | chỗ hở | thiết kế | code | mức |
+|----|--------|----------|------|-----|
+| B3 | bảng nhánh thiếu khoá REJECTED | design/x.html:72 | code/x.js:14 | nặng |
+```
+
+Không có cặp dòng thì không nhận - "hình như thiếu phần xử lý lỗi" là ý kiến, không phải phát hiện.
+
+Mức: **nặng** (sai luật, mất dữ liệu, hở quyền) · **vừa** (thiếu trạng thái, thiếu thông báo) ·
+**nhẹ** (chữ, khoảng cách).
+
+---
+
+## Gom kết quả
+
+1. Gộp mọi phát hiện vào **một** bảng, sắp theo mức rồi theo màn.
+2. Mỗi phát hiện ánh xạ về một dòng trong `parity-<màn>.md`: đổi trạng thái dòng đó thành
+   `MISSING` (lỗi, phải sửa) hoặc `DIFF` (hoá ra là cố ý - thì ghi vào Danh sách lệch).
+3. Phát hiện **không** có dòng tương ứng trong bảng là tin xấu hơn cả: bảng đã bỏ sót cả một mục.
+   Thêm dòng mới và ghi rõ là bảng đã hở ở đâu.
+
+Rồi chạy, ở phiên chính:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/check-parity.mjs" parity-<màn>.md
+```
+
+---
+
+## Pha 4 - việc này chưa xong
+
+Pha 3 đọc. **Pha 4 chạy.** Phần lớn chỗ thiếu chỉ lộ ra khi mở màn và bấm vào, không lộ ra khi đọc -
+nhất là trạng thái cũ còn sót lại sau một thao tác. Danh sách trạng thái bắt buộc mở nằm ở cuối bảng
+đối chiếu: [state-coverage.md](../../references/state-coverage.md).
+
+Đừng báo "đã xong" khi mới chấm xong phần đọc.

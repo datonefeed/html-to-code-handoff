@@ -1,0 +1,24 @@
+{
+  "name": "html-to-code-handoff",
+  "version": "0.2.0",
+  "description": "Chuyển bản thiết kế giao diện thành code frontend đúng và đủ hành vi: sinh bảng đối chiếu bằng script, dựng theo bảng, để một vai KHÁC chấm, rồi chạy và xem tận mắt từng trạng thái.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"tests/*.test.mjs\"",
+    "validate": "claude plugin validate . --profile directory",
+    "parity": "node scripts/check-parity.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT",
+  "author": "Phạm Thành Đạt",
+  "homepage": "https://github.com/datonefeed/html-to-code-handoff#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/datonefeed/html-to-code-handoff.git"
+  },
+  "bugs": {
+    "url": "https://github.com/datonefeed/html-to-code-handoff/issues"
+  }
+}

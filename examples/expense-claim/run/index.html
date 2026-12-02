@@ -1,0 +1,259 @@
+<!doctype html>
+<!--
+  PHA 4 trong trình duyệt - mở từng trạng thái của màn và BẤM vào nó.
+
+  Trang này CẦN một máy chủ tĩnh (trình duyệt chặn nạp mô-đun qua file://):
+
+      cd examples/expense-claim
+      npx --yes serve .        # hoặc:  python -m http.server 8000
+      # rồi mở http://localhost:3000/run/  (serve) hoặc :8000/run/  (python)
+
+  Đổi bản đang xem bằng tham số:  ?impl=code-before  ·  ?impl=design  ·  ?impl=../my/screen.js
+
+  Không có máy chủ thì dùng bản chạy bằng Node, không cần gì:  node run/walkthrough.mjs
+-->
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Bảng kê chi phí công tác - chạy thử</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f8fafc; --panel: #fff; --ink: #0f172a; --muted: #64748b;
+        --line: #e2e8f0; --warn: #b45309; --danger: #b91c1c; --accent: #0284c7;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root { --bg:#0f172a; --panel:#1e293b; --ink:#e2e8f0; --muted:#94a3b8;
+                --line:#334155; --warn:#fbbf24; --danger:#f87171; --accent:#38bdf8; }
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; padding: 16px; background: var(--bg); color: var(--ink);
+             font: 15px/1.5 ui-sans-serif, system-ui, "Segoe UI", sans-serif; }
+      h1 { font-size: 18px; margin: 0 0 4px; }
+      .hint { color: var(--muted); font-size: 13px; margin: 0 0 16px; }
+      .bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: end;
+             background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+             padding: 12px; margin-bottom: 16px; }
+      .bar label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+      select, button, input { font: inherit; padding: 6px 8px; border-radius: 7px;
+             border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
+      button { cursor: pointer; }
+      button[disabled] { opacity: .45; cursor: not-allowed; }
+      .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+               padding: 12px; margin-bottom: 16px; }
+      table { width: 100%; border-collapse: collapse; font-size: 14px; }
+      th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+      th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; }
+      td input { width: 90px; }
+      td input.wide { width: 100%; }
+      .tone-warn { color: var(--warn); }
+      .tone-danger { color: var(--danger); }
+      .err { color: var(--danger); font-size: 12px; }
+      .log { font: 13px/1.6 ui-monospace, Consolas, monospace; white-space: pre-wrap;
+             max-height: 220px; overflow: auto; }
+      .raw { font: 12px/1.5 ui-monospace, Consolas, monospace; color: var(--muted);
+             word-break: break-all; }
+      .foot { display: flex; gap: 8px; align-items: center; margin-top: 12px; }
+      @media (max-width: 560px) { td input { width: 70px; } }
+    </style>
+  </head>
+  <body>
+    <h1>Bảng kê chi phí công tác - chạy thử (Pha 4)</h1>
+    <p class="hint">
+      Đổi từng ô ở thanh trên và <strong>xem tận mắt</strong> màn đổi theo. Mọi thông báo và câu hỏi
+      lại hiện ở khung Nhật ký. Bản đang chạy: <code id="impl-name">…</code>
+    </p>
+
+    <div class="bar">
+      <label>Trạng thái bảng kê
+        <select id="status">
+          <option value="DRAFT">DRAFT - Nháp</option>
+          <option value="SUBMITTED">SUBMITTED - Chờ duyệt</option>
+          <option value="PAID">PAID - Đã thanh toán</option>
+        </select>
+      </label>
+      <label>Quyền sửa
+        <select id="canEdit"><option value="true">có</option><option value="false">không</option></select>
+      </label>
+      <label>Chế độ xem
+        <select id="viewState"><option value="normal">bình thường</option><option value="loading">đang tải</option></select>
+      </label>
+      <label>Dữ liệu mẫu
+        <select id="seed">
+          <option value="all">đủ 4 loại khoản chi</option>
+          <option value="empty">rỗng</option>
+          <option value="one">một dòng</option>
+        </select>
+      </label>
+      <button id="reset">Dựng lại màn</button>
+    </div>
+
+    <div class="panel">
+      <table>
+        <thead>
+          <tr><th>Khoản chi</th><th>Đề nghị</th><th>Duyệt</th><th>Loại</th><th>Tình trạng</th><th>Lý do</th><th></th></tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <p id="empty" hidden class="hint">Chưa có khoản chi nào. Thêm dòng để bắt đầu.</p>
+      <div class="foot">
+        <button id="add">Thêm dòng</button>
+        <button id="submit">Gửi duyệt</button>
+        <button id="cancel">Bỏ thay đổi</button>
+      </div>
+      <p class="raw" id="rendered"></p>
+      <p class="raw" id="footerline"></p>
+    </div>
+
+    <div class="panel">
+      <strong>Nhật ký</strong> <span class="hint">- thông báo, câu hỏi lại, và trạng thái trong máy</span>
+      <div class="log" id="log"></div>
+    </div>
+
+    <script type="module">
+      const params = new URLSearchParams(location.search)
+      const impl = params.get('impl') || 'code-before'
+      document.getElementById('impl-name').textContent = impl
+
+      const log = (s) => {
+        const el = document.getElementById('log')
+        el.textContent += s + '\n'
+        el.scrollTop = el.scrollHeight
+      }
+
+      /** Bản thiết kế: mã hành vi nằm trong <script type="text/x-prototype"> của file HTML. */
+      async function loadDesign() {
+        const html = await (await fetch('../design/expense-claim.html')).text()
+        const m = html.match(/<script[^>]*text\/x-prototype[^>]*>([\s\S]*?)<\/script\s*>/i)
+        if (!m) throw new Error('không thấy khối x-prototype')
+        return new Function(m[1] + '\n;return Screen;')()
+      }
+
+      async function loadImpl() {
+        if (impl === 'design') return loadDesign()
+        const path = impl === 'code-before' ? '../code-before/expense-claim.js' : impl
+        const mod = await import(path)
+        const Cls = mod.ExpenseClaimScreen ?? mod.default ?? mod.Screen
+        if (typeof Cls !== 'function') throw new Error(path + ' không xuất ra lớp màn')
+        return Cls
+      }
+
+      const SEEDS = {
+        all: () => [
+          { id: 1, expenseCode: 'TAXI', claimedAmount: 10, approvedAmount: 10, reason: '' },
+          { id: 2, expenseCode: 'HOTEL', claimedAmount: 10, approvedAmount: 4, reason: '' },
+          { id: 3, expenseCode: 'MEAL', claimedAmount: 10, approvedAmount: 14, reason: '' },
+          { id: 4, expenseCode: 'FLIGHT', claimedAmount: 10, approvedAmount: 10, reason: '', rejected: true },
+        ],
+        one: () => [{ id: 1, expenseCode: 'TAXI', claimedAmount: 10, approvedAmount: 10, reason: '' }],
+        empty: () => [],
+      }
+
+      let Cls = null
+      let screen = null
+
+      function build() {
+        const props = {
+          theme: 'light',
+          status: document.getElementById('status').value,
+          canEdit: document.getElementById('canEdit').value === 'true',
+          viewState: document.getElementById('viewState').value,
+        }
+        screen = new Cls(props)
+        screen.toast = (t) => log('thông báo: ' + t)
+        screen.confirm = (t) => log('HỎI LẠI:  ' + t)
+        screen.state.lines = SEEDS[document.getElementById('seed').value]()
+        screen.state.loading = props.viewState === 'loading'
+        log('--- dựng lại: ' + JSON.stringify(props) + ' ---')
+        draw()
+      }
+
+      const has = (n) => typeof screen[n] === 'function'
+      const safe = (n, ...a) => (has(n) ? screen[n](...a) : undefined)
+
+      function draw() {
+        const tbody = document.getElementById('rows')
+        tbody.innerHTML = ''
+        const lines = screen.state.lines
+        document.getElementById('empty').hidden = lines.length > 0
+        const readOnly = safe('isReadOnly') === true
+
+        for (const l of lines) {
+          const kind = safe('kindOf', l)
+          const cfg = has('configOf') ? screen.configOf(l) : undefined
+          const tr = document.createElement('tr')
+          const cell = (html) => {
+            const td = document.createElement('td')
+            td.innerHTML = html
+            tr.appendChild(td)
+            return td
+          }
+          cell(l.expenseCode)
+          cell(String(l.claimedAmount))
+          const amountCell = cell('')
+          const input = Object.assign(document.createElement('input'), {
+            type: 'number', value: String(l.approvedAmount), disabled: readOnly,
+          })
+          input.addEventListener('change', () => { safe('onAmountChange', l.id, input.value); draw() })
+          amountCell.appendChild(input)
+
+          const dmg = cell('')
+          const box = Object.assign(document.createElement('input'), {
+            type: 'checkbox', checked: !!l.rejected, disabled: readOnly,
+          })
+          box.addEventListener('change', () => { safe('onToggleRejected', l.id); draw() })
+          dmg.appendChild(box)
+
+          const tone = cfg?.tone === 'danger' ? 'tone-danger' : cfg?.tone === 'warn' ? 'tone-warn' : ''
+          cell(`<span class="${tone}">${cfg?.label ?? '?'} <small>(${kind})</small></span>`)
+
+          const why = cell('')
+          const reason = Object.assign(document.createElement('input'), {
+            className: 'wide', value: l.reason ?? '', disabled: readOnly,
+            placeholder: cfg?.needsReason ? 'bắt buộc' : '',
+          })
+          reason.addEventListener('input', () => { l.reason = reason.value; draw() })
+          why.appendChild(reason)
+
+          const act = cell('')
+          const del = Object.assign(document.createElement('button'), { textContent: 'Xoá', disabled: readOnly })
+          del.addEventListener('click', () => { safe('onRemoveRow', l.id); draw() })
+          act.appendChild(del)
+
+          tbody.appendChild(tr)
+          if (screen.state.errors?.[l.id]) {
+            const er = document.createElement('tr')
+            er.innerHTML = `<td colspan="7" class="err">${screen.state.errors[l.id]}</td>`
+            tbody.appendChild(er)
+          }
+        }
+
+        document.getElementById('rendered').textContent = 'render() -> ' + String(safe('render') ?? '(không có render())')
+        document.getElementById('footerline').textContent =
+          'footer() -> ' + String(safe('footer') ?? '(không có footer())') +
+          '   ·   canSave() -> ' + String(safe('canSave') ?? '(không có canSave())') +
+          '   ·   errors -> ' + JSON.stringify(screen.state.errors ?? {}) +
+          '   ·   expandedRowId -> ' + JSON.stringify(screen.state.expandedRowId ?? null) +
+          '   ·   dirty -> ' + String(screen.state.dirty)
+      }
+
+      document.getElementById('add').addEventListener('click', () => { safe('onAddRow'); draw() })
+      document.getElementById('submit').addEventListener('click', () => { safe('onSubmit'); draw() })
+      document.getElementById('cancel').addEventListener('click', () => { safe('onCancelAll'); draw() })
+      document.getElementById('reset').addEventListener('click', build)
+      for (const id of ['status', 'canEdit', 'viewState', 'seed']) {
+        document.getElementById(id).addEventListener('change', build)
+      }
+
+      try {
+        Cls = await loadImpl()
+        build()
+      } catch (err) {
+        log('KHÔNG NẠP ĐƯỢC "' + impl + '": ' + err.message)
+        log('Trang này cần một máy chủ tĩnh. Xem chú thích ở đầu file, hoặc chạy:')
+        log('  node run/walkthrough.mjs')
+      }
+    </script>
+  </body>
+</html>

@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    # Chạy trên CẢ ubuntu và windows. Lý do có windows: `suiteSha` băm BYTE THÔ của
+    # `tests/lib/skill-suite.mjs`, nên một lần nhận file CRLF là bài kiểm đỏ vì lý do không liên
+    # quan gì tới code. `.gitattributes` khoá LF cho mọi lần nhận file; công việc này là thứ canh
+    # rằng cái khoá đó còn tác dụng. Thiếu nó thì lỗi chỉ hiện trên máy người dùng, CI vẫn xanh.
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: [18, 20, 22]
+    defaults:
+      run:
+        # Git Bash trên windows-latest - để `test`, `grep`, `diff`, `rm` chạy được như nhau ở cả hai.
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      # Glob KHÔNG để trong ngoặc kép: shell bung nó thành danh sách file trước khi gọi Node.
+      # Như vậy bước này đúng ở mọi bản Node trong ma trận, không phụ thuộc việc bản đó có tự bung
+      # glob cho `--test` hay không. (Dạng thư mục `node --test tests/` KHÔNG dùng được: nó nhận
+      # cả `tests/lib/*.mjs` - vốn là thư viện dùng chung, không phải bài kiểm.)
+      - name: Chạy bài kiểm
+        run: node --test tests/*.test.mjs
+
+      # Mọi file tạm nằm trong `tmp-ci/` của chính kho, không dùng `/tmp`: trên Windows, Node
+      # hiểu `/tmp/x` là `C:\tmp\x` và thư mục đó không có.
+      - name: Thử script trên ví dụ
+        run: |
+          mkdir -p tmp-ci
+          node scripts/scan-design.mjs examples/expense-claim/design/expense-claim.html --out tmp-ci/parity.md --quiet
+          test -s tmp-ci/parity.md
+          node scripts/check-parity.mjs tmp-ci/parity.md --allow-todo
+
+      - name: Pha 4 chạy được trên cả hai bản
+        run: |
+          mkdir -p tmp-ci
+          node examples/expense-claim/run/walkthrough.mjs --impl code-before > tmp-ci/a.txt
+          node examples/expense-claim/run/walkthrough.mjs --impl design      > tmp-ci/b.txt
+          ! diff -q tmp-ci/a.txt tmp-ci/b.txt
+
+      # Hook là thứ chạy trên máy người dùng, mỗi lượt. Nó phải chạy được và LUÔN thoát 0.
+      # (Bộ kiểm có một bài chạy hook thật với 5 đầu vào xấu; bước này là lớp thứ hai, chạy
+      #  trên đúng thư mục ví dụ.)
+      - name: Hook chạy được và không bao giờ chặn
+        run: |
+          cd examples/expense-claim
+          node ../../scripts/scan-design.mjs design/expense-claim.html --out-auto --quiet
+          node ../../hooks/parity-reminder.mjs > hook.json
+          echo "exit=$?"
+          grep -q systemMessage hook.json
+          rm -f hook.json parity-expense-claim.md
+
+  # Trình validate của Claude Code bắt được những thứ bài kiểm của repo không biết:
+  # khoá lạ trong manifest, skill không nạp được, hook trỏ vào file không có.
+  # Nó không có trên runner mặc định, nên bước này bỏ qua khi không tìm thấy lệnh.
+  plugin-manifest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: claude plugin validate
+        run: |
+          if command -v claude >/dev/null 2>&1; then
+            claude plugin validate . --profile directory
+          else
+            echo "Không có lệnh claude trên runner - bỏ qua bước này."
+            echo "Chạy tay trước khi gửi: claude plugin validate . --profile directory"
+          fi

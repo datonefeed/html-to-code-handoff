@@ -1,0 +1,116 @@
+---
+name: method
+description: Phương pháp chuyển bản thiết kế giao diện (HTML, bản xuất từ công cụ thiết kế, ảnh chụp màn) thành code frontend ĐÚNG và ĐỦ hành vi, không bỏ sót âm thầm. Bốn pha - kiểm kê, dựng, chấm bằng một vai khác, chạy và xem tận mắt - cùng năm trạng thái phân biệt "phải sửa" với "chờ người quyết". Dùng khi nhận handoff thiết kế, convert mockup hay prototype sang React/Vue/Svelte/HTML, dựng lại một màn theo bản thiết kế mới, hoặc rà một màn đã code xem có thiếu gì so với thiết kế.
+when_to_use: Khi người dùng nhắc design handoff, bàn giao thiết kế, convert thiết kế, mockup sang code, bản thiết kế HTML, prototype sang code, parity, kiểm kê màn, thiếu hành vi, đối chiếu thiết kế với code - hoặc khi người dùng đưa một file .html/ảnh chụp màn và bảo dựng lại thành code.
+effort: medium
+---
+
+# Chuyển thiết kế thành code - đúng và đủ
+
+Mục tiêu KHÔNG phải "làm hộ 100%" (bất khả). Mục tiêu là **không có gì bị bỏ sót âm thầm**: mọi chỗ
+khó, chỗ thiếu, chỗ mơ hồ phải nổi lên thành một dòng có mã, cho người quyết.
+
+Bốn lý do việc này hay thiếu - cả bốn đều không sửa được bằng cách "cố gắng hơn":
+
+1. **Copy giao diện, quên hành vi.** Markup là vỏ; luật nằm trong mã hành vi hoặc trong đặc tả.
+2. **Bản dựng sạch không chứng minh bản dựng đủ.** Gần như mọi chỗ thiếu đều biên dịch sạch.
+3. **Agent tự chấm bài mình luôn nói đủ.** Phải tách người làm khỏi người chấm.
+4. **Một nút, nhiều hành vi theo loại.** Phủ được 3 trong 4 loại rồi tưởng xong.
+
+Vì vậy quy trình có **4 pha** và **2 vai**, và bước kiểm kê đi TRƯỚC bước viết code.
+
+---
+
+## Bốn pha - mỗi pha một lệnh
+
+Làm **một màn một lượt**. Gộp nhiều màn là chỗ đầu tiên bị rút gọn.
+
+| Pha | Lệnh | Ai làm | Ra cái gì |
+|---|---|---|---|
+| 1. KIỂM KÊ | `/html-to-code-handoff:scan <file>` | Builder | `parity-<màn>.md` đã điền hành vi đúng |
+| 2. DỰNG | `/html-to-code-handoff:convert <màn>` | Builder | code + Danh sách lệch |
+| 3. CHẤM | `/html-to-code-handoff:review <màn>` | **Auditor - vai khác** | chỗ hở, kèm cặp dòng |
+| 4. CHẠY | mở từng trạng thái, xem tận mắt | người | tích vào danh sách cuối bảng |
+
+**Dừng sau Pha 1 cho người xem bảng.** Bảng sai thì code sai theo, sửa sau đắt hơn nhiều.
+
+Gõ lệnh của pha đang cần; không cần đọc hết tài liệu trước.
+
+---
+
+## Năm trạng thái - phân biệt "phải sửa" với "chờ người quyết"
+
+| | Nghĩa | Đi đâu |
+|---|---|---|
+| `DONE` | đã dựng và đã đối chiếu | - |
+| `MISSING` | code **thiếu hoặc làm khác** thiết kế, **không cố ý** | việc **phải sửa** |
+| `DIFF` | lệch **có chủ ý** | Danh sách lệch - người quyết |
+| `BLOCKED` | chờ phía máy chủ / chờ câu trả lời | Danh sách lệch - người quyết |
+| `TODO` | chưa làm | - |
+
+Tách `MISSING` khỏi `DIFF` là việc đáng làm: rà một màn đã có code thì phần lớn chỗ lệch là **lỗi**,
+không phải lựa chọn. Gộp hai thứ làm một thì người quyết phải lọc tay cả chục dòng mới thấy vài
+dòng chết người.
+
+---
+
+## Nguồn hành vi - đọc đúng một file
+
+Thiết kế ở dạng nào thì luật nằm ở chỗ khác nhau:
+
+| Thiết kế của bạn | Đọc |
+|---|---|
+| HTML có mã hành vi nhúng (bản mẫu sống) | [source-embedded-behaviour.md](../../references/source-embedded-behaviour.md) |
+| HTML tĩnh, không có mã hành vi | [source-static-mockup.md](../../references/source-static-mockup.md) |
+| Ảnh chụp màn, file công cụ thiết kế, không có mã | [source-image-only.md](../../references/source-image-only.md) |
+
+Ba kỹ thuật bắt chỗ thiếu: [behaviour-inventory.md](../../references/behaviour-inventory.md) - liệt
+kê mọi phần tử bấm được rồi truy ra hành vi thật, quét bảng nhánh (mỗi khoá là một biến thể), lập ma
+trận hành vi theo biến thể và **không để ô trống**.
+
+Màn không đứng một mình: [cross-screen.md](../../references/cross-screen.md).
+Màn **đã có code rồi** thì làm chế độ bổ sung, không dựng lại:
+[existing-screen.md](../../references/existing-screen.md).
+
+> Khi đang chạy trong Claude Code, đường dẫn tuyệt đối của các file trên là
+> `${CLAUDE_PLUGIN_ROOT}/references/<tên>.md`.
+
+---
+
+## Hai công cụ - chúng không chấm đúng sai
+
+| Lệnh | Làm gì | Mã thoát |
+|---|---|---|
+| `node "${CLAUDE_PLUGIN_ROOT}/scripts/scan-design.mjs" <file.html> [--out f.md] [--json]` | sinh khung bảng đối chiếu | 0 / 1 khi không đọc được file |
+| `node "${CLAUDE_PLUGIN_ROOT}/scripts/check-parity.mjs" <parity.md> [--allow-todo]` | kiểm bảng đã điền | 0 dùng được / 1 còn hở / 2 lỗi file |
+
+Cả hai là Node thuần, không cài gì thêm. Chúng chỉ làm cho chỗ hở **không trốn được**. Giới hạn của
+bộ dò (và khi nào đừng tin nó): [limitations.md](../../references/limitations.md).
+
+---
+
+## Mẫu dùng ngay
+
+| File | Dùng khi |
+|---|---|
+| [parity-table.md](../../templates/parity-table.md) | viết bảng bằng tay, hoặc thiết kế không phải HTML |
+| [prompt-builder.md](../../templates/prompt-builder.md) | giao việc Pha 1 + Pha 2 cho người/agent khác |
+| [prompt-auditor.md](../../templates/prompt-auditor.md) | giao việc Pha 3 cho một vai khác |
+| [missing-behaviour-checklist.md](../../templates/missing-behaviour-checklist.md) | 12 chỗ hay thiếu, rà trước khi báo xong |
+| [handoff-profile.md](../../templates/handoff-profile.md) | điền một lần cho mỗi dự án |
+
+---
+
+## Thử trước khi tin
+
+`examples/expense-claim/` có một màn biểu mẫu + bảng, kèm một bản code **đã cài sẵn bốn chỗ
+thiếu** mà mọi công cụ đo đều cho điểm xanh - trong đó có **một chỗ chỉ lộ ra khi chạy**, không lộ
+ra khi đọc. Làm theo `examples/expense-claim/README.md` (nhớ làm trên một bản sao).
+
+---
+
+## Không dùng khi
+
+- Đang **thiết kế lại** giao diện, không phải chuyển thiết kế sẵn có thành code.
+- Chỉ sửa chữ, đổi màu, chỉnh khoảng cách một chỗ. Lập bảng cho việc đó là phí.
+- Dựng trang tĩnh thuần không có trạng thái, không có biến thể, không có quyền.

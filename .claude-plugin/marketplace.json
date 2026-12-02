@@ -1,0 +1,17 @@
+{
+  "name": "handoff-marketplace",
+  "description": "Công cụ chuyển thiết kế giao diện sang code mà không bỏ sót hành vi.",
+  "owner": {
+    "name": "Phạm Thành Đạt",
+    "url": "https://github.com/datonefeed"
+  },
+  "plugins": [
+    {
+      "name": "html-to-code-handoff",
+      "source": "./",
+      "description": "Chuyển bản thiết kế giao diện thành code frontend đúng và đủ hành vi: sinh bảng đối chiếu bằng script, dựng theo bảng, để một vai KHÁC chấm, rồi chạy và xem tận mắt từng trạng thái.",
+      "license": "MIT",
+      "homepage": "https://github.com/datonefeed/html-to-code-handoff"
+    }
+  ]
+}

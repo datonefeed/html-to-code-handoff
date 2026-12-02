@@ -1,0 +1,17 @@
+{
+  "description": "Nhắc khi bảng đối chiếu còn dòng chưa xong. Chỉ cảnh báo, không bao giờ chặn, không ghi vào dự án.",
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/parity-reminder.mjs\"",
+            "timeout": 5,
+            "statusMessage": "Soát bảng đối chiếu"
+          }
+        ]
+      }
+    ]
+  }
+}

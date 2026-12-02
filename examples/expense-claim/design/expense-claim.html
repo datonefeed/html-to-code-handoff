@@ -1,0 +1,221 @@
+<!doctype html>
+<!--
+  BẢN THIẾT KẾ MẪU - "Bảng kê chi phí công tác".
+  Đây là kiểu nguồn "bản mẫu sống": markup + MÃ HÀNH VI nhúng. Nghiệp vụ nằm trong <script>,
+  KHÔNG nằm trong markup. Dùng file này để thử skill: xem references/source-embedded-behaviour.md
+-->
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <title>Bảng kê chi phí công tác</title>
+  </head>
+  <body>
+    <main class="screen" data-screen="expense-claim">
+      <header class="screen-head">
+        <h1>Bảng kê chi phí công tác</h1>
+        <span class="status-pill" data-field="status">Nháp</span>
+        <button type="button" data-action="print">In bảng kê</button>
+        <button type="button" data-action="submit">Gửi duyệt</button>
+      </header>
+
+      <section class="head-form">
+        <label>Mã bảng kê<input name="claimCode" type="text" readonly /></label>
+        <label>Ngày nộp<input name="submittedOn" type="date" required /></label>
+        <label
+          >Phòng ban
+          <select name="departmentId" required>
+            <option value="">-- Chọn phòng ban --</option>
+          </select>
+        </label>
+        <label>Người đề nghị<input name="claimantName" type="text" required /></label>
+        <label>Mã chuyến đi<input name="tripRef" type="text" /></label>
+        <label>Ghi chú<textarea name="note" rows="2"></textarea></label>
+      </section>
+
+      <section class="lines">
+        <table>
+          <thead>
+            <tr>
+              <th>Khoản chi</th>
+              <th>Đề nghị</th>
+              <th>Duyệt</th>
+              <th>Tình trạng dòng</th>
+              <th>Lý do</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="line-rows"></tbody>
+        </table>
+        <button type="button" data-action="add-row">Thêm dòng</button>
+        <p class="empty-state" hidden>Chưa có khoản chi nào. Thêm dòng để bắt đầu.</p>
+      </section>
+
+      <footer class="screen-foot" hidden>
+        <span data-field="footerNote">Có thay đổi chưa lưu</span>
+        <button type="button" data-action="cancel-all">Bỏ thay đổi</button>
+        <button type="button" data-action="save">Lưu</button>
+      </footer>
+    </main>
+
+    <script
+      type="text/x-prototype"
+      data-props='{"theme":"light","viewState":"normal","canEdit":true,"status":"DRAFT"}'
+    >
+      /**
+       * Hành vi của màn. MỌI luật nghiệp vụ nằm ở đây - markup phía trên chỉ là vỏ.
+       */
+
+      /* Mỗi khoá là MỘT biến thể khoản chi phải phủ. Bỏ sót một khoá là bỏ sót một luật. */
+      const rowKindConfig = {
+        FULL: { label: 'Duyệt đủ', needsReason: false, editableAmount: true, tone: 'neutral' },
+        CUT: { label: 'Cắt bớt', needsReason: true, editableAmount: true, tone: 'warn' },
+        OVER: { label: 'Duyệt vượt', needsReason: true, editableAmount: true, tone: 'warn' },
+        REJECTED: { label: 'Bị loại', needsReason: true, editableAmount: false, tone: 'danger' },
+      }
+
+      const statusConfig = {
+        DRAFT: { label: 'Nháp', canSubmit: true, canEditLines: true },
+        SUBMITTED: { label: 'Chờ duyệt', canSubmit: false, canEditLines: false },
+        PAID: { label: 'Đã thanh toán', canSubmit: false, canEditLines: false },
+      }
+
+      class Screen {
+        constructor(props) {
+          this.props = props
+          this.state = {
+            lines: [],
+            dirty: false,
+            errors: {},
+            expandedRowId: null,
+            loading: props.viewState === 'loading',
+          }
+        }
+
+        canEditPerm() {
+          return this.props.canEdit !== false
+        }
+
+        isReadOnly() {
+          if (!this.canEditPerm()) return true
+          return !statusConfig[this.props.status].canEditLines
+        }
+
+        /** Tình trạng dòng suy từ số đề nghị / số duyệt, trừ khi người duyệt đánh dấu loại. */
+        kindOf(line) {
+          if (line.rejected) return 'REJECTED'
+          if (line.approvedAmount < line.claimedAmount) return 'CUT'
+          if (line.approvedAmount > line.claimedAmount) return 'OVER'
+          return 'FULL'
+        }
+
+        onAmountChange(lineId, value) {
+          if (this.isReadOnly()) return
+          const amount = Number(value)
+          const line = this.state.lines.find((l) => l.id === lineId)
+          const kind = this.kindOf({ ...line, approvedAmount: amount })
+          if (!rowKindConfig[kind].editableAmount) {
+            this.toast('Khoản bị loại không sửa được số duyệt, bỏ đánh dấu loại trước.')
+            return
+          }
+          if (amount < 0) {
+            this.state.errors[lineId] = 'Số duyệt không được âm'
+          } else {
+            delete this.state.errors[lineId]
+          }
+          line.approvedAmount = amount
+          this.markDirty()
+        }
+
+        onToggleRejected(lineId) {
+          if (this.isReadOnly()) return
+          const line = this.state.lines.find((l) => l.id === lineId)
+          line.rejected = !line.rejected
+          this.markDirty()
+        }
+
+        onAddRow() {
+          if (this.isReadOnly()) return
+          this.state.lines.push({ id: Date.now(), expenseCode: '', claimedAmount: 0, approvedAmount: 0, reason: '' })
+          this.markDirty()
+        }
+
+        /**
+         * Bỏ một dòng phải DỌN luôn trạng thái gắn theo dòng đó: lỗi đang treo và ô ghi chú đang
+         * mở đều lưu theo id. Không dọn thì lỗi của một dòng không còn tồn tại vẫn chặn nút Lưu,
+         * mà người dùng không còn dòng nào để sửa.
+         */
+        onRemoveRow(lineId) {
+          if (this.isReadOnly()) return
+          this.state.lines = this.state.lines.filter((l) => l.id !== lineId)
+          delete this.state.errors[lineId]
+          if (this.state.expandedRowId === lineId) this.state.expandedRowId = null
+          this.markDirty()
+        }
+
+        onToggleNote(lineId) {
+          this.state.expandedRowId = this.state.expandedRowId === lineId ? null : lineId
+        }
+
+        /** Mọi dòng cần lý do mà bỏ trống thì chặn gửi - đây là luật, không phải gợi ý. */
+        validate() {
+          const missing = this.state.lines.filter((l) => {
+            const cfg = rowKindConfig[this.kindOf(l)]
+            return cfg.needsReason && !String(l.reason || '').trim()
+          })
+          return missing
+        }
+
+        onSubmit() {
+          if (!statusConfig[this.props.status].canSubmit) return
+          const missing = this.validate()
+          if (missing.length > 0) {
+            this.toast('Còn ' + missing.length + ' dòng chưa ghi lý do.')
+            return
+          }
+          this.confirm('Gửi bảng kê đi duyệt?')
+        }
+
+        /** Bỏ thay đổi là thao tác mất dữ liệu: phải hỏi lại khi đang có thay đổi chưa lưu. */
+        onCancelAll() {
+          if (!this.state.dirty) return
+          this.confirm('Bỏ toàn bộ thay đổi chưa lưu?')
+        }
+
+        markDirty() {
+          if (this.isReadOnly()) return
+          this.state.dirty = true
+        }
+
+        /** Nút Lưu chỉ sáng khi CÓ thay đổi và KHÔNG còn ô nào đang lỗi. */
+        canSave() {
+          return this.state.dirty && Object.keys(this.state.errors).length === 0
+        }
+
+        /** Thanh chân màn: chỉ hiện khi có thay đổi chưa lưu, và nói rõ vì sao chưa lưu được. */
+        footer() {
+          if (!this.state.dirty) return ''
+          const blocked = Object.keys(this.state.errors).length
+          if (blocked > 0) {
+            return '<footer>Còn ' + blocked + ' ô đang lỗi<button disabled>Lưu</button></footer>'
+          }
+          return '<footer>Có thay đổi chưa lưu<button>Lưu</button></footer>'
+        }
+
+        toast(text) {
+          console.log('[toast]', text)
+        }
+
+        confirm(text) {
+          console.log('[confirm]', text)
+        }
+
+        render() {
+          if (this.state.loading) return '<div class="skeleton">Đang tải…</div>'
+          if (this.state.lines.length === 0) return '<p class="empty-state">Chưa có khoản chi nào.</p>'
+          if (!this.canEditPerm()) return '<div class="banner">Chỉ xem - bạn không có quyền sửa bảng kê.</div>'
+          return '<table></table>'
+        }
+      }
+    </script>
+  </body>
+</html>

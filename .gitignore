@@ -1,0 +1,30 @@
+# Phụ thuộc và rác hệ điều hành
+node_modules/
+.DS_Store
+Thumbs.db
+
+# Thông tin đăng nhập - không bao giờ được vào kho
+.env
+.env.*
+*.pem
+*.key
+*.p12
+
+# Kết quả chạy, file tạm
+tmp/
+tmp-ci/
+out/
+coverage/
+.cache/
+*.log
+
+# Kết quả chạy eval: sinh lại mỗi lần chạy, kèm dấu thời gian
+evals/*/results/
+evals/results/
+
+# Bảng đối chiếu sinh ra lúc làm việc - thuộc về dự án của người dùng, không thuộc repo này
+parity-*.md
+!templates/parity-table.md
+# ...nhưng bảng mẫu trong examples/ PHẢI vào git: nó là thứ duy nhất cho thấy một bảng
+# đã điền xong trông ra sao.
+!examples/**/parity-*.md
