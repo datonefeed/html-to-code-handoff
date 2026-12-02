@@ -53,6 +53,13 @@ SKILL.md ở gốc.
   `8` - đúng kịch bản duy nhất làm lộ ra chỗ thiếu thứ tư. Mã không khớp nay báo lỗi và thoát 2
   thay vì in một bản ghi rỗng.
 
+- **`.gitattributes` neo lại mẫu bỏ qua bảng đối chiếu - và tag `v0.2.0` đã được dời.** Mẫu cũ
+  `parity-*.md` không có dấu `/` nên khớp ở **mọi độ sâu** và nuốt luôn `agents/parity-auditor.md`.
+  Commit đầu đẩy lên GitHub vì thế **thiếu hẳn agent của gói**, và tag `v0.2.0` từng trỏ vào đúng
+  commit đó; nay tag đã dời sang commit có đủ file. Nguy hiểm ở chỗ **không có gì đỏ**:
+  `claude plugin validate` đọc đĩa chứ không đọc git nên vẫn liệt kê đủ agent, CI vẫn xanh. Chỉ lộ
+  ra khi cài thật từ GitHub rồi thấy `Agents (0)`. Mẫu nay neo rõ: `/parity-*.md` và
+  `examples/*/parity-*.md`.
 - **`.gitattributes` khoá LF (`* text=auto eol=lf`), và CI chạy thêm trên `windows-latest`.**
   Bài kiểm `suiteSha` băm BYTE THÔ của `tests/lib/skill-suite.mjs`. Không có `.gitattributes`,
   Git for Windows (mặc định `core.autocrlf=true`) trả về file CRLF, sha lệch, và bài kiểm đỏ ngay
