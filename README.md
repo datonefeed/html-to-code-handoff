@@ -72,7 +72,7 @@ claude plugin marketplace add datonefeed/html-to-code-handoff
 claude plugin install html-to-code-handoff@handoff-marketplace
 ```
 
-One step, Claude Code 2.1.292+ — inside a session:
+One step, Claude Code 2.1.275+ — inside a session:
 
 ```
 /plugin install html-to-code-handoff --marketplace datonefeed/html-to-code-handoff
@@ -161,6 +161,13 @@ Each arrow is **one line of suggested text**, never an automatic call. Turn the 
 with `PLUGIN_TRIO_HINTS=0`. File formats: [docs/interop.md](docs/interop.md) — identical in all
 three repos. Install all three: [datonefeed/claude-plugins](https://github.com/datonefeed/claude-plugins).
 
+> **About the cross-plugin hints.** `PLUGIN_TRIO_HINTS=0` turns off the **generated hint line**.
+> It does not remove the prose in the skill that says a next step exists — that is instruction for
+> the model, not a switch. Set the variable in the shell environment you launch Claude Code from.
+>
+> **Do not register two marketplaces for the same plugin.** Pick **one**: either this repo's own
+> marketplace, or the shared `datonefeed/claude-plugins`.
+
 ## Design sources
 
 | Source | Reference |
@@ -192,9 +199,8 @@ Turn it off: `/plugin disable html-to-code-handoff`, or delete `hooks/hooks.json
 
 ## Limits — read this before trusting it
 
-- **The scanner matches text patterns, not a parsed syntax tree.** It reads roughly 90% of real
-  prototypes and fails *visibly* (odd rows in the table) rather than silently. See
-  [references/beyond-grep.md](references/limitations.md).
+- **The scanner matches text patterns, not a parsed syntax tree.** It fails *visibly* (odd rows in the table) rather than silently. See
+  [references/limitations.md](references/limitations.md).
 - **It only reads the design.** It cannot tell you your code is complete. It makes gaps impossible
   to hide; it does not find them for you.
 - **A green `check-parity` means the table has no holes.** It does not mean the screen is done.

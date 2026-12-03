@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import {
@@ -169,7 +169,12 @@ test('trạng thái MISSING là việc phải sửa, không cần có mặt ở 
   const r = parseParity(text)
   assert.deepEqual(r.issues, [], 'MISSING không đòi khai báo ở Danh sách lệch')
   assert.equal(r.missing.length, 1)
-  assert.equal(runCli(writeTemp('missing.md', text)), 0)
+
+  /* Tới v0.3.0 bài kiểm này đòi mã thoát 0 - tức nó KHOÁ CỨNG đúng hành vi sai, và vì vậy không
+     ai phát hiện ra rằng `MISSING` chẳng chặn gì trong khi mọi trang tài liệu gọi nó là "việc
+     phải sửa". Một bài kiểm đóng đinh hành vi sai còn tệ hơn không có bài kiểm nào. */
+  assert.equal(runCli(writeTemp('missing.md', text)), 1, 'MISSING phải làm đỏ')
+  assert.equal(runCli(writeTemp('missing.md', text), '--allow-missing'), 0)
 })
 
 test('checklist state được nhắc NGAY CẢ khi bảng đã đạt', () => {
@@ -263,7 +268,8 @@ test('mã truy vết: đọc được @parity trong nhiều loại file', () => 
     'src/khong-phai-code.txt': '// @parity: M99\n',
     'node_modules/x/d.js': '// @parity: M98\n',
   })
-  const found = scanTraceCodes(dir)
+  const { codes: found, scanError } = scanTraceCodes(dir)
+  assert.equal(scanError, null)
   assert.deepEqual([...found.keys()].sort(), ['BEH-7', 'M1', 'M2'])
   assert.ok(!found.has('M99'), 'file không phải code thì không quét')
   assert.ok(!found.has('M98'), 'node_modules phải bị bỏ qua')
@@ -272,7 +278,7 @@ test('mã truy vết: đọc được @parity trong nhiều loại file', () => 
 test('mã truy vết: mã trong code mà bảng không có là LỖI', () => {
   const rows = [{ id: 'M1', status: 'DONE' }]
   const traces = new Map([['M1', [{ file: 'a.js', line: 1 }]], ['M99', [{ file: 'b.js', line: 2 }]]])
-  const r = compareTrace(rows, traces)
+  const r = compareTrace(rows, { codes: traces, scanError: null })
   assert.deepEqual(r.orphanCodes.map((o) => o.id), ['M99'])
   assert.equal(r.untracedRows.length, 0)
 })
@@ -282,7 +288,7 @@ test('mã truy vết: dòng DONE không có mã nào trong code là NHẮC', () 
     { id: 'M1', status: 'DONE' },
     { id: 'M2', status: 'DONE' },
   ]
-  const r = compareTrace(rows, new Map([['M1', [{ file: 'a.js', line: 1 }]]]))
+  const r = compareTrace(rows, { codes: new Map([['M1', [{ file: 'a.js', line: 1 }]]]), scanError: null })
   assert.deepEqual(r.untracedRows.map((x) => x.id), ['M2'])
   assert.equal(r.orphanCodes.length, 0)
 })
@@ -296,7 +302,7 @@ test('mã truy vết: dòng CHƯA xong thì không đòi mã', () => {
     { id: 'M3', status: 'MISSING' },
     { id: 'M4', status: 'DIFF' },
   ]
-  const r = compareTrace(rows, new Map())
+  const r = compareTrace(rows, { codes: new Map(), scanError: null })
   assert.equal(r.untracedRows.length, 0)
 })
 
@@ -317,4 +323,168 @@ test('CLI: --trace-strict mà thiếu --trace thì thoát 2, không chạy im', 
     code = err.status
   }
   assert.equal(code, 2)
+})
+
+/* ===================================================================== CLI (v0.3.0)
+ *
+ * VÌ SAO PHẢI CHẠY CLI THẬT, KHÔNG CHỈ GỌI HÀM:
+ *
+ * Một người duyệt độc lập đã gỡ HẲN dòng áp dụng hợp đồng trong `report()` - và cả bộ kiểm vẫn
+ * 69/69 xanh, trong khi công cụ in "Bảng dùng được." trên một bảng khai `parity-table v9`. Bốn
+ * bài kiểm hợp đồng lúc đó chỉ gọi hàm thuần `checkContract`, không bài nào đi qua đường mà
+ * người dùng thật sự đi.
+ *
+ * Đó đúng là thứ AGENTS.md của chính repo gọi là "bài kiểm luôn xanh trông giống hệt bài kiểm
+ * đang bảo vệ bạn". Mọi bài kiểm dưới đây đọc MÃ THOÁT, vì mã thoát là thứ CI đọc.
+ */
+
+function runCliFull(...args) {
+  try {
+    const out = execFileSync(process.execPath, [CLI, ...args], { encoding: 'utf8', stdio: 'pipe' })
+    return { code: 0, out }
+  } catch (err) {
+    return { code: err.status ?? -1, out: String(err.stdout ?? '') + String(err.stderr ?? '') }
+  }
+}
+
+const META = (contract) =>
+  ['| | |', '|---|---|', '| Nguồn thiết kế | `x.html` |']
+    .concat(contract === null ? [] : [`| Hợp đồng | ${contract} |`])
+    .concat([''])
+    .join('\n')
+
+function table(rows, { contract = CONTRACT, deviations = '(không)' } = {}) {
+  return [
+    '# Bảng',
+    '',
+    META(contract),
+    HEAD,
+    ...rows,
+    '',
+    '## Danh sách lệch',
+    deviations,
+    '',
+  ].join('\n')
+}
+
+const DONE_ROW = '| M2 | b | | 2 | làm việc gì đó rõ ràng | DONE |'
+const MISSING_ROW = '| M1 | a | | 1 | làm việc gì đó rõ ràng | MISSING |'
+
+test('CLI: dòng MISSING làm ĐỎ - đây là việc PHẢI SỬA, không phải lời nhắc', () => {
+  /* Trước v0.3.0 nó chỉ in NHẮC rồi thoát 0, trong khi templates/parity-gate.yml khai với người
+     dùng rằng cổng sẽ đỏ. Họ chép cổng về CI và nhận một cổng xanh trên màn đang thiếu hành vi. */
+  const file = writeTemp('p.md', table([MISSING_ROW, DONE_ROW]))
+  const r = runCliFull(file)
+  assert.equal(r.code, 1, 'MISSING phải làm đỏ')
+  assert.match(r.out, /LỖI\s+1 dòng MISSING/)
+})
+
+test('CLI: --allow-missing cho qua, và NÓI RA là đang bỏ qua', () => {
+  const file = writeTemp('p.md', table([MISSING_ROW, DONE_ROW]))
+  const r = runCliFull(file, '--allow-missing')
+  assert.equal(r.code, 0)
+  assert.match(r.out, /đang bỏ qua vì có --allow-missing/, 'bỏ qua thì phải nói, không được im')
+})
+
+test('CLI: hợp đồng version LẠ -> thoát 1, và KHÔNG in "Bảng dùng được"', () => {
+  const file = writeTemp('p.md', table([DONE_ROW], { contract: 'parity-table v9' }))
+  const r = runCliFull(file)
+  assert.equal(r.code, 1)
+  assert.match(r.out, /parity-table v9/)
+  assert.ok(!/Bảng dùng được/.test(r.out), 'không được kết luận gì trên định dạng chưa đọc được')
+})
+
+test('CLI: hợp đồng THIẾU khai -> vẫn thoát 0, nhưng có dòng NHẮC', () => {
+  const file = writeTemp('p.md', table([DONE_ROW], { contract: null }))
+  const r = runCliFull(file)
+  assert.equal(r.code, 0, 'bảng viết trước v0.3.0 không được bị phạt')
+  assert.match(r.out, /NHẮC.*không khai hợp đồng/s)
+})
+
+test('CLI: hợp đồng ĐÚNG -> im, không nhắc gì về hợp đồng', () => {
+  const file = writeTemp('p.md', table([DONE_ROW]))
+  const r = runCliFull(file)
+  assert.equal(r.code, 0)
+  assert.ok(!/hợp đồng/i.test(r.out), 'đúng version thì không nói gì: ' + r.out)
+})
+
+test('CLI: --trace vào thư mục KHÔNG CÓ -> ĐỎ, tuyệt đối không nói "khớp hai chiều"', () => {
+  /* Quét 0 file rồi kết luận "khớp" là một khẳng định DƯƠNG dựng trên không có gì. */
+  const file = writeTemp('p.md', table([DONE_ROW]))
+  const r = runCliFull(file, '--trace', join(dirname(file), 'thu-muc-khong-ton-tai'))
+  assert.equal(r.code, 1)
+  assert.match(r.out, /không đọc được thư mục code/)
+  assert.ok(!/khớp hai chiều/.test(r.out))
+})
+
+test('CLI: --trace thiếu đối số -> thoát 2, không đoán', () => {
+  const file = writeTemp('p.md', table([DONE_ROW]))
+  assert.equal(runCliFull(file, '--trace').code, 2)
+})
+
+test('CLI: --trace thấy mã mồ côi trong code -> ĐỎ', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'parity-cli-'))
+  const file = join(dir, 'p.md')
+  writeFileSync(file, table([DONE_ROW]), 'utf8')
+  mkdirSync(join(dir, 'src'), { recursive: true })
+  writeFileSync(join(dir, 'src', 'a.js'), '// @parity: M2\n// @parity: M404\n', 'utf8')
+
+  const r = runCliFull(file, '--trace', join(dir, 'src'))
+  assert.equal(r.code, 1)
+  assert.match(r.out, /M404/)
+})
+
+/* ============================================ hook cũng là một bên ĐỌC parity-table (v0.3.0)
+ *
+ * docs/interop.md khai `hooks/parity-reminder.mjs` là một bên đọc định dạng này, nhưng bản v0.3.0
+ * đầu tiên của nó không hề nhìn dòng khai hợp đồng - nó đếm mọi bảng markdown có cột Trạng thái.
+ * Một bảng `parity-table v2` sẽ bị đọc bằng luật v1 và cho ra con số trông hợp lý mà sai.
+ *
+ * Hook không import hằng số từ check-parity.mjs (lỗi lúc import thì không `try` nào bắt được, mà
+ * hook phải KHÔNG BAO GIỜ chết). Vậy nên phải có bài kiểm canh hai chuỗi luôn bằng nhau.
+ */
+test('chuỗi hợp đồng trong hook TRÙNG với chuỗi trong check-parity', () => {
+  const hook = readFileSync(join(ROOT, 'hooks', 'parity-reminder.mjs'), 'utf8')
+  const m = hook.match(/const CONTRACT = '([^']+)'/)
+  assert.ok(m, 'hook phải khai hằng số CONTRACT')
+  assert.equal(
+    m[1],
+    CONTRACT,
+    'hai bản chép tay của cùng một hằng số đã lệch - bên đọc và bên sinh sẽ hiểu khác nhau'
+  )
+})
+
+test('hook BỎ QUA bảng khai version lạ, và NÓI RA là đã bỏ qua', () => {
+  /* Im lặng bỏ qua còn tệ hơn đọc sai: người dùng tưởng mọi bảng đều sạch. */
+  const dir = mkdtempSync(join(tmpdir(), 'hook-contract-'))
+  writeFileSync(
+    join(dir, 'parity-la.md'),
+    ['| | |', '|---|---|', '| Hợp đồng | parity-table v9 |', '', HEAD, '| M1 | a | | 1 | x | TODO |'].join('\n'),
+    'utf8'
+  )
+  const r = spawnSync(process.execPath, [join(ROOT, 'hooks', 'parity-reminder.mjs')], {
+    cwd: dir,
+    encoding: 'utf8',
+    env: { ...process.env, CLAUDE_PLUGIN_DATA: join(dir, 'data') },
+  })
+  assert.equal(r.status, 0, 'hook không bao giờ được thoát khác 0')
+  assert.match(r.stdout, /BỎ QUA/)
+  assert.match(r.stdout, /parity-table v1/)
+})
+
+test('hook vẫn đếm bình thường bảng khai ĐÚNG version', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hook-contract-'))
+  writeFileSync(
+    join(dir, 'parity-dung.md'),
+    ['| | |', '|---|---|', '| Hợp đồng | parity-table v1 |', '', HEAD, '| M1 | a | | 1 | x | TODO |'].join('\n'),
+    'utf8'
+  )
+  const r = spawnSync(process.execPath, [join(ROOT, 'hooks', 'parity-reminder.mjs')], {
+    cwd: dir,
+    encoding: 'utf8',
+    env: { ...process.env, CLAUDE_PLUGIN_DATA: join(dir, 'data') },
+  })
+  assert.equal(r.status, 0)
+  assert.match(r.stdout, /Còn 1 dòng chưa xong/)
+  assert.ok(!/BỎ QUA/.test(r.stdout))
 })

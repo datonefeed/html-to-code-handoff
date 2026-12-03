@@ -170,6 +170,48 @@ chỗ hở **không trốn được**; nó không tự tìm ra chỗ hở.
 
 ---
 
+## Mã truy vết `@parity`
+
+`convert` gắn mã của dòng bảng vào ngay đoạn logic tương ứng:
+
+```js
+// @parity: M12
+function onRemoveRow(id) { … }
+```
+
+Rồi đối chiếu được **hai chiều**:
+
+```bash
+node scripts/check-parity.mjs parity-man.md --trace src
+```
+
+- Mã trong code mà bảng không có dòng đó → **LỖI**: ai đó xoá dòng khỏi bảng, code vẫn trỏ vào nó.
+- Dòng `DONE` không có mã nào trong code → **NHẮC**: chưa gắn, hoặc code đã bị xoá.
+  `--trace-strict` nâng thành lỗi khi dự án đã quyết gắn mã cho mọi dòng.
+- Quét một thư mục **không tồn tại** thì **ĐỎ**, không bao giờ báo "khớp" - quét 0 file mà kết
+  luận khớp là một khẳng định dựng trên không có gì.
+
+Mã là **tuỳ chọn**. Không gắn thì mọi thứ khác chạy như cũ.
+
+## Mang thông tin NGƯỢC về cho thiết kế
+
+Bảng đối chiếu trả lời "code có khớp thiết kế không". Nó **không** trả lời "thiết kế có đúng
+không". `review` xuất thêm `DIFF-<màn>.md` gom hai thứ:
+
+1. chỗ code **cố ý** làm khác, kèm lý do, ai quyết, và *người dùng sẽ thấy gì*;
+2. chỗ **thiết kế không nói gì** - đang tải, rỗng, lỗi, chữ dài, không có quyền.
+
+Phần 2 thường dài hơn phần 1. "Khó làm", "chưa kịp" **không phải** `DIFF` mà là `MISSING` - đẩy
+một `MISSING` vào `DIFF.md` là cách êm ái nhất để một chỗ thiếu không bao giờ được sửa.
+
+## Cổng đối chiếu trong CI của bạn
+
+Chép [templates/parity-gate.yml](templates/parity-gate.yml) vào `.github/workflows/` của **dự án
+bạn** (và chép cả `scripts/check-parity.mjs` vào kho - máy chạy CI không có plugin).
+
+Cổng **ĐỎ** khi bảng còn dòng `MISSING` hoặc `TODO`, và cũng đỏ khi **không tìm thấy bảng nào** -
+một cổng im lặng lúc không quét được gì là một cổng đã chết mà không ai biết.
+
 ## Hook làm gì, bật tắt thế nào
 
 Gói đăng ký **một** hook, trên sự kiện `Stop` (khi Claude trả lời xong một lượt):
@@ -266,6 +308,13 @@ Ba plugin, mỗi cái **chạy đủ một mình**, nối nhau bằng **file có
 Mỗi mũi tên là **một dòng chữ gợi ý**, không bao giờ là một lệnh tự chạy. Tắt gợi ý:
 `PLUGIN_TRIO_HINTS=0`. Định dạng file: [docs/interop.md](docs/interop.md) - giống hệt nhau ở cả
 ba repo. Cài cả bộ: [datonefeed/claude-plugins](https://github.com/datonefeed/claude-plugins).
+
+> **Về gợi ý chéo.** `PLUGIN_TRIO_HINTS=0` tắt **dòng gợi ý** do script sinh ra. Nó không xoá
+> được phần văn trong skill nói rằng bước tiếp theo tồn tại - đó là hướng dẫn cho mô hình, không
+> phải thứ bật tắt được. Đặt biến này ở môi trường shell nơi bạn khởi chạy Claude Code.
+>
+> **Đừng đăng ký hai marketplace cho cùng một plugin.** Chọn **một** đường: hoặc marketplace
+> riêng của repo này, hoặc marketplace chung `datonefeed/claude-plugins`.
 
 ## Đóng góp
 

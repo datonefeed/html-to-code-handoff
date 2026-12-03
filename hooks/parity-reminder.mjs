@@ -23,6 +23,9 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 
 const MAX_FILES = 50
+
+/** Phải TRÙNG `CONTRACT` trong `scripts/check-parity.mjs`. Có bài kiểm canh. Xem docs/interop.md. */
+const CONTRACT = 'parity-table v1'
 const UNFINISHED = /^(TODO|MISSING)$/i
 
 function quiet() {
@@ -77,12 +80,33 @@ try {
   if (files.length === 0) quiet()
 
   const counts = {}
+  let skippedVersion = 0
   for (const name of files) {
-    const n = countUnfinished(readFileSync(join(cwd, name), 'utf8'))
+    const text = readFileSync(join(cwd, name), 'utf8')
+
+    /*
+     * BỎ QUA bảng khai version LẠ.
+     *
+     * Hook này cũng là một bên ĐỌC `parity-table v1` (xem docs/interop.md), nên nó phải chịu
+     * cùng một luật: đọc một định dạng mới bằng luật cũ cho ra con số trông hợp lý mà sai. Bản
+     * v0.3.0 đầu tiên không kiểm dòng này - một người duyệt độc lập chỉ ra.
+     *
+     * Chuỗi hợp đồng để ở đây chứ không import từ `scripts/check-parity.mjs`: hook phải KHÔNG
+     * BAO GIỜ chết, mà lỗi lúc import thì không `try` nào bắt được. Có một bài kiểm canh hai
+     * chuỗi này luôn bằng nhau.
+     */
+    const m = text.match(/^\|\s*H[ợo]p\s*đ[ồo]ng\s*\|\s*([^|]+?)\s*\|/im)
+    const declared = m ? m[1].replace(/`/g, '').trim() : null
+    if (declared !== null && declared !== CONTRACT) {
+      skippedVersion += 1
+      continue
+    }
+
+    const n = countUnfinished(text)
     if (n > 0) counts[name] = n
   }
   const names = Object.keys(counts)
-  if (names.length === 0) quiet()
+  if (names.length === 0 && skippedVersion === 0) quiet()
 
   /*
    * Không nhắc lại y nguyên một câu: chỉ nói khi con số đổi.
@@ -110,6 +134,16 @@ try {
     /* không ghi được thì thôi, vẫn nói */
   }
 
+  const skipNote =
+    skippedVersion > 0
+      ? ` ${skippedVersion} bảng bị BỎ QUA vì khai hợp đồng khác "${CONTRACT}" - công cụ này chưa đọc được định dạng đó.`
+      : ''
+
+  if (names.length === 0) {
+    /* Chỉ có bảng version lạ: vẫn phải nói, vì im ở đây nghĩa là người dùng tưởng mọi bảng đều sạch. */
+    speak(`[html-to-code-handoff]${skipNote}`)
+  }
+
   const total = names.reduce((s, n) => s + counts[n], 0)
   const detail = names.map((n) => `${n} (${counts[n]})`).join(', ')
   // Đường dẫn script phải lấy từ BIẾN MÔI TRƯỜNG, không viết ${CLAUDE_PLUGIN_ROOT} vào chuỗi:
@@ -118,7 +152,8 @@ try {
   speak(
     `[html-to-code-handoff] Còn ${total} dòng chưa xong trong bảng đối chiếu: ${detail}. ` +
       `Dòng TODO = chưa làm, MISSING = code thiếu so với thiết kế. ` +
-      `Soát bằng: node "${script}" <file>`
+      `Soát bằng: node "${script}" <file>` +
+      skipNote
   )
 } catch {
   quiet()

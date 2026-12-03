@@ -77,6 +77,60 @@ nhau bằng **một dòng chữ** thay vì gọi nhau.
 - `templates/parity-gate.yml` - cổng đối chiếu cho **dự án người dùng**, chạy trên cả Linux lẫn
   Windows, và **đỏ khi không tìm thấy bảng nào** thay vì im lặng cho qua.
 
+### Sửa sau vòng duyệt độc lập (cùng ngày)
+
+Một người duyệt chưa từng thấy bộ này đã chạy thật, cố ý phá code **14 lần** để xem bài kiểm có
+đỏ không, và tìm ra **sáu đường cho ra kết quả xanh trên thứ đang hỏng**. Sáu đường đó nay đều đỏ,
+và mỗi đường có một bài kiểm riêng.
+
+- **Năm file chép tay giữa ba repo, chỉ MỘT được canh.** `sharedSha` nay băm **cả sáu**
+  (`skill-suite.mjs`, `feature-usage.mjs`, `trio-hint.test.mjs`, `interop.md`, `roadmap.md`,
+  `trio-hint.mjs`). Trước đó: sửa `interop.md`, `roadmap.md`, `trio-hint.mjs` hay
+  `feature-usage.mjs` - cả bộ vẫn xanh.
+- **`scripts:` là danh sách chép tay, không ai soát nó phủ hết thư mục.** Thêm một script mới mà
+  quên khai = không phép kiểm nào chạm tới nó. Nay có bài kiểm so danh sách với `readdirSync`.
+- **`AGENTS.md` khai sai hai lần** ở chính mục "nói thẳng chỗ chưa canh được": nó liệt kê hai
+  file trong khi có năm, và khai `feature-usage.mjs` được `suiteSha` canh - không hề. Mục đó là
+  tài sản lớn nhất của bộ và mất giá ngay khi liệt kê thiếu, nên nay nó ghi cả hai lỗi cũ.
+- **`scripts/trio-hint.mjs` không có một bài kiểm nào**, trong khi chú thích đầu file tự khai
+  *"cái 'không in gì' kiểm được bằng bài kiểm"*. Nay có `tests/trio-hint.test.mjs` (9 ca).
+- **Khoá `statusMessage` trong `hooks.json` không có trong bảng tính năng đã kiểm chứng** - vi
+  phạm chính luật số 1 phần plugin của repo. Đã gỡ, và thêm danh sách trắng khoá hook để không tái.
+- **Danh sách khoá hợp lệ của mục `plugins[]` đã lỗi thời** so với `marketplace-reference.md`:
+  thiếu `tags`, `relevance`, `dependencies`, `engines`, `defaultEnabled`, `displayName`,
+  `metadata`, `headers`, `headersHelper`. `tags` đang được dùng thật, nên bài kiểm sẽ ĐỎ OAN -
+  đúng lớp lỗi nó được viết ra để chống.
+- **Bài kiểm "con số trong tài liệu khớp số thật" không quét `README.vi.md`**, nên sau khi README
+  chuyển sang tiếng Anh thì một nửa tài liệu nằm ngoài tầm. Đã thêm vào danh sách quét.
+- **Job CI tên "claude plugin validate" không bao giờ đỏ được** - runner mặc định không có lệnh
+  `claude` nên nó luôn rơi vào nhánh bỏ qua. Tên bước nay nói đúng điều đó, và câu in ra nói rõ
+  **"KHÔNG kiểm gì cả"**. Bỏ luôn mấy dòng `echo "exit=$?"` là code chết dưới `bash -e`.
+- **Số phiên bản tối thiểu cho lệnh cài một bước sai ở bản tiếng Anh**: ghi 2.1.292, tài liệu
+  chính thức và bảng tự khai của repo đều ghi **2.1.275**.
+- `docs/interop.md` khai *"thiếu dấu version thì NHẮC"* trong khi `check-memory-links` im lặng
+  (có lý do: một kho ghi nhớ có hàng chục file). Nay có bảng nói rõ bên nào nói, bên nào im, vì sao.
+- `docs/roadmap.md` khai "giống hệt ba repo" nhưng trỏ tới hai file chỉ tồn tại ở 1/3 repo.
+- Công tắc `PLUGIN_TRIO_HINTS=0` tắt **dòng gợi ý**, không tắt được phần văn trong skill - README
+  nay nói rõ, và nói đặt biến ở đâu. Thêm cảnh báo đừng đăng ký hai marketplace cho một plugin.
+- `trio-hint.mjs`: `calledDirectly` so **đường dẫn đầy đủ** thay vì đuôi tên file (một file
+  khởi chạy tên `hint.mjs` làm module tự chạy khi chỉ được import).
+
+- **`MISSING` KHÔNG làm đỏ** - trong khi `templates/parity-gate.yml` khai với người dùng rằng
+  cổng sẽ đỏ, và ba trang tài liệu gọi `MISSING` là "việc phải sửa". Người dùng chép cổng đó về
+  CI của họ và nhận một **cổng xanh trên màn đang thiếu hành vi**. Nay `MISSING` chặn, có
+  `--allow-missing` cho lúc làm dở, và có bài kiểm CLI đọc mã thoát cho cả hai nhánh.
+  Một bài kiểm cũ còn **khoá cứng** đúng hành vi sai này - đã sửa.
+- **`--trace` vào thư mục gõ nhầm tên báo "Mã truy vết: khớp hai chiều" rồi thoát 0** - một
+  khẳng định dương dựng trên 0 file quét được. Nay phân biệt "thư mục không có" với "thư mục không
+  có mã nào": cái đầu là **LỖI**. `--trace` thiếu đối số thoát 2 thay vì đoán.
+- **Hợp đồng `parity-table v1` không có bài kiểm nào nối tới chỗ áp dụng.** Người duyệt gỡ hẳn
+  dòng áp dụng ở CLI và **69/69 vẫn xanh**, trong khi công cụ in "Bảng dùng được." trên bảng khai
+  `parity-table v9`. Nay có 8 bài kiểm chạy CLI thật và đọc mã thoát; đúng đột biến đó làm đỏ 2 bài.
+- **`hooks/parity-reminder.mjs` cũng là một bên đọc định dạng này** nhưng không nhìn dòng khai
+  hợp đồng. Nay nó bỏ qua bảng khai version lạ và **nói ra là đã bỏ qua** - im ở đây nghĩa là
+  người dùng tưởng mọi bảng đều sạch.
+- `check-parity` gặp file đầu tiên đọc không được thì dừng cả lượt, bỏ qua mọi bảng còn lại.
+
 ## [0.2.0] - 2026-12-02
 
 Đóng gói lại thành **plugin Claude Code**. Mỗi chức năng thành một lệnh riêng, thay cho một file

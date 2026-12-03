@@ -53,15 +53,24 @@ function parseArgs(argv) {
   let exitZero = false
   let trace = null
   let traceStrict = false
+  let allowMissing = false
   for (let n = 0; n < argv.length; n += 1) {
     const a = argv[n]
     if (a === '--allow-todo') allowTodo = true
+    else if (a === '--allow-missing') allowMissing = true
     else if (a === '--quiet') quiet = true
     else if (a === '--exit-zero') exitZero = true
-    else if (a === '--trace') trace = argv[++n]
-    else if (a === '--trace-strict') traceStrict = true
+    else if (a === '--trace') {
+      /* Thiếu đối số thì `argv[++n]` là undefined, và bản đầu vẫn chạy tiếp như thể có thư mục -
+         rồi báo "khớp hai chiều". Một cờ thiếu đối số phải DỪNG, không được đoán. */
+      trace = argv[++n]
+      if (trace === undefined || trace.startsWith('--')) {
+        console.log('--trace cần một thư mục code đi kèm, ví dụ: --trace src')
+        failExit(2)
+      }
+    } else if (a === '--trace-strict') traceStrict = true
     else if (a === '--help' || a === '-h')
-      return { help: true, files, allowTodo, quiet, exitZero, trace, traceStrict }
+      return { help: true, files, allowTodo, allowMissing, quiet, exitZero, trace, traceStrict }
     else if (a.startsWith('--')) {
       // Cờ gõ sai KHÔNG được bỏ qua im lặng: hai công cụ anh em đã từ chối cờ lạ,
       // và hai script cùng gói mà hai chuẩn xử lý đối số chính là "hai bản lệch nhau".
@@ -74,7 +83,7 @@ function parseArgs(argv) {
     console.log('--trace-strict cần đi kèm --trace <thư mục code>.')
     failExit(2)
   }
-  return { files, allowTodo, quiet, exitZero, trace, traceStrict }
+  return { files, allowTodo, allowMissing, quiet, exitZero, trace, traceStrict }
 }
 
 const HELP = `check-parity.mjs - kiểm bảng đối chiếu đã điền
@@ -82,6 +91,9 @@ const HELP = `check-parity.mjs - kiểm bảng đối chiếu đã điền
   node scripts/check-parity.mjs <parity.md> [...] [--allow-todo] [--quiet]
 
   --allow-todo   không coi dòng TODO là lỗi (dùng khi đang làm dở)
+  --allow-missing  không coi dòng MISSING là lỗi. MẶC ĐỊNH MISSING LÀM ĐỎ: nó nghĩa là
+                 code thiếu so với thiết kế và KHÔNG cố ý, tức việc phải sửa. Chỉ dùng
+                 cờ này khi đang làm dở - đừng để nó trong CI.
   --quiet        chỉ in khi có lỗi
   --exit-zero    luôn thoát 0 (kết quả vẫn in đủ). Dùng khi kết quả được chèn vào
                  một skill: mã thoát khác 0 có thể làm hỏng lượt gọi.
@@ -239,6 +251,20 @@ const SKIP_DIR = new Set(['node_modules', '.git', 'dist', 'build', 'coverage', '
 /** Quét một thư mục code, trả về mọi mã `@parity: <ID>` kèm chỗ tìm thấy. */
 export function scanTraceCodes(dir) {
   const found = new Map() // ID -> [{ file, line }]
+  /*
+   * PHÂN BIỆT "thư mục không có" với "thư mục không có mã nào".
+   *
+   * Bản đầu nuốt lỗi `readdirSync` và trả về Map rỗng, nên gõ nhầm tên thư mục cho ra câu
+   * "Mã truy vết: khớp hai chiều." kèm mã thoát 0 - một khẳng định DƯƠNG dựng trên 0 file quét
+   * được. Đây đúng là lớp "xanh vì không còn quét được gì" mà cả bộ gói viết ra để chống.
+   */
+  let rootError = null
+  try {
+    readdirSync(dir)
+  } catch (err) {
+    rootError = `không đọc được thư mục code "${dir}": ${err.code ?? err.message}`
+    return { codes: found, scanError: rootError }
+  }
   const walk = (d) => {
     let entries
     try {
@@ -270,7 +296,7 @@ export function scanTraceCodes(dir) {
     }
   }
   walk(dir)
-  return found
+  return { codes: found, scanError: null }
 }
 
 /**
@@ -283,17 +309,22 @@ export function scanTraceCodes(dir) {
  * (rất thường), cũng có thể là code đã bị xoá. Không phân biệt được hai thứ đó, nên mặc định là
  * NHẮC. `--trace-strict` nâng lên thành lỗi khi dự án đã quyết gắn mã cho mọi dòng.
  */
-export function compareTrace(rows, traces) {
+export function compareTrace(rows, scan) {
+  /* Nhận thẳng kết quả của scanTraceCodes: { codes, scanError }. Quét hỏng thì KHÔNG so gì cả -
+     so một bảng với một tập rỗng luôn cho ra "không có mã mồ côi", và đó là câu trả lời sai. */
+  const { codes: traces, scanError } = scan
+  if (scanError) return { orphanCodes: [], untracedRows: [], scanError }
+
   const ids = new Set(rows.map((r) => r.id))
   const orphanCodes = []
   for (const [id, places] of traces) {
     if (!ids.has(id)) orphanCodes.push({ id, places })
   }
   const untracedRows = rows.filter((r) => r.status === 'DONE' && !traces.has(r.id))
-  return { orphanCodes, untracedRows }
+  return { orphanCodes, untracedRows, scanError: null }
 }
 
-function report(file, result, { allowTodo, quiet, trace, traceStrict }) {
+function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStrict }) {
   const hard = result.issues.filter((i) => i.level === 'error')
   const todoBlocks = !allowTodo && result.todo.length > 0
   const checklistOpen = result.checklist.total - result.checklist.ticked
@@ -301,16 +332,32 @@ function report(file, result, { allowTodo, quiet, trace, traceStrict }) {
   /* Hợp đồng file: sai version thì DỪNG, không đọc tiếp. Xem docs/interop.md. */
   const contract = checkContract(result.contract)
 
+  /*
+   * MISSING PHẢI CHẶN.
+   *
+   * Tới v0.3.0 nó chỉ sinh một dòng NHẮC. Hệ quả: `templates/parity-gate.yml` khai "cổng đỏ khi
+   * còn MISSING", người dùng chép cổng đó về CI của họ, cổng xanh - trên một bảng đang ghi rõ
+   * "code thiếu so với thiết kế". Một người duyệt độc lập tìm ra chỗ này bằng cách CHẠY, không
+   * bằng cách đọc bài kiểm.
+   *
+   * `MISSING` theo đúng định nghĩa ở mọi trang tài liệu là "việc PHẢI SỬA, không cố ý". Thứ phải
+   * sửa mà không chặn gì thì nó chỉ là một dòng chữ. Ai đang làm dở dùng `--allow-missing`, giống
+   * như `--allow-todo`.
+   */
+  const missingBlocks = !allowMissing && result.missing.length > 0
+
   let traceReport = null
   if (trace !== null && contract.ok) {
     traceReport = compareTrace(result.rows, scanTraceCodes(trace))
   }
   const traceBlocks =
     traceReport !== null &&
-    (traceReport.orphanCodes.length > 0 ||
+    (traceReport.scanError !== null ||
+      traceReport.orphanCodes.length > 0 ||
       (traceStrict && traceReport.untracedRows.length > 0))
 
-  const ok = hard.length === 0 && !todoBlocks && contract.ok && !traceBlocks
+  const ok =
+    hard.length === 0 && !todoBlocks && !missingBlocks && contract.ok && !traceBlocks
 
   if (!ok || !quiet) {
     console.log(`\n${file}`)
@@ -343,13 +390,21 @@ function report(file, result, { allowTodo, quiet, trace, traceStrict }) {
     )
   }
   if (result.missing.length > 0) {
+    const head = missingBlocks ? 'LỖI ' : 'NHẮC'
     console.log(
-      `  NHẮC ${result.missing.length} dòng MISSING là việc PHẢI SỬA (không phải việc chờ người quyết): ` +
-        result.missing.map((m) => m.id).join(', ')
+      `  ${head} ${result.missing.length} dòng MISSING là việc PHẢI SỬA (không phải việc chờ người quyết): ` +
+        result.missing.map((m) => m.id).join(', ') +
+        (missingBlocks ? '' : ' - đang bỏ qua vì có --allow-missing')
     )
   }
 
   if (traceReport !== null) {
+    if (traceReport.scanError) {
+      console.log(
+        `  LỖI  ${traceReport.scanError} - KHÔNG kết luận gì về mã truy vết. ` +
+          'Quét 0 file mà báo "khớp" là một khẳng định dựng trên không có gì.'
+      )
+    }
     for (const o of traceReport.orphanCodes) {
       const where = o.places.map((p) => `${p.file}:${p.line}`).join(', ')
       console.log(
@@ -365,7 +420,11 @@ function report(file, result, { allowTodo, quiet, trace, traceStrict }) {
           ' - hoặc chưa gắn `// @parity: <ID>`, hoặc code đã bị xoá'
       )
     }
-    if (traceReport.orphanCodes.length === 0 && traceReport.untracedRows.length === 0) {
+    if (
+      traceReport.scanError === null &&
+      traceReport.orphanCodes.length === 0 &&
+      traceReport.untracedRows.length === 0
+    ) {
       console.log('  Mã truy vết: khớp hai chiều.')
     }
   }
@@ -398,8 +457,12 @@ function main() {
     try {
       text = readFileSync(file, 'utf8')
     } catch (err) {
-      console.log(`Không đọc được file: ${file}\n${err.message}`)
-      return bye(2)
+      /* KHÔNG dừng cả lượt. `parity-*.md` thường khớp nhiều file (đúng cách templates/parity-gate.yml
+         dùng nó), và dừng ở file đầu tiên đọc không được nghĩa là mọi bảng còn lại không ai kiểm -
+         trong khi lượt chạy vẫn kết thúc, chỉ với mã thoát khác. */
+      console.log(`\n${file}\n  LỖI  không đọc được: ${err.message}`)
+      allOk = false
+      continue
     }
     const result = parseParity(text)
     if (result.rows.length === 0) {
