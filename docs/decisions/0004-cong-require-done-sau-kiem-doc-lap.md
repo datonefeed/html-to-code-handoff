@@ -75,6 +75,25 @@ Một người kiểm độc lập khác phá được bản đầu - hai lỗ d
 - `review` không nâng dòng nào lên `DONE`, và câu "bài kiểm đỏ thì dòng liên quan là `MISSING`" nói rõ
   chỉ áp cho dòng `TODO` / `DONE`.
 
+## Bổ sung 2: so với bản cũ (cùng ngày)
+
+Một người kiểm so bản mới với bản trước loạt sửa trên 88 ca × 7 bộ cờ, chỉ tìm chỗ bản mới XANH hơn.
+Hồi quy thật do chính các lần sửa trên sinh ra:
+
+- **Bỏ mọi dòng có `<!--` ở bất kỳ đâu**: một ô có chú thích nội dòng, hay `<!--` trong mô tả HTML của
+  bản thiết kế, làm cả dòng TODO biến mất - và khi không có `-->` thì mọi dòng sau đó. Nay khối chú thích
+  chỉ mở khi `<!--` đứng đầu dòng (`commentStep`, theo khối HTML loại 2 của CommonMark); hook giữ bản
+  chép y hệt.
+- **Khối code mở mà không đóng** (quên đóng, mở 4 đóng 3, dòng gạch `~~~~~~~~`) giấu im lặng mọi dòng
+  sau đó - đúng CommonMark nhưng im. Nay là **LỖI** (khối code hoặc khối `<!--` không đóng tới hết
+  file), và dòng giống dòng bảng nằm trong khối thì **NHẮC**.
+- Tiêu đề `## **Danh sách lệch**`, `## Phụ lục: Danh sách lệch` được nhận lại (hướng hỏng trước đó là
+  đỏ oan).
+
+Chạy lại bộ so sánh: các ca bản mới còn xanh hơn bản cũ chỉ còn những ca cố ý (bảng ví dụ trong khối
+code, dòng trong khối `<!-- -->` nhiều dòng - nay có NHẮC) và ca sửa đúng (`\|` trong ô). 15/15 phép làm
+sai của đợt này làm bài kiểm đỏ.
+
 ## Cách kiểm quyết định này
 
 `node --test tests/check-parity.test.mjs tests/scan-design.test.mjs`: "--require-done: dòng Chạy kiểm

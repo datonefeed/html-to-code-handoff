@@ -74,6 +74,12 @@ function fenceStep(state, line) {
   return { state, skip: true }
 }
 
+/** Bản chép Y HỆT `commentStep` của scripts/check-parity.mjs - cùng lý do, cùng bài kiểm canh. */
+function commentStep(open, line) {
+  if (!open && !/^ {0,3}<!--/.test(line)) return { open: false, skip: false }
+  return { open: !line.includes('-->'), skip: true }
+}
+
 /** Đếm dòng chưa xong trong một bảng markdown có cột "Trạng thái" ở hàng tiêu đề. Bỏ qua khối code
     và `<!-- -->`, và nhận dòng bảng thiếu `|` ở đầu - như check-parity. */
 function countUnfinished(text) {
@@ -89,10 +95,9 @@ function countUnfinished(text) {
       statusCol = -1
       continue
     }
-    if (comment || line.includes('<!--')) {
-      comment = !line.includes('-->')
-      continue
-    }
+    const c = commentStep(comment, line)
+    comment = c.open
+    if (c.skip) continue
     if (!line.trim().startsWith('|') && /^\s*[A-Za-z]+-?\d+\s*\|/.test(line)) {
       line = '| ' + line.trim() + (line.trim().endsWith('|') ? '' : ' |')
     }

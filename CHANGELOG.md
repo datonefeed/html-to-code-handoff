@@ -267,6 +267,17 @@ của `docs/decisions/0004-cong-require-done-sau-kiem-doc-lap.md`.
   tiêu đề trong `<!-- -->`; bảng có hai cột "Trạng thái…" là LỖI; `\|` trong ô không làm lệch cột.
 - `review` không nâng dòng nào lên `DONE` - chỉ đề xuất ba việc cho người dùng, như `convert`.
 
+### Sửa sau lượt so sánh với bản cũ (cùng ngày)
+
+Một agent kiểm mới so bản mới với bản trước loạt sửa trên 88 ca × 7 bộ cờ. Xem bổ sung 2 của
+`docs/decisions/0004-cong-require-done-sau-kiem-doc-lap.md`.
+
+- **Chú thích HTML nội dòng không còn làm mất dòng** (lỗi NẶNG, do lần sửa trước): chỉ `<!--` đứng đầu
+  dòng mới mở khối chú thích (`commentStep`, theo CommonMark); hook dùng bản chép y hệt.
+- **Khối code hoặc khối `<!--` mở mà không đóng tới hết file là LỖI**; dòng giống dòng bảng nằm trong
+  khối thì NHẮC.
+- Tiêu đề `## **Danh sách lệch**`, `## Phụ lục: Danh sách lệch` được nhận lại.
+
 ### Đã biết, dự kiến sửa ở 0.3.1
 
 Không lỗi nặng nào còn mở. Lỗi vừa / nhẹ còn mở (vai soát đọc được Danh sách lệch nhưng không vì thế

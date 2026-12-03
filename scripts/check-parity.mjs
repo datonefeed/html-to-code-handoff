@@ -152,6 +152,16 @@ export function fenceStep(state, line) {
   return { state, skip: true }
 }
 
+/**
+ * Một bước của bộ nhận khối chú thích HTML theo CommonMark (khối HTML loại 2): mở khi `<!--` ĐỨNG ĐẦU
+ * dòng (thụt ≤ 3 dấu cách), đóng ở dòng có `-->`. `<!--` nằm giữa dòng là chú thích NỘI DÒNG - dòng
+ * đó vẫn là nội dung (một ô bảng có ghi chú vẫn hiện ra). Trả `{ open, skip }`. Hook giữ bản chép Y HỆT.
+ */
+export function commentStep(open, line) {
+  if (!open && !/^ {0,3}<!--/.test(line)) return { open: false, skip: false }
+  return { open: !line.includes('-->'), skip: true }
+}
+
 /** Tách các dòng bảng dạng | M1 | ... | TRANGTHAI | */
 export function parseParity(text) {
   const rows = []
@@ -171,6 +181,9 @@ export function parseParity(text) {
   const checklist = { total: 0, ticked: 0 }
   let fence = null
   let comment = false
+  let fenceOpenedAt = -1
+  let commentOpenedAt = -1
+  const fencedRows = []
 
   for (let i = 0; i < lines.length; i += 1) {
     let line = lines[i]
@@ -181,20 +194,34 @@ export function parseParity(text) {
        khối ``` làm lệch nhịp và giấu dòng TODO phía sau (người kiểm độc lập chỉ ra). */
     const f = fenceStep(fence, line)
     fence = f.state
+    if (fence !== null && fenceOpenedAt === -1) fenceOpenedAt = i + 1
+    if (fence === null) fenceOpenedAt = -1
     if (f.skip) {
+      /* Dòng giống dòng bảng (mã + ô trạng thái) nằm trong khối code: không đếm - nhưng NÓI RA. */
+      if (fence !== null && /^\s*\|?\s*[A-Za-z]+-?\d+\s*\|/.test(line) && STATUSES.some((s) => line.includes(s))) {
+        fencedRows.push(i + 1)
+      }
       inParityTable = false
       continue
     }
-    /* `<!-- … -->` cũng không phải nội dung: một `## Danh sách lệch` trong đó từng đổi mục. */
-    if (comment || line.includes('<!--')) {
-      comment = !line.includes('-->')
+    /* Khối chú thích HTML: chỉ khi `<!--` ĐỨNG ĐẦU DÒNG (commentStep, theo CommonMark). Bản trước bỏ
+       mọi dòng có `<!--` ở bất kỳ đâu - một chú thích nội dòng trong một ô, hay `<!--` trong mô tả
+       HTML của bản thiết kế, làm cả dòng TODO biến mất (người kiểm so với bản cũ chỉ ra). */
+    const c = commentStep(comment, line)
+    comment = c.open
+    if (comment && commentOpenedAt === -1) commentOpenedAt = i + 1
+    if (!comment) commentOpenedAt = -1
+    if (c.skip) {
+      if (/^\s*\|?\s*[A-Za-z]+-?\d+\s*\|/.test(line) && STATUSES.some((s) => line.includes(s))) fencedRows.push(i + 1)
       continue
     }
 
     if (/^#{1,6}\s/.test(line)) {
-      /* Mục Danh sách lệch là tiêu đề BẮT ĐẦU bằng chữ đó - không phải tiêu đề nào có nhắc tới nó,
-         như "## (b) Nút - lệch thì ghi vào Danh sách lệch", mà bảng dòng dưới đó bị bỏ qua. */
-      inDiffSection = /^#{1,6}\s+(?:\d+[.)]\s*)?danh\s*s[áa]ch\s*l[eệ]ch/i.test(line)
+      /* Mục Danh sách lệch là tiêu đề BẮT ĐẦU bằng chữ đó (cho phép in đậm, đánh số, hay một tiền tố có
+         dấu hai chấm như "Phụ lục: ") - không phải tiêu đề nào có nhắc tới nó, như "## (b) Nút - lệch
+         thì ghi vào Danh sách lệch", mà bảng dòng dưới đó bị bỏ qua. */
+      const heading = line.replace(/[*_`]/g, '')
+      inDiffSection = /^#{1,6}\s+(?:[^:#]{0,40}:\s*)?(?:\d+[.)]\s*)?danh\s*s[áa]ch\s*l[eệ]ch/i.test(heading)
       inParityTable = false
       continue
     }
@@ -308,6 +335,24 @@ export function parseParity(text) {
       })
     }
   }
+  /* Khối code / chú thích HTML mở mà không đóng tới hết file: mọi dòng sau nó không được đọc. Đúng
+     CommonMark, nhưng im lặng thì một dòng gạch `~~~~` hay một ``` quên đóng giấu cả nửa bảng. */
+  if (fence !== null) {
+    issues.push({
+      level: 'error',
+      id: '(khối code)',
+      line: fenceOpenedAt,
+      message: 'khối code mở ở đây mà không đóng tới hết file - mọi dòng sau nó KHÔNG được đọc',
+    })
+  }
+  if (comment) {
+    issues.push({
+      level: 'error',
+      id: '(chú thích)',
+      line: commentOpenedAt,
+      message: 'khối <!-- mở ở đây mà không có --> tới hết file - mọi dòng sau nó KHÔNG được đọc',
+    })
+  }
   for (const r of strayRows) {
     issues.push({
       level: 'error',
@@ -355,7 +400,7 @@ export function parseParity(text) {
   const missing = rows.filter((r) => r.status === 'MISSING')
   const counts = Object.fromEntries(STATUSES.map((s) => [s, rows.filter((r) => r.status === s).length]))
 
-  return { rows, issues, todo, missing, counts, checklist, contract: readContractLine(text), reviewer: readReviewer(text), testRun: readTestRun(text), diffMentions: [...diffMentions] }
+  return { rows, issues, todo, missing, counts, checklist, contract: readContractLine(text), reviewer: readReviewer(text), testRun: readTestRun(text), diffMentions: [...diffMentions], fencedRows }
 }
 
 /* ------------------------------------------------------------------ hợp đồng file */
@@ -437,10 +482,9 @@ function readInfoRow(text, label) {
     const f = fenceStep(fence, raw)
     fence = f.state
     if (f.skip) continue
-    if (comment || raw.includes('<!--')) {
-      comment = !raw.includes('-->')
-      continue
-    }
+    const c = commentStep(comment, raw)
+    comment = c.open
+    if (c.skip) continue
     if (/^##\s/.test(raw)) break
     const line = raw.trim()
     if (!line.startsWith('|')) continue
@@ -741,6 +785,13 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
       `  NHẮC ${staleDeviation.length} dòng DONE vẫn còn ở Danh sách lệch: ` +
         staleDeviation.map((r) => r.id).join(', ') +
         ' - danh sách đã cũ; xoá mục đó, hoặc trạng thái DONE là sai'
+    )
+  }
+  if (result.fencedRows.length > 0) {
+    console.log(
+      `  NHẮC ${result.fencedRows.length} dòng giống dòng bảng nằm trong khối code hoặc <!-- --> ` +
+        `(dòng ${result.fencedRows.join(', ')}) - KHÔNG được đếm. Ví dụ thì không sao; nếu là bảng thật ` +
+        'thì khối đó đóng sai chỗ'
     )
   }
 

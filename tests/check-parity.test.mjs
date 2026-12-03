@@ -15,6 +15,7 @@ import {
   readContractLine,
   readTestRun,
   fenceStep,
+  commentStep,
   testRunProblem,
 } from '../scripts/check-parity.mjs'
 
@@ -1081,4 +1082,47 @@ test('lời ghi chạy kiểm: khuôn xác định - lời ghi xanh của các b
   ]
   for (const r of red) assert.notEqual(testRunProblem(at(r)), null, `lời ghi hỏng được nhận là xanh: ${r}`)
   assert.notEqual(testRunProblem('npm test · xanh · 3/48 ĐỎ · An - 2026-12-03'), null, 'phần thứ ba cũng phải được soát')
+})
+
+/* ------------------------- so với bản cũ: chú thích HTML nội dòng, khối không đóng (ADR 0004, bổ sung 2) */
+
+test('chú thích HTML NỘI DÒNG không làm mất dòng - chỉ <!-- đứng đầu dòng mới mở khối', () => {
+  /* Người kiểm so với bản cũ: một ô có `<!-- hỏi lại -->`, hay `<!--` trong mô tả HTML của bản thiết kế,
+     làm cả dòng TODO biến mất và cổng thoát 0. */
+  const cases = {
+    'o-co-chu-thich': doc('## (b)', '', HEAD, '| M9 | nút <!-- hỏi lại --> | | 9 | làm việc thứ chín | TODO |'),
+    'o-co-mo-khong-dong': doc('## (b)', '', HEAD, '| M8 | thẻ `<!--` | | 8 | làm việc thứ tám | DONE |', TODO9),
+    'tieu-de-co-chu-thich': doc('## Danh sách lệch', '(không)', '', '## (c) Bảng <!-- ghi chú -->', '', HEAD, TODO9),
+  }
+  for (const [name, text] of Object.entries(cases)) {
+    assert.equal(runCliFull(writeTemp(`${name}.md`, text)).code, 1, `${name}: dòng TODO biến mất`)
+  }
+})
+
+test('khối code hoặc <!-- mở mà không đóng tới hết file là LỖI; dòng bảng bị giấu trong khối thì NHẮC', () => {
+  for (const [name, text] of [
+    ['fence-khong-dong', doc('## (b)', '', '```', HEAD, TODO9)],
+    ['fence-4-dong-3', doc('````', 'x', '```', '', '## (b)', '', HEAD, TODO9)],
+    ['dong-gach-nga', doc('~~~~~~~~', '', '## (b)', '', HEAD, TODO9)],
+    ['chu-thich-khong-dong', doc('<!-- nháp', '', '## (b)', '', HEAD, TODO9)],
+  ]) {
+    const r = runCliFull(writeTemp(`${name}.md`, text))
+    assert.notEqual(r.code, 0, `${name}: phần bị giấu tới hết file mà cổng vẫn qua`)
+    assert.match(r.out, /mở ở đây mà không (đóng|có -->) tới hết file/, name)
+  }
+  const ex = runCliFull(writeTemp('vi-du.md', doc('```', TODO9, '```')))
+  assert.match(ex.out, /NHẮC 1 dòng giống dòng bảng nằm trong khối code/)
+})
+
+test('tiêu đề Danh sách lệch in đậm, hoặc có tiền tố "…:", vẫn được nhận', () => {
+  const DIFF_ROW = '| M3 | c | | 3 | hỏi lại trước khi xoá | DIFF |'
+  for (const h of ['## **Danh sách lệch**', '## Phụ lục: Danh sách lệch']) {
+    const text = ['# Bảng', '', META(CONTRACT, [TEST_RUN]), HEAD, DONE_ROW, DIFF_ROW, '', h, '| M3 | bỏ hỏi lại | chờ |', ''].join('\n')
+    assert.equal(runCliFull(writeTemp('h.md', text)).code, 0, `${h}: mục lệch không được nhận`)
+  }
+})
+
+test('hook giữ bản chép Y HỆT commentStep của script', () => {
+  const hook = readFileSync(join(ROOT, 'hooks', 'parity-reminder.mjs'), 'utf8').replaceAll('\r\n', '\n')
+  assert.ok(hook.includes(commentStep.toString()), 'hook và check-parity nhận chú thích HTML khác nhau')
 })
