@@ -162,6 +162,30 @@ phần dưới đây là những lỗi kiểm lại trên code hiện tại thì
   `docs/` của plugin, không ra ngoài được; mọi skill có liên kết tài liệu đều chỉ cách dùng nó. Không
   khai `Read` trần vì đó là cho đọc mọi file trên máy. Thành file chép tay thứ bảy giữa ba repo.
 
+### Sửa sau lượt dùng thử lần 2 (cùng ngày, chạy mù bằng `claude -p`)
+
+- **`convert` không đánh `DONE` khi chưa chạy kiểm** (luật cứng thứ năm). Lượt thử: 20 bài kiểm tự
+  viết, bị từ chối quyền chạy cả 4 lần, vẫn đánh `DONE` 33 dòng, và một bài đỏ lọt qua tới cuối.
+  Không chạy được thì `BLOCKED` kèm đúng lệnh cần chạy. `review` cũng dặn chạy lệnh kiểm ở phiên chính.
+- **Dòng `| Người duyệt | … |`** trong bảng thông tin; `scan` sinh sẵn `(chưa duyệt)`; `check-parity
+  --require-review` ĐỎ khi chưa duyệt; `convert` dùng đúng phép kiểm đó làm điều kiện vào việc.
+  Trước đây `convert` đòi "đã duyệt" mà không chỗ nào định nghĩa cách ghi việc duyệt.
+- **Mã thoát `check-parity` đúng như tài liệu hứa**: 2 cho lỗi file hay định dạng (không mở được,
+  sai hợp đồng, không có bảng nào), 1 cho bảng còn hở. Trước đây mọi thứ là 1. Ba bài kiểm cũ từng
+  khoá mã 1 - tức khoá đúng hành vi trái tài liệu - đã sửa kỳ vọng, có ghi lý do tại chỗ.
+- **Hook chống nhắc lặp theo phiên** (`session_id` từ stdin): trong `-p` câu nhắc không tới người
+  dùng mà vẫn bị ghi là "đã nói". Câu báo bỏ qua bảng nêu tên file và version đọc được.
+- `scan` dặn: suy ra không phải đọc được - hàm khai mà không gọi là câu hỏi, không phải hành vi.
+  `review`: dòng thêm mới đánh số tiếp và không bao giờ là `DONE`. `convert`: gợi ý `scan` đúng đối số.
+- **Skill gọi script bằng Bash, MỘT lệnh đơn.** Quyền miễn hỏi chỉ khai được cho luật `Bash(...)`
+  (chỗ duy nhất tài liệu chính thức xác nhận `${CLAUDE_PLUGIN_ROOT}` được thay). Trên Windows model
+  từng gọi đúng script đó qua PowerShell và mất trắng bước kiểm ngược. Cả 10 skill dặn rõ; bộ kiểm
+  dùng chung v11 canh câu dặn đó.
+- **README, đoạn "chạy không tương tác"**: viết lại theo điều đã đo - ghi file bị từ chối, lệnh kiểm
+  của dự án bị từ chối (cấp bằng `--allowedTools "Bash(npm test *)"`), script của plugin được khai
+  sẵn. Câu cũ "mọi bước chỉ đọc chạy trong `-p` như tương tác" là sai.
+- `trio-hint.mjs`: chú thích còn ghi "một dòng" - sửa thành một lời hai dòng.
+
 ## [0.2.0] - 2026-12-02
 
 Đóng gói lại thành **plugin Claude Code**. Mỗi chức năng thành một lệnh riêng, thay cho một file

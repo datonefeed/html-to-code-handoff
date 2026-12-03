@@ -46,6 +46,12 @@ Kỹ thuật chi tiết: [behaviour-inventory.md](../../references/behaviour-inv
 Chưa biết thì ghi `TODO` kèm **câu hỏi cụ thể**, đừng đoán rồi ghi như đã biết. Một dòng `TODO` có
 câu hỏi rõ là kết quả tốt ở pha này; một dòng điền bừa là một lỗi được cất đi chỗ khuất.
 
+**Suy ra không phải là đọc được.** Ghi vào cột hành vi chỉ những gì mã thiết kế THẬT SỰ làm. Một
+hàm được khai mà không được gọi ở đâu, một chú thích nói "từ 1 đến 30 ngày" mà code không kiểm -
+đó là câu hỏi, không phải hành vi: ghi `TODO` và trích đúng dòng làm bạn nghi. Một người dùng thử
+độc lập thấy bảng ghi "chỉ đọc khi `isReadOnly()`" cho bốn ô, trong khi hàm đó không được gọi ở
+đâu trong thiết kế - một suy đoán đội lốt sự thật, đúng thứ Pha 3 sẽ phải mất công gỡ ra.
+
 Nhưng `TODO` là chỗ **đỗ tạm**, không phải chỗ đến:
 
 | Lúc nào | `TODO` nghĩa là gì | `check-parity.mjs` |
@@ -61,6 +67,10 @@ người khác", còn `TODO` chỉ nói "chưa ai đụng tới".
 
 Bảng đã điền phải được người duyệt **trước khi viết dòng code đầu tiên**. Bảng sai thì code sai
 theo, và lúc đó sửa đắt gấp nhiều lần.
+
+Người duyệt xong thì **chính họ** ghi `<tên> - <YYYY-MM-DD>` vào dòng `| Người duyệt | (chưa duyệt) |`
+ở đầu bảng. Pha 2 kiểm dòng đó bằng script (`check-parity --require-review`) và không chạy khi nó
+còn `(chưa duyệt)`. Đừng tự ghi tên thay người duyệt - làm thế là tự chấm bài mình.
 
 ---
 
@@ -100,10 +110,15 @@ dòng đó, và mã truy vết `@parity` trong code cũng phải theo đúng khu
 
 ---
 
-## Không mở được file tham khảo?
+## Khi chạy không tương tác (`claude -p`, CI)
 
-Thư mục plugin nằm ngoài thư mục làm việc, nên khi chạy không tương tác (`claude -p`, CI) lệnh đọc
-các liên kết `references/`, `templates/`, `docs/` ở trên bị từ chối. Khi đó in file ra bằng:
+**Gọi mọi script của plugin bằng công cụ Bash, mỗi lần MỘT lệnh đơn** - không ghép bằng `&&`, `;`,
+`|`, không `cd` trước, không gọi qua PowerShell. Quyền miễn hỏi của skill này chỉ khai cho lệnh Bash
+đơn dạng `node "${CLAUDE_PLUGIN_ROOT}/scripts/…"`; dạng khác bị từ chối khi không ai duyệt. Một người
+dùng thử trên Windows mất trắng bước kiểm ngược vì model gọi đúng script đó qua PowerShell.
+
+Thư mục plugin nằm ngoài thư mục làm việc, nên lệnh đọc các liên kết `references/`, `templates/`,
+`docs/` ở trên cũng bị từ chối. Khi đó in file ra bằng:
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/read-doc.mjs" references/<tên-file>.md

@@ -85,6 +85,22 @@ function countUnfinished(text) {
   return count
 }
 
+/**
+ * `session_id` từ dữ liệu Claude Code gửi vào stdin (trường chung của mọi hook, theo tài liệu
+ * hooks). Không có stdin, stdin là bàn phím, hoặc JSON hỏng thì trả null - hook không bao giờ
+ * được chết vì đầu vào.
+ */
+function sessionIdFromStdin() {
+  try {
+    if (process.stdin.isTTY) return null
+    const raw = readFileSync(0, 'utf8')
+    const id = JSON.parse(raw)?.session_id
+    return typeof id === 'string' && id.length > 0 ? id : null
+  } catch {
+    return null
+  }
+}
+
 function dataDir() {
   const d = process.env.CLAUDE_PLUGIN_DATA
   if (d) return d
@@ -102,6 +118,7 @@ try {
 
   const counts = {}
   let skippedVersion = 0
+  const skipped = []
   for (const name of files) {
     const text = readFileSync(join(cwd, name), 'utf8')
 
@@ -119,6 +136,7 @@ try {
     const declared = readContractLine(text)
     if (declared !== null && declared !== CONTRACT) {
       skippedVersion += 1
+      skipped.push(`${name} ("${declared}")`)
       continue
     }
 
@@ -146,11 +164,24 @@ try {
   } catch {
     seen = {}
   }
-  if (seen[cwd] === signature) quiet()
+  /*
+   * Chống nhắc lặp theo CHỮ KÝ + PHIÊN, không chỉ chữ ký.
+   *
+   * Bản trước chỉ so chữ ký: nói một lần rồi im cho tới khi con số đổi. Nhưng trong `claude -p` câu
+   * nhắc của hook Stop không tới người dùng, mà chữ ký vẫn được ghi là "đã nói" - một người dùng thử
+   * độc lập thấy câu nhắc bị tiêu mất: phiên tương tác sau, cùng 5 dòng, hook im. Nay mỗi PHIÊN được
+   * nghe một lần; trong cùng một phiên thì vẫn chỉ nói khi con số đổi. Không có `session_id` (chạy
+   * tay) thì giữ cách cũ.
+   */
+  const sessionId = sessionIdFromStdin()
+  const prev = seen[cwd]
+  const prevSig = typeof prev === 'string' ? prev : prev?.sig
+  const prevSession = typeof prev === 'string' ? null : prev?.session ?? null
+  if (prevSig === signature && (sessionId === null || prevSession === sessionId)) quiet()
   try {
     mkdirSync(dataDir(), { recursive: true })
     // Giữ tối đa 50 dự án gần nhất, để file không phình ra mãi.
-    const entries = Object.entries({ ...seen, [cwd]: signature }).slice(-50)
+    const entries = Object.entries({ ...seen, [cwd]: { sig: signature, session: sessionId } }).slice(-50)
     writeFileSync(store, JSON.stringify({ byCwd: Object.fromEntries(entries) }), 'utf8')
   } catch {
     /* không ghi được thì thôi, vẫn nói */
@@ -158,7 +189,9 @@ try {
 
   const skipNote =
     skippedVersion > 0
-      ? ` ${skippedVersion} bảng bị BỎ QUA vì khai hợp đồng khác "${CONTRACT}" - công cụ này chưa đọc được định dạng đó.`
+      ? ` ${skippedVersion} bảng bị BỎ QUA vì khai hợp đồng khác "${CONTRACT}": ${skipped.join(', ')}. ` +
+        'Công cụ này chưa đọc được định dạng đó - nâng plugin, hoặc sửa dòng khai nếu bảng thật sự là ' +
+        `"${CONTRACT}".`
       : ''
 
   if (names.length === 0) {

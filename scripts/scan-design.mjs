@@ -619,6 +619,9 @@ export function toMarkdown(result, sourceName) {
   L.push('|---|---|')
   L.push(`| Nguồn thiết kế | \`${sourceName}\` |`)
   L.push(`| Hợp đồng | ${PARITY_CONTRACT} |`)
+  /* Người duyệt: điều kiện vào Pha 2. Sinh sẵn "(chưa duyệt)" để người duyệt chỉ việc ghi tên + ngày,
+     và để `check-parity --require-review` kiểm được bằng script thay vì để model đoán. */
+  L.push('| Người duyệt | (chưa duyệt) |')
   L.push('')
   if (!result.hasBehaviourSource) {
     L.push(

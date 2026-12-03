@@ -89,6 +89,13 @@ Mức: **nặng** (sai luật, mất dữ liệu, hở quyền) · **vừa** (th
    `MISSING` (lỗi, phải sửa) hoặc `DIFF` (hoá ra là cố ý - thì ghi vào Danh sách lệch).
 3. Phát hiện **không** có dòng tương ứng trong bảng là tin xấu hơn cả: bảng đã bỏ sót cả một mục.
    Thêm dòng mới và ghi rõ là bảng đã hở ở đâu.
+   Dòng thêm mới **đánh số tiếp** (không `M4b`) và **không bao giờ là `DONE`**: vai chấm chỉ đọc, không
+   chạy được gì để xác nhận. Ghi `MISSING` nếu code thiếu, `TODO` kèm câu hỏi nếu chưa rõ - `DONE` là
+   việc của người chạy và xem tận mắt ở Pha 4. Một người dùng thử độc lập thấy vai chấm thêm một
+   dòng `DONE` không gắn mã `@parity`, và chính `--trace` của bộ công cụ nhắc ngay lập tức.
+4. **Vai chấm không chạy được bài kiểm**, nên một bài kiểm đang ĐỎ đi qua Pha 3 mà không ai thấy.
+   Sau khi gom bảng, ở phiên chính, chạy lệnh kiểm của dự án và ghi kết quả vào báo cáo - đỏ thì
+   dòng liên quan là `MISSING`, bất kể auditor đã nói gì.
 
 Rồi chạy, ở phiên chính:
 
@@ -147,10 +154,15 @@ Phần chèn ở đầu rỗng cũng **đừng in** - rỗng nghĩa là người
 
 ---
 
-## Không mở được file tham khảo?
+## Khi chạy không tương tác (`claude -p`, CI)
 
-Thư mục plugin nằm ngoài thư mục làm việc, nên khi chạy không tương tác (`claude -p`, CI) lệnh đọc
-các liên kết `references/`, `templates/`, `docs/` ở trên bị từ chối. Khi đó in file ra bằng:
+**Gọi mọi script của plugin bằng công cụ Bash, mỗi lần MỘT lệnh đơn** - không ghép bằng `&&`, `;`,
+`|`, không `cd` trước, không gọi qua PowerShell. Quyền miễn hỏi của skill này chỉ khai cho lệnh Bash
+đơn dạng `node "${CLAUDE_PLUGIN_ROOT}/scripts/…"`; dạng khác bị từ chối khi không ai duyệt. Một người
+dùng thử trên Windows mất trắng bước kiểm ngược vì model gọi đúng script đó qua PowerShell.
+
+Thư mục plugin nằm ngoài thư mục làm việc, nên lệnh đọc các liên kết `references/`, `templates/`,
+`docs/` ở trên cũng bị từ chối. Khi đó in file ra bằng:
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/read-doc.mjs" references/<tên-file>.md

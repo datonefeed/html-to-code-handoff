@@ -1,6 +1,6 @@
 ---
 name: convert
-description: Pha 2 - dựng code bám theo bảng đối chiếu đã điền, và ghi mọi chỗ cắt vào Danh sách lệch thay vì bỏ im. Bốn luật cứng - không cắt mục nào mà không ghi lại, chuyển hết hành vi chứ không chỉ markup, dữ liệu mẫu phủ mọi nhánh, ghép bằng thành phần và biến thiết kế sẵn có.
+description: Pha 2 - dựng code bám theo bảng đối chiếu đã điền, và ghi mọi chỗ cắt vào Danh sách lệch thay vì bỏ im. Năm luật cứng - không cắt mục nào mà không ghi lại, chuyển hết hành vi chứ không chỉ markup, dữ liệu mẫu phủ mọi nhánh, ghép bằng thành phần và biến thiết kế sẵn có, chưa chạy kiểm thì chưa được đánh DONE.
 when_to_use: Gõ tay sau khi bảng đối chiếu đã được người duyệt. Skill này GHI CODE nên không tự kích hoạt.
 argument-hint: "<tên-màn> (phải có parity-<tên-màn>.md)"
 arguments: screen
@@ -11,14 +11,22 @@ effort: high
 
 # Pha 2 - Dựng theo bảng
 
-Vào việc này chỉ khi `parity-$0.md` đã **được người duyệt**. Chưa duyệt thì quay lại
-`/html-to-code-handoff:scan`.
+Vào việc này chỉ khi `parity-$0.md` đã **được người duyệt** - nghĩa là dòng `| Người duyệt | … |`
+trong bảng thông tin đã có tên và ngày, không còn `(chưa duyệt)`. Script kiểm điều đó, không phải
+bạn đoán:
+
+!`node "${CLAUDE_PLUGIN_ROOT}/scripts/check-parity.mjs" "parity-$0.md" --allow-todo --allow-missing --require-review --exit-zero`
+
+- Có dòng **`LỖI … chưa được duyệt`** hoặc **`chưa có dòng | Người duyệt`**: DỪNG. Nhờ người duyệt
+  bảng ghi `<tên> - <YYYY-MM-DD>` vào dòng đó, rồi gọi lại lệnh này. Đừng tự ghi tên thay họ.
+- Không đọc được file: chưa có bảng. Quay lại `/html-to-code-handoff:scan <đường-dẫn-file-thiết-kế>`
+  (ví dụ `design/$0.html`) - `scan` nhận **đường dẫn file**, không nhận tên màn.
 
 Đọc `parity-$0.md` trước khi viết dòng đầu tiên. Bảng là hợp đồng; code bám bảng, không bám trí nhớ.
 
 ---
 
-## Bốn luật cứng
+## Năm luật cứng
 
 **1. Không cắt mục nào mà không ghi vào Danh sách lệch.**
 Làm không được (phía máy chủ chưa có, thư viện thiếu, chờ câu trả lời) thì **giữ nguyên giao diện**,
@@ -38,6 +46,20 @@ Cách dựng dữ liệu mẫu đủ: [mock-coverage.md](../../references/mock-c
 **4. Ghép bằng thành phần và biến thiết kế sẵn có.**
 Không viết bản thứ hai của một thành phần đã có; không gán màu, khoảng cách, cỡ chữ thẳng vào code.
 [code-quality.md](../../references/code-quality.md) · [design-tokens.md](../../references/design-tokens.md).
+
+**5. Chưa CHẠY kiểm thì chưa được đánh `DONE`.**
+`DONE` nghĩa là "đã dựng **và đã đối chiếu**". Bài kiểm bạn viết, chưa chạy, chưa chứng minh gì - và
+một bài kiểm đỏ mà không ai chạy sẽ đi qua cả Pha 2 lẫn Pha 3, vì người chấm ở Pha 3 chỉ có quyền
+đọc. Một người dùng thử độc lập gặp đúng chuyện đó: 20 bài kiểm tự viết, bị từ chối quyền chạy cả
+4 lần, vẫn đánh `DONE` 33 dòng, và một bài đỏ lọt qua tới cuối.
+
+- Chạy lệnh kiểm của dự án sau khi dựng, **ghi nguyên văn lệnh và kết quả** vào báo cáo cuối.
+  Lệnh phải chạy được thật trên máy này - lệnh bạn ghi vào `package.json` cũng phải được chạy thử.
+- **Không chạy được** (bị từ chối quyền, thiếu môi trường): KHÔNG đánh `DONE` cho dòng mà bằng
+  chứng duy nhất là bài kiểm đó. Đánh `BLOCKED`, ghi vào Danh sách lệch: mã dòng → "chờ chạy kiểm"
+  → đúng lệnh cần chạy. Bảng sẽ không xanh - đúng như sự thật.
+- Chạy `claude -p` thì lệnh kiểm của dự án mặc định bị từ chối. Gói **không** tự cấp quyền chạy
+  code của dự án; người dùng cấp bằng `--allowedTools`, ví dụ `--allowedTools "Bash(npm test *)"`.
 
 ---
 
@@ -105,10 +127,15 @@ người dùng** (và chép cả `scripts/check-parity.mjs` vào kho của họ 
 
 ---
 
-## Không mở được file tham khảo?
+## Khi chạy không tương tác (`claude -p`, CI)
 
-Thư mục plugin nằm ngoài thư mục làm việc, nên khi chạy không tương tác (`claude -p`, CI) lệnh đọc
-các liên kết `references/`, `templates/`, `docs/` ở trên bị từ chối. Khi đó in file ra bằng:
+**Gọi mọi script của plugin bằng công cụ Bash, mỗi lần MỘT lệnh đơn** - không ghép bằng `&&`, `;`,
+`|`, không `cd` trước, không gọi qua PowerShell. Quyền miễn hỏi của skill này chỉ khai cho lệnh Bash
+đơn dạng `node "${CLAUDE_PLUGIN_ROOT}/scripts/…"`; dạng khác bị từ chối khi không ai duyệt. Một người
+dùng thử trên Windows mất trắng bước kiểm ngược vì model gọi đúng script đó qua PowerShell.
+
+Thư mục plugin nằm ngoài thư mục làm việc, nên lệnh đọc các liên kết `references/`, `templates/`,
+`docs/` ở trên cũng bị từ chối. Khi đó in file ra bằng:
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/read-doc.mjs" references/<tên-file>.md

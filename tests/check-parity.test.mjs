@@ -120,7 +120,9 @@ test('trạng thái viết sai bị bắt, không bị bỏ qua im lặng', () =
 
 test('file không có dòng bảng nào thì báo lỗi, không báo xanh', () => {
   const file = writeTemp('empty.md', '# Bảng đối chiếu\n\nChưa viết gì.\n')
-  assert.equal(runCli(file), 1)
+  /* 2, không phải 1: không có bảng nào là LỖI ĐỊNH DẠNG, không phải "bảng còn hở". Bài kiểm này
+     từng khoá mã 1 - tức khoá đúng hành vi trái tài liệu (method/SKILL.md: "2 lỗi file"). */
+  assert.equal(runCli(file), 2)
 })
 
 test('trạng thái viết thường hay viết hoa đều nhận', () => {
@@ -395,10 +397,10 @@ test('CLI: --allow-missing cho qua, và NÓI RA là đang bỏ qua', () => {
   assert.match(r.out, /đang bỏ qua vì có --allow-missing/, 'bỏ qua thì phải nói, không được im')
 })
 
-test('CLI: hợp đồng version LẠ -> thoát 1, và KHÔNG in "Bảng dùng được"', () => {
+test('CLI: hợp đồng version LẠ -> thoát 2 (lỗi định dạng), và KHÔNG in "Bảng dùng được"', () => {
   const file = writeTemp('p.md', table([DONE_ROW], { contract: 'parity-table v9' }))
   const r = runCliFull(file)
-  assert.equal(r.code, 1)
+  assert.equal(r.code, 2, 'không đọc nổi định dạng phải khác với "bảng còn hở" (1)')
   assert.match(r.out, /parity-table v9/)
   assert.ok(!/Bảng dùng được/.test(r.out), 'không được kết luận gì trên định dạng chưa đọc được')
 })
@@ -642,7 +644,7 @@ test('CLI: sai hợp đồng thì KHÔNG in con số nào đọc bằng luật c
      thứ con số mà câu báo lỗi ngay dưới nói là "trông đúng mà sai". */
   const file = writeTemp('p.md', table([DONE_ROW], { contract: 'parity-table v9' }))
   const r = runCliFull(file)
-  assert.equal(r.code, 1)
+  assert.equal(r.code, 2)
   assert.match(r.out, /LỖI\s+hợp đồng file/)
   assert.doesNotMatch(r.out, /dòng: DONE/, `vẫn in thống kê đọc bằng luật v1:\n${r.out}`)
 })
@@ -735,4 +737,112 @@ test('ngoài bảng dòng, dòng bảng có ô đầu không phải mã vẫn b�
   const text = table([DONE_ROW]).replace('# Bảng', '# Bảng\n\n| Ghi chú | Nội dung |\n|---|---|\n| bất kỳ | x |')
   const r = parseParity(text)
   assert.ok(!r.issues.some((i) => /không đúng khuôn/.test(i.message)), JSON.stringify(r.issues))
+})
+
+test('hook: phiên MỚI được nghe lại một lần, cùng phiên thì im khi không đổi gì', () => {
+  /* Trong `claude -p` câu nhắc của hook Stop không tới người dùng mà chữ ký vẫn được ghi là "đã
+     nói" - một người dùng thử độc lập thấy câu nhắc bị tiêu mất cho phiên tương tác sau. Chống
+     nhắc lặp nay theo chữ ký + `session_id` (trường chung mọi hook nhận trên stdin). */
+  const dir = mkdtempSync(join(tmpdir(), 'hook-phien-'))
+  writeFileSync(
+    join(dir, 'parity-x.md'),
+    ['| | |', '|---|---|', '| Hợp đồng | parity-table v1 |', '', HEAD, '| M1 | a | | 1 | x | TODO |'].join('\n'),
+    'utf8'
+  )
+  const data = join(dir, 'data')
+  const runAs = (session) =>
+    spawnSync(process.execPath, [join(ROOT, 'hooks', 'parity-reminder.mjs')], {
+      cwd: dir,
+      encoding: 'utf8',
+      input: JSON.stringify({ session_id: session, hook_event_name: 'Stop' }),
+      env: { ...process.env, CLAUDE_PLUGIN_DATA: data },
+    })
+  assert.match(runAs('phien-p').stdout, /Còn 1 dòng/, 'phiên đầu (ví dụ một lượt -p) phải nói')
+  assert.equal(runAs('phien-p').stdout.trim(), '', 'cùng phiên, không đổi gì thì im')
+  assert.match(runAs('phien-tuong-tac').stdout, /Còn 1 dòng/, 'phiên mới phải được nghe lại')
+  const bad = spawnSync(process.execPath, [join(ROOT, 'hooks', 'parity-reminder.mjs')], {
+    cwd: dir,
+    encoding: 'utf8',
+    input: 'không phải JSON',
+    env: { ...process.env, CLAUDE_PLUGIN_DATA: join(dir, 'data2') },
+  })
+  assert.equal(bad.status, 0, 'stdin hỏng không được làm hook chết')
+})
+
+test('hook: câu báo bỏ qua bảng nêu TÊN FILE và VERSION đọc được', () => {
+  /* `docs/interop.md` đòi in version đọc được và version hỗ trợ. Bản trước chỉ nói "1 bảng bị BỎ
+     QUA" - người dùng có nhiều bảng không biết bảng nào, khai gì. */
+  const dir = mkdtempSync(join(tmpdir(), 'hook-ver-'))
+  writeFileSync(
+    join(dir, 'parity-la.md'),
+    ['| | |', '|---|---|', '| Hợp đồng | parity-table v7 |', '', HEAD, '| M1 | a | | 1 | x | TODO |'].join('\n'),
+    'utf8'
+  )
+  const r = spawnSync(process.execPath, [join(ROOT, 'hooks', 'parity-reminder.mjs')], {
+    cwd: dir,
+    encoding: 'utf8',
+    env: { ...process.env, CLAUDE_PLUGIN_DATA: join(dir, 'data') },
+  })
+  assert.match(r.stdout, /parity-la\.md/)
+  assert.match(r.stdout, /parity-table v7/)
+  assert.match(r.stdout, /parity-table v1/)
+})
+
+test('CLI: ba mã thoát không gộp - 0 dùng được · 1 còn hở · 2 lỗi file; nhiều file lấy mã nặng nhất', () => {
+  /* Bản trước trả 1 cho mọi thứ, trong khi tài liệu hứa 2 cho lỗi file - CI không phân biệt được
+     "không đọc nổi định dạng" với "còn dòng TODO". Một người dùng thử độc lập chỉ ra. */
+  const ok = writeTemp('ok.md', table([DONE_ROW]))
+  const gap = writeTemp('gap.md', table([MISSING_ROW]))
+  const bad = writeTemp('bad.md', table([DONE_ROW], { contract: 'parity-table v9' }))
+  assert.equal(runCliFull(ok).code, 0)
+  assert.equal(runCliFull(gap).code, 1)
+  assert.equal(runCliFull(bad).code, 2)
+  assert.equal(runCliFull(join(dirname(ok), 'khong-co.md')).code, 2, 'file không mở được')
+  assert.equal(runCliFull(gap, bad).code, 2, 'nhiều file: lấy mã nặng nhất')
+  assert.equal(runCliFull(ok, gap).code, 1)
+})
+
+/* ============================================ người duyệt: điều kiện vào Pha 2 */
+
+test('readReviewer + isReviewed: đọc dòng Người duyệt, và nhận ra mọi cách viết "chưa duyệt"', async () => {
+  /* Skill `convert` chỉ cho dựng khi bảng đã được duyệt, nhưng trước đây không có chỗ nào ghi việc
+     duyệt - một người dùng thử bị chặn và phải tự đặt ra một dòng. */
+  const { readReviewer, isReviewed } = await import('../scripts/check-parity.mjs')
+  const mk = (v) => `| | |\n|---|---|\n| Người duyệt | ${v} |\n`
+  assert.equal(readReviewer(mk('An - 2026-12-03')), 'An - 2026-12-03')
+  assert.equal(readReviewer('| **Người duyệt** | `Bình` |'), 'Bình')
+  assert.equal(readReviewer('không có dòng nào'), null)
+  for (const v of ['(chưa duyệt)', 'chưa', '(chưa duyệt) - ghi <tên> - <ngày> khi đã duyệt', '-', '—', 'TODO', '']) {
+    assert.equal(isReviewed(v), false, `"${v}" phải là CHƯA duyệt`)
+  }
+  for (const v of ['An - 2026-12-03', 'Chương - 2026-12-03']) {
+    assert.equal(isReviewed(v), true, `"${v}" phải là ĐÃ duyệt - tên bắt đầu bằng "Ch" không được nhầm với "chưa"`)
+  }
+  assert.equal(isReviewed(null), false)
+})
+
+test('CLI --require-review: chưa duyệt thì ĐỎ, có người duyệt thì qua; không có cờ thì chỉ in ra', () => {
+  const base = table([DONE_ROW])
+  const none = writeTemp('none.md', base)
+  const pending = writeTemp('pending.md', base.replace('| Hợp đồng |', '| Người duyệt | (chưa duyệt) |\n| Hợp đồng |'))
+  const done = writeTemp('done.md', base.replace('| Hợp đồng |', '| Người duyệt | An - 2026-12-03 |\n| Hợp đồng |'))
+
+  assert.equal(runCliFull(none, '--require-review').code, 1)
+  assert.match(runCliFull(none, '--require-review').out, /chưa có dòng \| Người duyệt/)
+  assert.equal(runCliFull(pending, '--require-review').code, 1)
+  assert.match(runCliFull(pending, '--require-review').out, /chưa được duyệt/)
+  assert.equal(runCliFull(done, '--require-review').code, 0)
+
+  const plain = runCliFull(pending)
+  assert.equal(plain.code, 0, 'không có cờ thì bảng chưa duyệt vẫn dùng được ở Pha 1')
+  assert.match(plain.out, /Người duyệt: \(chưa duyệt\)/)
+})
+
+test('bảng scan vừa sinh có sẵn dòng Người duyệt "(chưa duyệt)", và --require-review chặn nó', async () => {
+  const { scanDesign, toMarkdown } = await import('../scripts/scan-design.mjs')
+  const html = readFileSync(join(ROOT, 'examples', 'expense-claim', 'design', 'expense-claim.html'), 'utf8')
+  const md = toMarkdown(scanDesign(html), 'x.html')
+  assert.match(md, /\| Người duyệt \| \(chưa duyệt\) \|/)
+  const file = writeTemp('fresh.md', md)
+  assert.equal(runCliFull(file, '--allow-todo', '--require-review').code, 1)
 })

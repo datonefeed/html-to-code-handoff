@@ -14,7 +14,8 @@
  *   node scripts/check-parity.mjs parity-screen.md --allow-todo     # đang làm dở, chỉ muốn xem số
  *   node scripts/check-parity.mjs parity-*.md                       # nhiều file một lượt
  *
- * MÃ THOÁT: 0 khi bảng dùng được · 1 khi còn chỗ hở · 2 khi không đọc được file.
+ * MÃ THOÁT: 0 khi bảng dùng được · 1 khi còn chỗ hở · 2 khi không đọc được file hay định dạng
+ * (không mở được, sai hợp đồng, không có bảng nào). Nhiều file thì lấy mã nặng nhất.
  */
 
 import { readFileSync, readdirSync } from 'node:fs'
@@ -54,10 +55,12 @@ function parseArgs(argv) {
   let trace = null
   let traceStrict = false
   let allowMissing = false
+  let requireReview = false
   for (let n = 0; n < argv.length; n += 1) {
     const a = argv[n]
     if (a === '--allow-todo') allowTodo = true
     else if (a === '--allow-missing') allowMissing = true
+    else if (a === '--require-review') requireReview = true
     else if (a === '--quiet') quiet = true
     else if (a === '--exit-zero') exitZero = true
     else if (a === '--trace') {
@@ -70,7 +73,7 @@ function parseArgs(argv) {
       }
     } else if (a === '--trace-strict') traceStrict = true
     else if (a === '--help' || a === '-h')
-      return { help: true, files, allowTodo, allowMissing, quiet, exitZero, trace, traceStrict }
+      return { help: true, files, allowTodo, allowMissing, quiet, exitZero, trace, traceStrict, requireReview }
     else if (a.startsWith('--')) {
       // Cờ gõ sai KHÔNG được bỏ qua im lặng: hai công cụ anh em đã từ chối cờ lạ,
       // và hai script cùng gói mà hai chuẩn xử lý đối số chính là "hai bản lệch nhau".
@@ -83,13 +86,14 @@ function parseArgs(argv) {
     console.log('--trace-strict cần đi kèm --trace <thư mục code>.')
     failExit(2)
   }
-  return { files, allowTodo, allowMissing, quiet, exitZero, trace, traceStrict }
+  return { files, allowTodo, allowMissing, quiet, exitZero, trace, traceStrict, requireReview }
 }
 
 const HELP = `check-parity.mjs - kiểm bảng đối chiếu đã điền
 
   node scripts/check-parity.mjs <parity.md> [...] [--allow-todo] [--allow-missing]
                                 [--quiet] [--exit-zero] [--trace <thư mục>] [--trace-strict]
+                                [--require-review]
 
   --allow-todo   không coi dòng TODO là lỗi (dùng khi đang làm dở)
   --allow-missing  không coi dòng MISSING là lỗi. MẶC ĐỊNH MISSING LÀM ĐỎ: nó nghĩa là
@@ -103,7 +107,11 @@ const HELP = `check-parity.mjs - kiểm bảng đối chiếu đã điền
                  LỖI khi code mang mã mà bảng không có dòng đó (ai đó xoá dòng khỏi
                  bảng, code vẫn trỏ vào). NHẮC khi dòng DONE không có mã nào trong code.
   --trace-strict nâng phần NHẮC ở trên thành LỖI. Dùng khi dự án đã quyết gắn mã cho
-                 mọi dòng - trước đó thì nó chỉ phạt người chưa kịp gắn.`
+                 mọi dòng - trước đó thì nó chỉ phạt người chưa kịp gắn.
+  --require-review  LỖI khi bảng chưa có người duyệt (dòng | Người duyệt | <tên> - <ngày> |
+                 trong bảng thông tin). Đây là điều kiện vào Pha 2 (skill convert).
+
+  MÃ THOÁT: 0 bảng dùng được · 1 còn chỗ hở · 2 không đọc được file hay định dạng.`
 
 /** Tách các dòng bảng dạng | M1 | ... | TRANGTHAI | */
 export function parseParity(text) {
@@ -254,7 +262,7 @@ export function parseParity(text) {
   const missing = rows.filter((r) => r.status === 'MISSING')
   const counts = Object.fromEntries(STATUSES.map((s) => [s, rows.filter((r) => r.status === s).length]))
 
-  return { rows, issues, todo, missing, counts, checklist, contract: readContractLine(text), diffMentions: [...diffMentions] }
+  return { rows, issues, todo, missing, counts, checklist, contract: readContractLine(text), reviewer: readReviewer(text), diffMentions: [...diffMentions] }
 }
 
 /* ------------------------------------------------------------------ hợp đồng file */
@@ -285,6 +293,41 @@ export function readContractLine(text) {
     return cells[1].replace(/[*_`]/g, '').trim()
   }
   return null
+}
+
+/**
+ * Giá trị coi là "chưa ai duyệt" ở dòng `| Người duyệt | … |`: trống, gạch, TODO, hoặc BẮT ĐẦU bằng
+ * "chưa" / "(chưa" - kể cả khi kèm lời dặn phía sau, như mẫu bảng ghi
+ * "(chưa duyệt) - ghi <tên> - <ngày> khi đã duyệt". Bản đầu so khớp TUYỆT ĐỐI, nên đúng câu
+ * trong mẫu bị đọc thành "đã duyệt" - lộ ra lúc soát lại bản vừa viết.
+ */
+export const NOT_REVIEWED = /^(?:\(?\s*ch[uư]a(?![\p{L}]).*|-+|—|todo|)$/iu
+
+/**
+ * Đọc dòng `| Người duyệt | <tên> - <ngày> |` trong bảng thông tin. Trả về chuỗi đã gỡ `*_\``, hoặc
+ * null nếu không có dòng đó.
+ *
+ * VÌ SAO CÓ: skill `convert` chỉ cho dựng khi bảng "đã được người duyệt", nhưng trước đây không
+ * công cụ, mẫu hay hợp đồng nào định nghĩa chỗ ghi việc duyệt - một người dùng thử độc lập bị chặn
+ * ở `convert`, phải TỰ ĐẶT RA một dòng cho nó đi qua. Người khác sẽ đặt khác, model khác sẽ chấm
+ * khác. Điều kiện vào một bước phải là thứ một script kiểm được, không phải thứ model phải đoán.
+ */
+export function readReviewer(text) {
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim()
+    if (!line.startsWith('|')) continue
+    const cells = line.split('|').slice(1, -1).map((c) => c.trim())
+    if (cells.length !== 2) continue
+    const label = cells[0].replace(/[*_`]/g, '').trim()
+    if (!/^ng[uư][oờ]i\s*duy[eệ]t$/i.test(label)) continue
+    return cells[1].replace(/[*_`]/g, '').trim()
+  }
+  return null
+}
+
+/** true khi dòng Người duyệt có tên thật, không phải "(chưa duyệt)", "-", "TODO" hay để trống. */
+export function isReviewed(value) {
+  return typeof value === 'string' && !NOT_REVIEWED.test(value.trim())
 }
 
 /**
@@ -400,7 +443,7 @@ export function compareTrace(rows, scan) {
   return { orphanCodes, untracedRows, scanError: null, filesRead: scan.filesRead ?? 0 }
 }
 
-function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStrict }) {
+function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStrict, requireReview }) {
   const hard = result.issues.filter((i) => i.level === 'error')
   const todoBlocks = !allowTodo && result.todo.length > 0
   const checklistOpen = result.checklist.total - result.checklist.ticked
@@ -433,8 +476,13 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
       (traceStrict && traceReport.filesRead === 0) ||
       (traceStrict && traceReport.untracedRows.length > 0))
 
+  /* `--require-review`: điều kiện vào Pha 2 (skill `convert`). Không có cờ thì chỉ in ra, không chặn -
+     bảng đang soạn ở Pha 1 chưa duyệt là chuyện bình thường. */
+  const reviewed = isReviewed(result.reviewer)
+  const reviewBlocks = Boolean(requireReview) && !reviewed
+
   const ok =
-    hard.length === 0 && !todoBlocks && !missingBlocks && contract.ok && !traceBlocks
+    hard.length === 0 && !todoBlocks && !missingBlocks && contract.ok && !traceBlocks && !reviewBlocks
 
   /*
    * Sai hợp đồng thì DỪNG TRƯỚC KHI in bất kỳ con số nào. Bản trước in "57 dòng: DONE 0 · …" rồi
@@ -445,7 +493,7 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
   if (contract.level === 'error') {
     console.log(`\n${file}`)
     console.log(`  LỖI  hợp đồng file: ${contract.message}`)
-    return false
+    return 2
   }
 
   if (!ok || !quiet) {
@@ -460,6 +508,16 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
   }
 
   if (contract.level === 'nhac') console.log(`  NHẮC ${contract.message}`)
+
+  if (reviewBlocks) {
+    console.log(
+      result.reviewer === null
+        ? '  LỖI  bảng chưa có dòng | Người duyệt | <tên> - <ngày> | trong bảng thông tin - chưa được vào Pha 2'
+        : `  LỖI  bảng chưa được duyệt (Người duyệt: "${result.reviewer}") - chưa được vào Pha 2`
+    )
+  } else if (!quiet) {
+    console.log(reviewed ? `  Người duyệt: ${result.reviewer}` : '  Người duyệt: (chưa duyệt)')
+  }
 
   for (const i of hard) console.log(`  LỖI  ${i.id} (dòng ${i.line}): ${i.message}`)
   if (todoBlocks) {
@@ -534,7 +592,7 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
     if (checklistOpen > 0) parts.push(`${checklistOpen} state chưa xem`)
     console.log(`  Bảng dùng được${parts.length > 0 ? ' - ' + parts.join(', ') : ''}.`)
   }
-  return ok
+  return ok ? 0 : 1
 }
 
 function main() {
@@ -545,7 +603,11 @@ function main() {
     if (args.help) process.exit(0)
     return bye(2)
   }
-  let allOk = true
+  /* Mã thoát lấy theo file NẶNG nhất: 2 = không đọc được file hay định dạng (không mở được, sai
+     hợp đồng, không có bảng nào) · 1 = bảng còn chỗ hở. Bản trước trả 1 cho mọi thứ, trong khi
+     tài liệu hứa 2 cho lỗi file - một CI không phân biệt được "không đọc nổi định dạng" với "còn
+     dòng TODO". Một người dùng thử độc lập chỉ ra. */
+  let worst = 0
   for (const file of args.files) {
     let text
     try {
@@ -555,18 +617,18 @@ function main() {
          dùng nó), và dừng ở file đầu tiên đọc không được nghĩa là mọi bảng còn lại không ai kiểm -
          trong khi lượt chạy vẫn kết thúc, chỉ với mã thoát khác. */
       console.log(`\n${file}\n  LỖI  không đọc được: ${err.message}`)
-      allOk = false
+      worst = 2
       continue
     }
     const result = parseParity(text)
     if (result.rows.length === 0) {
       console.log(`\n${file}\n  LỖI  không thấy dòng bảng nào dạng | M1 | ... | TRẠNG THÁI |`)
-      allOk = false
+      worst = 2
       continue
     }
-    if (!report(file, result, args)) allOk = false
+    worst = Math.max(worst, report(file, result, args))
   }
-  return bye(allOk ? 0 : 1)
+  return bye(worst)
 }
 
 if (process.argv[1]?.endsWith('check-parity.mjs')) main()
