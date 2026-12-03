@@ -28,6 +28,11 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { basename } from 'node:path'
 
+/* Lấy từ check-parity.mjs, KHÔNG chép lại chuỗi. Hai bản chép tay của cùng một hằng số là đúng
+   thứ gói này viết ra để chống: bên sinh và bên đọc lệch nhau thì không có gì hỏng ngay, nó chỉ
+   lặng lẽ cảnh báo sai mãi. */
+import { CONTRACT as PARITY_CONTRACT } from './check-parity.mjs'
+
 /*
  * `--exit-zero` phải được tôn trọng KỂ CẢ ở nhánh lỗi đối số.
  *
@@ -605,6 +610,15 @@ export function toMarkdown(result, sourceName) {
       `chục dòng mới thấy vài dòng chết người.`
   )
   L.push(`> Dòng do máy dò nhầm thì xoá và ghi một dòng lý do ở cuối - đừng để trống.`)
+  L.push('')
+  /* Bảng thông tin đầu file. Dòng "Hợp đồng" là dấu version của định dạng - xem docs/interop.md.
+     KHÔNG có nó thì mọi bảng vừa sinh ra đã bị chính check-parity nhắc là "thiếu khai hợp đồng",
+     tức công cụ tự mắng sản phẩm của mình. Bảng này không có cột "Trạng thái" nên bộ đọc không
+     nhầm nó với một bảng dòng. */
+  L.push('| | |')
+  L.push('|---|---|')
+  L.push(`| Nguồn thiết kế | \`${sourceName}\` |`)
+  L.push(`| Hợp đồng | ${PARITY_CONTRACT} |`)
   L.push('')
   if (!result.hasBehaviourSource) {
     L.push(

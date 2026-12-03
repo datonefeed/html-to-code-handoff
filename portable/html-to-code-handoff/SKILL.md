@@ -4,7 +4,7 @@ description: Chuyển bản thiết kế giao diện (HTML, bản xuất từ c�
 license: SEE LICENSE IN LICENSE
 compatibility: Bản rút gọn, một file, không cần công cụ gì. Bản đầy đủ (hai script Node, 12 trang tham khảo, 5 mẫu, một bài tập có bẫy cài sẵn) cần Node 18 trở lên và nằm trong repo gốc.
 metadata:
-  package-version: "0.2.0"
+  package-version: "0.3.0"
   full-package: html-to-code-handoff (repo gốc có scripts/, references/, templates/, examples/)
   phases: "4"
 ---

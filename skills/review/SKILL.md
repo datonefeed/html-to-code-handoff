@@ -3,10 +3,14 @@ name: review
 description: Pha 3 - chấm bản dựng bằng một vai KHÁC, không phải vai đã dựng. Giao mỗi màn cho một agent soát riêng chỉ có quyền đọc, không có đường nào ghi file, và không biết vì sao Builder đã cắt chỗ nào. Trả về chỗ hở kèm bằng chứng theo cặp "dòng thiết kế ↔ dòng code", rồi gom thành một bảng.
 when_to_use: Sau khi đã dựng xong một màn hoặc một lô màn, hoặc khi cần rà một màn đã có code xem có thiếu gì so với bản thiết kế. Cũng dùng khi người dùng hỏi "màn này đã đủ chưa", "có thiếu gì so với thiết kế không".
 argument-hint: "<tên-màn> hoặc nhiều tên cách nhau bởi dấu cách"
+allowed-tools: Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/trio-hint.mjs" *)
 effort: high
 ---
 
 # Pha 3 - Chấm bằng một vai khác
+
+<!-- Gợi ý bước tiếp theo, tính sẵn lúc nạp skill. Rỗng = người dùng đã tắt. -->
+!`node "${CLAUDE_PLUGIN_ROOT}/scripts/trio-hint.mjs" --next rules-to-tests --why "một lỗi lặp lại" --exit-zero`
 
 Agent tự chấm bài mình **luôn** nói đủ. Không phải vì nó nói dối - mà vì nó đang đọc lại ý định của
 chính nó, không đọc code. Vì sao khoảng cách này là bắt buộc:
@@ -101,3 +105,42 @@ nhất là trạng thái cũ còn sót lại sau một thao tác. Danh sách tr�
 đối chiếu: [state-coverage.md](../../references/state-coverage.md).
 
 Đừng báo "đã xong" khi mới chấm xong phần đọc.
+
+---
+
+## Xuất `DIFF.md` - mang thông tin NGƯỢC về cho thiết kế
+
+Bảng đối chiếu trả lời "code có khớp thiết kế không". Nó **không** trả lời "thiết kế có đúng
+không". Mỗi dòng `DIFF` và `BLOCKED` là một lần người dựng gặp thứ thiết kế chưa tính tới - ghi
+vào bảng rồi thôi thì bản thiết kế vẫn sai, và màn sau lại dựng theo đúng chỗ sai đó.
+
+Còn ít nhất một dòng `DIFF` hoặc `BLOCKED`, hoặc có ô nào trong bốn trạng thái biên mà thiết kế
+không nói gì: chép [templates/DIFF.template.md](../../templates/DIFF.template.md) ra
+`DIFF-<tên-màn>.md` và điền.
+
+Hai mục của file đó:
+
+1. **Chỗ làm khác** - một mục cho mỗi dòng `DIFF` / `BLOCKED`, kèm cặp dòng thiết kế ↔ code, vì
+   sao khác, ai quyết, **người dùng sẽ thấy gì**.
+2. **Chỗ thiết kế không nói gì** - đang tải, rỗng, lỗi, chữ dài, không có quyền. Phần này thường
+   dài hơn phần trên.
+
+**Lọc cho đúng loại.** "Khó làm", "chưa kịp", "không rõ nên tự chọn" **không phải** `DIFF` - đó là
+`MISSING`, tức việc phải sửa, không phải việc mang đi họp. Đẩy một `MISSING` vào `DIFF.md` là cách
+êm ái nhất để một chỗ thiếu không bao giờ được sửa.
+
+Không có dòng `DIFF`/`BLOCKED` nào và bốn trạng thái biên đều đã rõ thì **đừng tạo file** - một
+file rỗng chỉ làm loãng.
+
+---
+
+## Nếu thấy một lỗi LẶP LẠI
+
+Lỗi xuất hiện ở **nhiều màn**, hoặc là lần thứ ba bạn ghi nó vào cùng một bảng, thì nhắc người
+dùng một dòng - rồi dừng, đừng tự làm:
+
+Dòng gợi ý đã được tính sẵn ở đầu skill này. **Chỉ in nó ra khi lỗi xuất hiện ở nhiều màn,
+hoặc khi đây là lần thứ ba bạn ghi nó vào cùng một bảng** - rồi dừng, đừng tự làm tiếp.
+
+Lỗi chỉ xảy ra một lần thì **đừng in**: một luật dựng từ một lần là một luật chưa đủ bằng chứng.
+Phần chèn ở đầu rỗng cũng **đừng in** - rỗng nghĩa là người dùng đã tắt gợi ý.

@@ -60,6 +60,7 @@ Thiết kế ở dạng nào thì luật nằm ở chỗ khác nhau:
 
 | Thiết kế của bạn | Đọc |
 |---|---|
+| Bản bàn giao từ một công cụ thiết kế bằng AI | [source-claude-design.md](../../references/source-claude-design.md) |
 | HTML có mã hành vi nhúng (bản mẫu sống) | [source-embedded-behaviour.md](../../references/source-embedded-behaviour.md) |
 | HTML tĩnh, không có mã hành vi | [source-static-mockup.md](../../references/source-static-mockup.md) |
 | Ảnh chụp màn, file công cụ thiết kế, không có mã | [source-image-only.md](../../references/source-image-only.md) |

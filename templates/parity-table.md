@@ -6,6 +6,7 @@
 | | |
 |---|---|
 | Nguồn thiết kế | `<đường dẫn hoặc liên kết>` |
+| Hợp đồng | parity-table v1 |
 | Loại nguồn | có mã hành vi nhúng / tĩnh / chỉ có ảnh |
 | Chế độ màn phục vụ | tạo mới · sửa · xem · duyệt · … |
 | Code | `<đường dẫn>` (ghi "chưa có" nếu dựng mới) |

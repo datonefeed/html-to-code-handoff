@@ -53,7 +53,12 @@ jobs:
       # Hook là thứ chạy trên máy người dùng, mỗi lượt. Nó phải chạy được và LUÔN thoát 0.
       # (Bộ kiểm có một bài chạy hook thật với 5 đầu vào xấu; bước này là lớp thứ hai, chạy
       #  trên đúng thư mục ví dụ.)
+      # CLAUDE_PLUGIN_DATA trỏ vào thư mục MỚI mỗi lượt. Hook cố ý không nhắc lại khi chữ ký
+      # không đổi, và nó lưu chữ ký NGOÀI kho mã - không đặt biến này thì bước kiểm ngầm dựa vào
+      # việc runner luôn sạch, và chạy tay lần thứ hai sẽ đỏ mà không ai hiểu vì sao.
       - name: Hook chạy được và không bao giờ chặn
+        env:
+          CLAUDE_PLUGIN_DATA: ${{ runner.temp }}/plugin-data-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           cd examples/expense-claim
           node ../../scripts/scan-design.mjs design/expense-claim.html --out-auto --quiet

@@ -1,0 +1,69 @@
+# Cổng đối chiếu - mẫu workflow cho KHO MÃ CỦA BẠN, không phải cho repo plugin.
+#
+# SCRIPT PHẢI NẰM TRONG KHO MÃ CỦA BẠN. Máy chạy CI không có plugin nào, nên nó chỉ thấy những gì
+# nằm trong kho của bạn. Chép `scripts/check-parity.mjs` của repo plugin vào `scripts/` trước.
+#
+# Cổng này đỏ khi bảng đối chiếu còn dòng MISSING hoặc TODO - tức là còn chỗ code thiếu so với
+# thiết kế mà chưa ai quyết. Dòng DIFF và BLOCKED thì KHÔNG làm đỏ: chúng là việc chờ người quyết,
+# và một cổng chặn người ta vì thứ họ đang chờ người khác trả lời là cổng sẽ bị gỡ.
+#
+# Vì sao cần cổng: `node --check` xanh, bộ lọc mã xanh, bản dựng xanh - cả ba đều không biết màn
+# đang thiếu một nhánh. Không có gì đỏ khi một hành vi biến mất, trừ cái này.
+name: Parity gate
+
+on:
+  pull_request:
+    paths:
+      - 'parity-*.md'
+      - 'src/**'
+      - 'app/**'
+      - 'components/**'
+  workflow_dispatch:
+
+jobs:
+  parity:
+    # Chạy trên CẢ hai hệ điều hành. Lý do không phải cho vui: bảng đối chiếu là file văn bản, và
+    # một lần nhận file CRLF đủ làm bộ đọc bảng cư xử khác. Chỉ chạy một hệ là lỗi loại đó chỉ hiện
+    # trên máy người dùng, CI vẫn xanh.
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # Không có bảng nào thì KHÔNG coi là đạt. Một cổng im lặng khi không tìm thấy gì chính là
+      # một cổng đã chết mà không ai biết - đây là lớp lỗi hay gặp nhất ở workflow kiểu này.
+      - name: Phải có ít nhất một bảng đối chiếu
+        run: |
+          shopt -s nullglob
+          files=(parity-*.md)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "Không tìm thấy parity-*.md nào. Cổng này không kiểm được gì."
+            echo "Sửa đường dẫn trong workflow, hoặc gỡ workflow đi - đừng để nó xanh giả."
+            exit 1
+          fi
+          echo "Tìm thấy ${#files[@]} bảng: ${files[*]}"
+
+      # Cổng chính. MISSING và TODO làm đỏ; DIFF / BLOCKED chỉ in ra.
+      - name: Bảng đối chiếu không còn chỗ thiếu
+        run: node scripts/check-parity.mjs parity-*.md
+
+      # Mã truy vết: chỉ bật khi dự án đã quyết gắn `// @parity: <ID>` cho các dòng DONE.
+      # Chưa gắn thì bỏ comment ở bước này đi, đừng bật - nó sẽ nhắc liên tục về việc bạn chưa làm.
+      #
+      # - name: Mã truy vết khớp hai chiều
+      #   run: node scripts/check-parity.mjs parity-*.md --trace src --trace-strict
+
+      - name: Tóm tắt
+        if: always()
+        run: |
+          echo "Xanh = bảng không còn ô hở."
+          echo "Xanh KHÔNG có nghĩa là màn đã đủ - cổng này đọc bảng, nó không mở màn ra nhìn."

@@ -1,12 +1,18 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { parseParity } from '../scripts/check-parity.mjs'
+import {
+  parseParity,
+  checkContract,
+  scanTraceCodes,
+  compareTrace,
+  CONTRACT,
+} from '../scripts/check-parity.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const CLI = join(ROOT, 'scripts', 'check-parity.mjs')
@@ -196,4 +202,119 @@ ${HEAD}
 | M2 | loại khoản chi | 4 nhánh | 66 | mỗi nhánh một luật | DONE |
 `
   assert.equal(parseParity(text).rows.length, 2)
+})
+
+/* ===================================================================== v0.3.0
+ * Hợp đồng file (docs/interop.md) và mã truy vết @parity.
+ *
+ * Phần đáng canh nhất là nhánh "version LẠ": đọc một định dạng mới bằng luật cũ cho ra kết quả
+ * TRÔNG HỢP LÝ mà sai - loại sai không ai kiểm, vì không có gì đỏ.
+ */
+
+test('hợp đồng: đúng version thì im lặng', () => {
+  const r = checkContract(CONTRACT)
+  assert.equal(r.ok, true)
+  assert.equal(r.level, null)
+})
+
+test('hợp đồng: THIẾU dòng khai thì NHẮC, vẫn chạy tiếp', () => {
+  const r = checkContract(null)
+  assert.equal(r.ok, true, 'bảng cũ không có dòng này - làm đỏ là phạt người dùng vì thứ họ không gây ra')
+  assert.equal(r.level, 'nhac')
+  assert.match(r.message, /ĐOÁN/)
+})
+
+test('hợp đồng: version LẠ thì DỪNG, không đoán', () => {
+  const r = checkContract('parity-table v9')
+  assert.equal(r.ok, false)
+  assert.equal(r.level, 'error')
+  assert.match(r.message, /v9/, 'phải in version đọc được')
+  assert.match(r.message, /parity-table v1/, 'phải in version hỗ trợ được')
+})
+
+test('hợp đồng: đọc được dòng khai trong bảng thông tin', () => {
+  const md = [
+    '| | |',
+    '|---|---|',
+    '| Nguồn thiết kế | `x.html` |',
+    `| Hợp đồng | ${CONTRACT} |`,
+    '',
+    HEAD,
+    '| M1 | a | | 1 | làm gì đó | DONE |',
+  ].join('\n')
+  assert.equal(parseParity(md).contract, CONTRACT)
+})
+
+function codeDir(files) {
+  const dir = mkdtempSync(join(tmpdir(), 'trace-'))
+  for (const [rel, text] of Object.entries(files)) {
+    const full = join(dir, rel)
+    mkdirSync(join(full, '..'), { recursive: true })
+    writeFileSync(full, text, 'utf8')
+  }
+  return dir
+}
+
+test('mã truy vết: đọc được @parity trong nhiều loại file', () => {
+  const dir = codeDir({
+    'src/a.js': '// @parity: M1\n',
+    'src/b.tsx': '{/* @parity: BEH-7 */}\n',
+    'src/c.css': '/* @parity: M2 */\n',
+    'src/khong-phai-code.txt': '// @parity: M99\n',
+    'node_modules/x/d.js': '// @parity: M98\n',
+  })
+  const found = scanTraceCodes(dir)
+  assert.deepEqual([...found.keys()].sort(), ['BEH-7', 'M1', 'M2'])
+  assert.ok(!found.has('M99'), 'file không phải code thì không quét')
+  assert.ok(!found.has('M98'), 'node_modules phải bị bỏ qua')
+})
+
+test('mã truy vết: mã trong code mà bảng không có là LỖI', () => {
+  const rows = [{ id: 'M1', status: 'DONE' }]
+  const traces = new Map([['M1', [{ file: 'a.js', line: 1 }]], ['M99', [{ file: 'b.js', line: 2 }]]])
+  const r = compareTrace(rows, traces)
+  assert.deepEqual(r.orphanCodes.map((o) => o.id), ['M99'])
+  assert.equal(r.untracedRows.length, 0)
+})
+
+test('mã truy vết: dòng DONE không có mã nào trong code là NHẮC', () => {
+  const rows = [
+    { id: 'M1', status: 'DONE' },
+    { id: 'M2', status: 'DONE' },
+  ]
+  const r = compareTrace(rows, new Map([['M1', [{ file: 'a.js', line: 1 }]]]))
+  assert.deepEqual(r.untracedRows.map((x) => x.id), ['M2'])
+  assert.equal(r.orphanCodes.length, 0)
+})
+
+test('mã truy vết: dòng CHƯA xong thì không đòi mã', () => {
+  /* TODO / BLOCKED / MISSING đều là dòng chưa có code hoàn chỉnh. Đòi mã ở đó là sinh ra tiếng ồn
+     đúng lúc người ta đang làm dở - và tiếng ồn thì bị tắt. */
+  const rows = [
+    { id: 'M1', status: 'TODO' },
+    { id: 'M2', status: 'BLOCKED' },
+    { id: 'M3', status: 'MISSING' },
+    { id: 'M4', status: 'DIFF' },
+  ]
+  const r = compareTrace(rows, new Map())
+  assert.equal(r.untracedRows.length, 0)
+})
+
+test('mã truy vết: id có gạch nối (BEH-12) cũng là dòng bảng hợp lệ', () => {
+  /* Bảng do script sinh dùng M<n>, nhưng dự án tự đặt mã khác thì mã truy vết phải vẫn khớp -
+     nếu không thì phải có hai không gian mã và một bảng ánh xạ giữa chúng. */
+  const md = [HEAD, '| BEH-12 | a | | 1 | làm gì đó | DONE |'].join('\n')
+  const rows = parseParity(md).rows
+  assert.deepEqual(rows.map((r) => r.id), ['BEH-12'])
+})
+
+test('CLI: --trace-strict mà thiếu --trace thì thoát 2, không chạy im', () => {
+  const file = writeTemp('p.md', [HEAD, '| M1 | a | | 1 | làm gì đó | DONE |'].join('\n'))
+  let code = 0
+  try {
+    execFileSync('node', [CLI, file, '--trace-strict'], { encoding: 'utf8', stdio: 'pipe' })
+  } catch (err) {
+    code = err.status
+  }
+  assert.equal(code, 2)
 })

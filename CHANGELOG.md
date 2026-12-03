@@ -2,6 +2,81 @@
 
 Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/), đánh số theo [SemVer](https://semver.org/lang/vi/).
 
+## [0.3.0] - 2026-12-03
+
+Ba plugin thành một bộ: vẫn chạy riêng được, nhưng nối nhau bằng **file có version**, và gợi ý
+nhau bằng **một dòng chữ** thay vì gọi nhau.
+
+### Bộ ba nối nhau bằng file, không gọi nhau
+
+- **`docs/interop.md`** - đặc tả ba hợp đồng file, **giống hệt nhau ở cả ba repo**:
+  `parity-table v1` · `rules.json v1` · `lessons v1`. Mỗi hợp đồng có dấu version, và mỗi bên
+  đọc xử lý đúng ba trường hợp: đúng version thì im · **thiếu** khai thì NHẮC rồi chạy tiếp (file
+  viết trước v0.3.0 không có khoá này) · **khác** version thì **DỪNG**, in cả hai số, không đoán.
+  Trường hợp thứ ba là lý do cả mục này tồn tại: đọc định dạng mới bằng luật cũ cho ra kết quả
+  trông hợp lý mà sai, và đó là loại sai không ai kiểm.
+- **`scripts/trio-hint.mjs`** - gợi ý bước tiếp theo, **một dòng**, kèm lệnh cài trong ngoặc.
+  Tắt bằng `PLUGIN_TRIO_HINTS=0`. Luôn thoát 0 kể cả khi gõ sai cờ: script này chạy ở cuối một
+  việc đã xong, làm hỏng lượt trả lời vì một lời gợi ý là đánh đổi tệ nhất có thể. **Không** dò
+  xem plugin kia đã cài chưa - dò sai thì in ra một câu sai, mà một dòng vẫn đủ ngắn để luôn kèm
+  lệnh cài.
+- **Mỗi plugin vẫn chạy đủ một mình.** Không cài hai cái kia thì không lỗi, không cảnh báo, không
+  mất chức năng nào.
+- **`docs/roadmap.md`** - tám thứ cố ý chưa làm, mỗi thứ kèm lý do hoãn và dấu hiệu đã tới lúc làm.
+- **Repo marketplace chung** `datonefeed/claude-plugins` - liệt kê cả ba, mỗi cái trỏ về repo
+  riêng bằng `source: github` có ghim thẻ. Đã cài thử thật từ đó, không chỉ `validate`.
+  **Không có lệnh nào cài cả bộ bằng một lệnh** - tài liệu chính thức nói rõ
+  `claude plugin install` nhận một plugin mỗi lần, nên README ghi ba dòng thay vì bịa một lệnh.
+
+### Tài liệu và đóng gói
+
+- **README tiếng Anh là bản chính**, `README.vi.md` là bản tiếng Việt, hai bản trỏ qua lại ở dòng đầu.
+- **`docs/demo-script.md`** - kịch bản quay ảnh động 15-20 giây, kèm chỗ đặt sẵn ở đầu README.
+- **`docs/issues-draft.md`** - năm việc "good first issue" đã soạn sẵn: sửa file nào, đạt khi nào.
+  Chưa tạo trên GitHub.
+- **Phép kiểm: một số version, khai ở đâu cũng phải khớp.** Bản 0.2.0 khai số version ở **bốn**
+  chỗ chép tay - `plugin.json`, `package.json`, frontmatter bản portable, tiêu đề mục đầu
+  CHANGELOG - và không có gì canh chúng khớp nhau.
+- Gộp 10 dòng chú thích bị lặp trong `tests/skill-meta.test.mjs`.
+- **Bước CI chạy hook không còn phụ thuộc trạng thái máy.** Hook cố ý không nhắc lại khi chữ
+  ký không đổi, và nó lưu chữ ký NGOÀI kho mã - nên bước `grep -q systemMessage` ngầm dựa vào
+  việc runner luôn sạch. Trên GitHub thì đúng, nhưng chạy tay lần thứ hai ở cùng thư mục là đỏ mà
+  không ai hiểu vì sao. Nay bước đó trỏ `CLAUDE_PLUGIN_DATA` vào một thư mục mới mỗi lượt.
+
+### Mã truy vết `@parity`
+
+- `convert` gắn `// @parity: <ID>` vào đoạn logic ứng với từng dòng bảng. Mã chính là cột `#`
+  của bảng - `M12`, hoặc mã riêng của dự án như `BEH-12`. **Một** không gian mã, không phải hai:
+  hai không gian mã thì phải có bảng ánh xạ, và bảng ánh xạ là chỗ sinh lỗi.
+- `check-parity.mjs --trace <thư mục code>` đối chiếu **hai chiều**. Code mang mã mà bảng không
+  có dòng đó → **LỖI** (ai đó xoá dòng khỏi bảng, code vẫn trỏ vào). Dòng `DONE` không có mã nào
+  trong code → **NHẮC** (chưa gắn, hoặc code đã bị xoá); `--trace-strict` nâng thành lỗi.
+- Dòng `TODO` / `BLOCKED` / `MISSING` **không** bị đòi mã - chúng chưa có code hoàn chỉnh để
+  trỏ tới, và đòi mã ở đó chỉ sinh tiếng ồn đúng lúc người ta đang làm dở.
+- Mã truy vết là **tuỳ chọn**. Không gắn thì mọi thứ khác chạy y như cũ.
+
+### Soát kỹ hơn
+
+- `parity-auditor` thêm hai mục **bắt buộc kiểm**, kể cả khi bảng không nhắc tới:
+  **(A)** hành động nhạy cảm (xoá · duyệt · đổi giá · đổi quyền…) phải chặn ở **logic**, không chỉ
+  ẩn nút - ẩn nút chỉ giấu lối vào, gọi thẳng hàm hoặc bật lại nút bằng công cụ trình duyệt đều đi
+  vòng qua được; **(B)** bốn trạng thái biên: đang tải · rỗng · lỗi · chữ dài. Thiết kế không vẽ
+  chúng là chuyện thường, và điều đó **không** có nghĩa code được phép không có.
+- `review` xuất thêm **`DIFF.md`** - chỗ code cố ý làm khác thiết kế, kèm lý do và "người dùng
+  sẽ thấy gì", để mang **ngược** về cho người thiết kế. Bảng đối chiếu trả lời "code có khớp thiết
+  kế không"; nó không trả lời "thiết kế có đúng không".
+  Kèm bộ lọc: "khó làm", "chưa kịp" **không phải** `DIFF` mà là `MISSING` - đẩy một `MISSING`
+  vào `DIFF.md` là cách êm ái nhất để một chỗ thiếu không bao giờ được sửa.
+
+### Nguồn thiết kế
+
+- `references/source-claude-design.md` - đường file là đường **chính**, không phải dự phòng.
+  Đã thử nối máy chủ MCP của công cụ thiết kế bằng `claude mcp add`; kết quả thật: **HTTP 403**,
+  tài khoản không có quyền. Vì không gọi được lần nào nên gói **không** khai tính năng MCP nào -
+  viết mã theo phỏng đoán về một API chưa từng chạy là thứ sẽ hỏng ở người dùng đầu tiên.
+- `templates/parity-gate.yml` - cổng đối chiếu cho **dự án người dùng**, chạy trên cả Linux lẫn
+  Windows, và **đỏ khi không tìm thấy bảng nào** thay vì im lặng cho qua.
+
 ## [0.2.0] - 2026-12-02
 
 Đóng gói lại thành **plugin Claude Code**. Mỗi chức năng thành một lệnh riêng, thay cho một file

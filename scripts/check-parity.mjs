@@ -17,7 +17,8 @@
  * MÃ THOÁT: 0 khi bảng dùng được · 1 khi còn chỗ hở · 2 khi không đọc được file.
  */
 
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
+import { join, extname } from 'node:path'
 
 /*
  * `--exit-zero` phải được tôn trọng KỂ CẢ ở nhánh lỗi đối số.
@@ -50,11 +51,17 @@ function parseArgs(argv) {
   let allowTodo = false
   let quiet = false
   let exitZero = false
-  for (const a of argv) {
+  let trace = null
+  let traceStrict = false
+  for (let n = 0; n < argv.length; n += 1) {
+    const a = argv[n]
     if (a === '--allow-todo') allowTodo = true
     else if (a === '--quiet') quiet = true
     else if (a === '--exit-zero') exitZero = true
-    else if (a === '--help' || a === '-h') return { help: true, files, allowTodo, quiet, exitZero }
+    else if (a === '--trace') trace = argv[++n]
+    else if (a === '--trace-strict') traceStrict = true
+    else if (a === '--help' || a === '-h')
+      return { help: true, files, allowTodo, quiet, exitZero, trace, traceStrict }
     else if (a.startsWith('--')) {
       // Cờ gõ sai KHÔNG được bỏ qua im lặng: hai công cụ anh em đã từ chối cờ lạ,
       // và hai script cùng gói mà hai chuẩn xử lý đối số chính là "hai bản lệch nhau".
@@ -63,7 +70,11 @@ function parseArgs(argv) {
     }
     else if (!a.startsWith('--')) files.push(a)
   }
-  return { files, allowTodo, quiet, exitZero }
+  if (traceStrict && trace === null) {
+    console.log('--trace-strict cần đi kèm --trace <thư mục code>.')
+    failExit(2)
+  }
+  return { files, allowTodo, quiet, exitZero, trace, traceStrict }
 }
 
 const HELP = `check-parity.mjs - kiểm bảng đối chiếu đã điền
@@ -74,7 +85,12 @@ const HELP = `check-parity.mjs - kiểm bảng đối chiếu đã điền
   --quiet        chỉ in khi có lỗi
   --exit-zero    luôn thoát 0 (kết quả vẫn in đủ). Dùng khi kết quả được chèn vào
                  một skill: mã thoát khác 0 có thể làm hỏng lượt gọi.
-                 KHÔNG dùng trong CI - ở CI bạn CẦN nó đỏ.`
+                 KHÔNG dùng trong CI - ở CI bạn CẦN nó đỏ.
+  --trace <thư mục>   đối chiếu bảng với mã truy vết "@parity: <ID>" trong code.
+                 LỖI khi code mang mã mà bảng không có dòng đó (ai đó xoá dòng khỏi
+                 bảng, code vẫn trỏ vào). NHẮC khi dòng DONE không có mã nào trong code.
+  --trace-strict nâng phần NHẮC ở trên thành LỖI. Dùng khi dự án đã quyết gắn mã cho
+                 mọi dòng - trước đó thì nó chỉ phạt người chưa kịp gắn.`
 
 /** Tách các dòng bảng dạng | M1 | ... | TRANGTHAI | */
 export function parseParity(text) {
@@ -87,6 +103,7 @@ export function parseParity(text) {
      xoá khỏi bảng và vì sao"; không phân biệt thì script đọc cột cuối của bảng đó thành trạng thái
      và báo lỗi oan - làm đúng tài liệu lại bị script chặn là cách nhanh nhất để người ta bỏ script. */
   let inParityTable = false
+  let contract = null
   const diffMentions = new Set()
   const checklist = { total: 0, ticked: 0 }
 
@@ -120,8 +137,17 @@ export function parseParity(text) {
       continue // hàng tiêu đề
     }
 
+    /* Bảng thông tin ở đầu file khai hợp đồng. Hai ô: | Hợp đồng | parity-table v1 | */
+    if (cells.length === 2 && /h[oợ]p\s*đ[oồ]ng/i.test(cells[0])) {
+      contract = cells[1].replace(/`/g, '').trim()
+      continue
+    }
+
     const id = cells[0]
-    if (!/^[A-Za-z]+\d+$/.test(id)) continue
+    /* Chấp nhận cả `M12` (bảng do script sinh) lẫn `BEH-12` (dự án tự đặt mã). Mã truy vết trong
+       code phải khớp mã ở cột này, không phải một không gian mã thứ hai - hai không gian mã thì
+       phải có bảng ánh xạ, và bảng ánh xạ là chỗ sinh lỗi. */
+    if (!/^[A-Za-z]+-?\d+$/.test(id)) continue
     if (!inParityTable && !inDiffSection) continue
 
     if (inDiffSection) {
@@ -171,14 +197,120 @@ export function parseParity(text) {
   const missing = rows.filter((r) => r.status === 'MISSING')
   const counts = Object.fromEntries(STATUSES.map((s) => [s, rows.filter((r) => r.status === s).length]))
 
-  return { rows, issues, todo, missing, counts, checklist, diffMentions: [...diffMentions] }
+  return { rows, issues, todo, missing, counts, checklist, contract, diffMentions: [...diffMentions] }
 }
 
-function report(file, result, { allowTodo, quiet }) {
+/* ------------------------------------------------------------------ hợp đồng file */
+
+export const CONTRACT = 'parity-table v1'
+
+/**
+ * Ba trường hợp, theo docs/interop.md. Điều quan trọng nhất là trường hợp thứ ba: đọc một định
+ * dạng MỚI bằng luật CŨ cho ra kết quả trông hợp lý mà sai, và đó là loại sai không ai kiểm.
+ */
+export function checkContract(found) {
+  if (found === null || found === undefined) {
+    return {
+      ok: true,
+      level: 'nhac',
+      message:
+        `bảng không khai hợp đồng - đang ĐOÁN là "${CONTRACT}". Bảng sinh trước v0.3.0 không có ` +
+        'dòng này; thêm `| Hợp đồng | ' + CONTRACT + ' |` vào bảng thông tin ở đầu file',
+    }
+  }
+  if (found === CONTRACT) return { ok: true, level: null, message: null }
+  return {
+    ok: false,
+    level: 'error',
+    message:
+      `bảng khai hợp đồng "${found}", công cụ này chỉ đọc được "${CONTRACT}". ` +
+      'KHÔNG đọc tiếp - đọc định dạng lạ bằng luật cũ cho ra kết quả trông đúng mà sai. ' +
+      'Nâng công cụ, hoặc sửa dòng khai nếu bảng thật sự là ' + CONTRACT,
+  }
+}
+
+/* ------------------------------------------------------------------ mã truy vết @parity */
+
+const CODE_EXT = new Set([
+  '.js', '.mjs', '.cjs', '.jsx', '.ts', '.tsx', '.vue', '.svelte', '.html', '.css', '.scss',
+])
+const SKIP_DIR = new Set(['node_modules', '.git', 'dist', 'build', 'coverage', '.next', 'out'])
+
+/** Quét một thư mục code, trả về mọi mã `@parity: <ID>` kèm chỗ tìm thấy. */
+export function scanTraceCodes(dir) {
+  const found = new Map() // ID -> [{ file, line }]
+  const walk = (d) => {
+    let entries
+    try {
+      entries = readdirSync(d, { withFileTypes: true })
+    } catch {
+      return
+    }
+    for (const e of entries) {
+      if (SKIP_DIR.has(e.name)) continue
+      const p = join(d, e.name)
+      if (e.isDirectory()) {
+        walk(p)
+        continue
+      }
+      if (!CODE_EXT.has(extname(e.name))) continue
+      let text
+      try {
+        text = readFileSync(p, 'utf8')
+      } catch {
+        continue
+      }
+      text.split(/\r?\n/).forEach((line, i) => {
+        const m = line.match(/@parity:\s*([A-Za-z]+-?\d+)/)
+        if (!m) return
+        const id = m[1]
+        if (!found.has(id)) found.set(id, [])
+        found.get(id).push({ file: p, line: i + 1 })
+      })
+    }
+  }
+  walk(dir)
+  return found
+}
+
+/**
+ * So hai chiều.
+ *
+ * Chiều NẶNG: code mang mã mà bảng không có dòng nào - gần như luôn là ai đó xoá một dòng khỏi
+ * bảng trong khi code vẫn trỏ vào nó. Đây là LỖI.
+ *
+ * Chiều NHẸ: dòng DONE mà không chỗ nào trong code mang mã - có thể chỉ là chưa gắn chú thích
+ * (rất thường), cũng có thể là code đã bị xoá. Không phân biệt được hai thứ đó, nên mặc định là
+ * NHẮC. `--trace-strict` nâng lên thành lỗi khi dự án đã quyết gắn mã cho mọi dòng.
+ */
+export function compareTrace(rows, traces) {
+  const ids = new Set(rows.map((r) => r.id))
+  const orphanCodes = []
+  for (const [id, places] of traces) {
+    if (!ids.has(id)) orphanCodes.push({ id, places })
+  }
+  const untracedRows = rows.filter((r) => r.status === 'DONE' && !traces.has(r.id))
+  return { orphanCodes, untracedRows }
+}
+
+function report(file, result, { allowTodo, quiet, trace, traceStrict }) {
   const hard = result.issues.filter((i) => i.level === 'error')
   const todoBlocks = !allowTodo && result.todo.length > 0
   const checklistOpen = result.checklist.total - result.checklist.ticked
-  const ok = hard.length === 0 && !todoBlocks
+
+  /* Hợp đồng file: sai version thì DỪNG, không đọc tiếp. Xem docs/interop.md. */
+  const contract = checkContract(result.contract)
+
+  let traceReport = null
+  if (trace !== null && contract.ok) {
+    traceReport = compareTrace(result.rows, scanTraceCodes(trace))
+  }
+  const traceBlocks =
+    traceReport !== null &&
+    (traceReport.orphanCodes.length > 0 ||
+      (traceStrict && traceReport.untracedRows.length > 0))
+
+  const ok = hard.length === 0 && !todoBlocks && contract.ok && !traceBlocks
 
   if (!ok || !quiet) {
     console.log(`\n${file}`)
@@ -190,6 +322,12 @@ function report(file, result, { allowTodo, quiet }) {
       console.log(`  State đã xem tận mắt: ${result.checklist.ticked}/${result.checklist.total}`)
     }
   }
+
+  if (contract.level === 'error') {
+    console.log(`  LỖI  hợp đồng file: ${contract.message}`)
+    return false
+  }
+  if (contract.level === 'nhac') console.log(`  NHẮC ${contract.message}`)
 
   for (const i of hard) console.log(`  LỖI  ${i.id} (dòng ${i.line}): ${i.message}`)
   if (todoBlocks) {
@@ -209,6 +347,27 @@ function report(file, result, { allowTodo, quiet }) {
       `  NHẮC ${result.missing.length} dòng MISSING là việc PHẢI SỬA (không phải việc chờ người quyết): ` +
         result.missing.map((m) => m.id).join(', ')
     )
+  }
+
+  if (traceReport !== null) {
+    for (const o of traceReport.orphanCodes) {
+      const where = o.places.map((p) => `${p.file}:${p.line}`).join(', ')
+      console.log(
+        `  LỖI  code mang mã ${o.id} mà bảng không có dòng nào: ${where}` +
+          ' - dòng đó đã bị xoá khỏi bảng trong khi code vẫn trỏ vào nó'
+      )
+    }
+    if (traceReport.untracedRows.length > 0) {
+      const ids = traceReport.untracedRows.map((r) => r.id).join(', ')
+      const head = traceStrict ? 'LỖI ' : 'NHẮC'
+      console.log(
+        `  ${head} ${traceReport.untracedRows.length} dòng DONE không có mã nào trong code: ${ids}` +
+          ' - hoặc chưa gắn `// @parity: <ID>`, hoặc code đã bị xoá'
+      )
+    }
+    if (traceReport.orphanCodes.length === 0 && traceReport.untracedRows.length === 0) {
+      console.log('  Mã truy vết: khớp hai chiều.')
+    }
   }
 
   if (ok && !quiet) {

@@ -48,6 +48,28 @@ Làm **chế độ bổ sung**, không dựng lại từ đầu: giữ nguyên p
 
 ---
 
+## Gắn mã truy vết khi dựng
+
+Mỗi khi dựng xong đoạn logic ứng với **một dòng bảng**, gắn mã của dòng đó vào ngay trên đoạn ấy:
+
+```js
+// @parity: M12
+function onRemoveRow(id) { … }
+```
+
+Mã chính là giá trị ở cột `#` của bảng - `M12`, hoặc mã riêng của dự án như `BEH-12`. Gắn vào
+**đoạn logic**, không gắn vào markup: thứ bảng kiểm kê là hành vi.
+
+Vì sao đáng gắn: sáu tháng sau, không ai nhớ dòng `M12` tương ứng với đoạn nào. Lúc đó bảng và code
+trôi khỏi nhau trong im lặng - ai đó xoá một dòng khỏi bảng, hoặc xoá một đoạn code, và không có gì
+đỏ. Có mã thì `check-parity.mjs --trace <thư mục code>` đối chiếu được **hai chiều**:
+
+- code mang mã mà bảng không có dòng đó → **LỖI** (dòng đã bị xoá khỏi bảng, code vẫn trỏ vào);
+- dòng `DONE` không có mã nào trong code → **NHẮC** (chưa gắn, hoặc code đã bị xoá).
+
+Mã là **tuỳ chọn**. Không gắn thì mọi thứ khác vẫn chạy như cũ; chỉ mất phép đối chiếu này. Đừng
+gắn mã cho dòng còn `TODO` / `BLOCKED` / `MISSING` - chúng chưa có code hoàn chỉnh để mà trỏ tới.
+
 ## Trước khi báo xong
 
 Rà [templates/missing-behaviour-checklist.md](../../templates/missing-behaviour-checklist.md) - 12
@@ -65,6 +87,10 @@ im) · dòng `DONE` mà cột hành vi trống hoặc chỉ có một dấu gạ
 
 **Xanh ở đây không có nghĩa là màn đã đủ.** Nó chỉ có nghĩa là bảng không còn ô hở. Bản dựng sạch
 không chứng minh bản dựng đủ - vì vậy mới có Pha 3.
+
+Muốn phép kiểm này chạy mỗi lần gửi thay đổi, không chỉ lúc nhớ ra: chép
+[templates/parity-gate.yml](../../templates/parity-gate.yml) vào `.github/workflows/` của **dự án
+người dùng** (và chép cả `scripts/check-parity.mjs` vào kho của họ - máy chạy CI không có plugin).
 
 ---
 
