@@ -634,3 +634,79 @@ test('CLI: --trace vào thư mục CÓ file code thì KHÔNG được nói "qué
   const r = runCliFull(file, '--trace', join(dir, 'src'), '--trace-strict')
   assert.ok(!/quét 0 file/.test(r.out), `quét được file thật mà vẫn kêu 0 file:\n${r.out}`)
 })
+
+/* ============================================ phát hiện từ lượt dùng thử độc lập (v0.3.0) */
+
+test('CLI: sai hợp đồng thì KHÔNG in con số nào đọc bằng luật cũ', () => {
+  /* Bản trước in "N dòng: DONE 0 · MISSING 0 …" rồi mới báo LỖI hợp đồng - đưa ra màn hình đúng
+     thứ con số mà câu báo lỗi ngay dưới nói là "trông đúng mà sai". */
+  const file = writeTemp('p.md', table([DONE_ROW], { contract: 'parity-table v9' }))
+  const r = runCliFull(file)
+  assert.equal(r.code, 1)
+  assert.match(r.out, /LỖI\s+hợp đồng file/)
+  assert.doesNotMatch(r.out, /dòng: DONE/, `vẫn in thống kê đọc bằng luật v1:\n${r.out}`)
+})
+
+const HEAD_GHI_CHU =
+  '| # | Mục | Chi tiết | Dòng | Hành vi đúng phải là gì | Trạng thái | Ghi chú |\n|---|---|---|---|---|---|---|'
+
+test('đọc cột theo TÊN: thêm cột "Ghi chú" vào CUỐI vẫn đọc đúng trạng thái', () => {
+  /*
+   * Bản trước chỉ nhận bảng khi ô CUỐI của hàng tiêu đề là "Trạng thái". Thêm một cột vào cuối thì
+   * cả bảng bị bỏ qua - trong khi hook đọc theo tên và vẫn đếm bảng đó. Hai bên đọc cùng một file
+   * mà hiểu khác nhau. `references/existing-screen.md` đã cảnh báo đúng chuyện này mà không ai chặn.
+   */
+  const text = [
+    '# B', '', META(CONTRACT), HEAD_GHI_CHU,
+    '| M1 | a | | 1 | làm việc gì đó rõ ràng | MISSING | hỏi lại bên thiết kế |',
+    '| M2 | b | | 2 | làm việc khác rõ ràng | DONE | |',
+    '', '## Danh sách lệch', '(không)', '',
+  ].join('\n')
+  const r = parseParity(text)
+  assert.equal(r.rows.length, 2, 'bảng có cột thêm ở cuối vẫn phải được đọc')
+  assert.equal(r.counts.MISSING, 1)
+  assert.equal(r.counts.DONE, 1)
+  assert.equal(r.rows[0].behaviour, 'làm việc gì đó rõ ràng', 'hành vi lấy theo tên cột, không phải ô áp chót')
+})
+
+test('đọc cột theo TÊN: chèn cột GIỮA "Hành vi" và "Trạng thái" không làm lệch hành vi', () => {
+  const head =
+    '| # | Mục | Chi tiết | Dòng | Hành vi đúng phải là gì | Người làm | Trạng thái |\n|---|---|---|---|---|---|---|'
+  const text = ['# B', '', META(CONTRACT), head, '| M1 | a | | 1 | làm việc gì đó rõ ràng | An | DONE |', ''].join('\n')
+  const r = parseParity(text)
+  assert.equal(r.rows[0].status, 'DONE')
+  assert.equal(r.rows[0].behaviour, 'làm việc gì đó rõ ràng', 'đọc theo vị trí sẽ lấy nhầm cột "Người làm"')
+})
+
+test('một DÒNG dữ liệu có chữ "Trạng thái" ở cột Mục KHÔNG bị đọc nhầm thành hàng tiêu đề', () => {
+  /* Đọc theo tên thì phải chặn chiều ngược lại: màn nào cũng có thể có một ô tên là "Trạng thái". */
+  const text = table([
+    '| M1 | Ô lọc Trạng thái | | 1 | lọc theo trạng thái đơn | DONE |',
+    '| M2 | b | | 2 | làm việc khác rõ ràng | TODO |',
+  ])
+  const r = parseParity(text)
+  assert.equal(r.rows.length, 2, 'dòng M1 bị nuốt vì bị coi là hàng tiêu đề')
+  assert.equal(r.counts.DONE, 1)
+})
+
+test('script và hook đếm CÙNG một số dòng chưa xong trên bảng có cột thêm ở cuối', () => {
+  /* Phép kiểm chống lệch giữa hai bên đọc - đúng thứ hợp đồng file tồn tại để bảo đảm. */
+  const dir = mkdtempSync(join(tmpdir(), 'hook-cot-'))
+  const text = [
+    '# B', '', META(CONTRACT), HEAD_GHI_CHU,
+    '| M1 | a | | 1 | làm việc gì đó rõ ràng | MISSING | x |',
+    '| M2 | b | | 2 | làm việc khác rõ ràng | TODO | |',
+    '| M3 | c | | 3 | làm việc thứ ba rõ ràng | DONE | |',
+    '',
+  ].join('\n')
+  writeFileSync(join(dir, 'parity-cot.md'), text, 'utf8')
+  const scriptCount = parseParity(text).rows.filter((x) => x.status !== 'DONE').length
+  const hook = spawnSync(process.execPath, [join(ROOT, 'hooks', 'parity-reminder.mjs')], {
+    cwd: dir,
+    encoding: 'utf8',
+    env: { ...process.env, CLAUDE_PLUGIN_DATA: join(dir, 'data') },
+  })
+  const m = hook.stdout.match(/Còn (\d+) dòng chưa xong/)
+  assert.ok(m, `hook không đếm bảng này:\n${hook.stdout}`)
+  assert.equal(Number(m[1]), scriptCount, 'hook và script đếm khác nhau trên cùng một bảng')
+})

@@ -44,9 +44,8 @@ Bảng có năm cột, và **cột trạng thái phải là cột CUỐI CÙNG**
 | mã | mục | nơi trong thiết kế | hành vi đúng phải là gì | trạng thái |
 ```
 
-Thêm cột "ghi chú" sau cột trạng thái thì công cụ kiểm bảng của bản đầy đủ sẽ đọc nhầm ô cuối làm
-trạng thái và báo sai ở mọi dòng. Cần ghi chú thì viết vào ô "hành vi đúng", hoặc để một mục riêng
-ở cuối bảng.
+Thêm cột (ví dụ "ghi chú") ở đâu cũng được: công cụ kiểm bảng của bản đầy đủ đọc cột theo **tên**
+ở hàng tiêu đề. Chỉ đừng đổi tên hai cột "hành vi đúng phải là gì" và "trạng thái".
 
 **Năm trạng thái:**
 

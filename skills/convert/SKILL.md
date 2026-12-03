@@ -5,6 +5,7 @@ when_to_use: Gõ tay sau khi bảng đối chiếu đã được người duyệ
 argument-hint: "<tên-màn> (phải có parity-<tên-màn>.md)"
 arguments: screen
 disable-model-invocation: true
+allowed-tools: Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/check-parity.mjs" *)
 effort: high
 ---
 

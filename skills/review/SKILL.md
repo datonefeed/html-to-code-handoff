@@ -3,7 +3,7 @@ name: review
 description: Pha 3 - chấm bản dựng bằng một vai KHÁC, không phải vai đã dựng. Giao mỗi màn cho một agent soát riêng chỉ có quyền đọc, không có đường nào ghi file, và không biết vì sao Builder đã cắt chỗ nào. Trả về chỗ hở kèm bằng chứng theo cặp "dòng thiết kế ↔ dòng code", rồi gom thành một bảng.
 when_to_use: Sau khi đã dựng xong một màn hoặc một lô màn, hoặc khi cần rà một màn đã có code xem có thiếu gì so với bản thiết kế. Cũng dùng khi người dùng hỏi "màn này đã đủ chưa", "có thiếu gì so với thiết kế không".
 argument-hint: "<tên-màn> hoặc nhiều tên cách nhau bởi dấu cách"
-allowed-tools: Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/trio-hint.mjs" *)
+allowed-tools: Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/check-parity.mjs" *) Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/trio-hint.mjs" *)
 effort: high
 ---
 

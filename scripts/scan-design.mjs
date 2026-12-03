@@ -26,7 +26,7 @@
  */
 
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
-import { basename } from 'node:path'
+import { basename, relative, resolve, isAbsolute } from 'node:path'
 
 /* Lấy từ check-parity.mjs, KHÔNG chép lại chuỗi. Hai bản chép tay của cùng một hằng số là đúng
    thứ gói này viết ra để chống: bên sinh và bên đọc lệch nhau thì không có gì hỏng ngay, nó chỉ
@@ -691,6 +691,20 @@ export function autoOutName(file) {
   return `parity-${slug}.md`
 }
 
+/**
+ * Tên nguồn ghi vào bảng: ĐƯỜNG DẪN tương đối với thư mục làm việc, không chỉ tên file.
+ *
+ * Bản trước ghi `basename`, nên `admin/danh-sach.html` và `kho/danh-sach.html` cho ra hai bảng
+ * cùng khai "Nguồn thiết kế: danh-sach.html" - không phân biệt được bảng nào đối chiếu màn nào.
+ * Một người dùng thử độc lập chỉ ra. File nằm ngoài thư mục làm việc thì giữ nguyên như người dùng
+ * gõ, vì một đường dẫn bắt đầu bằng `../../` không giúp ai nhận ra màn nào.
+ */
+export function sourceLabel(file, cwd = process.cwd()) {
+  const rel = relative(cwd, resolve(cwd, file))
+  const shown = rel === '' || rel.startsWith('..') || isAbsolute(rel) ? file : rel
+  return shown.split('\\').join('/')
+}
+
 function main() {
   const args = parseArgs(process.argv.slice(2))
   // --exit-zero: lượt gọi skill không được hỏng vì script, và stderr có thể không tới được agent.
@@ -718,7 +732,7 @@ function main() {
 
   const text = args.json
     ? JSON.stringify(result, null, 2) + '\n'
-    : toMarkdown(result, basename(args.file))
+    : toMarkdown(result, sourceLabel(args.file))
 
   const outPath = args.out ?? (args.outAuto ? autoOutName(args.file) : null)
 

@@ -13,8 +13,10 @@ viết lại cả màn.
 
 **Pha 1** - bảng đối chiếu có thêm một cột `code hiện có` (ví dụ: đường dẫn + số dòng).
 
-> **Chèn cột mới vào GIỮA, đừng thêm vào cuối.** `check-parity.mjs` đọc ô cuối là Trạng thái và ô
-> áp chót là Hành vi; thêm cột vào cuối thì script đọc nhầm và hỏng trong im lặng.
+> **Thêm cột ở đâu cũng được.** `check-parity.mjs` và hook đọc cột theo **tên** ở hàng tiêu đề
+> (`Trạng thái`, `Hành vi đúng phải là gì`), không theo vị trí. Chỉ đừng **đổi tên** hai cột đó -
+> bảng không còn cột `Trạng thái` thì không được đọc là bảng dòng nữa. (Trước bản 0.3.0 script đọc
+> theo vị trí, và thêm cột vào cuối làm cả bảng bị bỏ qua.)
 
 Mỗi dòng đánh một trong ba:
 

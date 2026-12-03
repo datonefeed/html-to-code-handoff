@@ -15,7 +15,7 @@ nhau bằng **một dòng chữ** thay vì gọi nhau.
   viết trước v0.3.0 không có khoá này) · **khác** version thì **DỪNG**, in cả hai số, không đoán.
   Trường hợp thứ ba là lý do cả mục này tồn tại: đọc định dạng mới bằng luật cũ cho ra kết quả
   trông hợp lý mà sai, và đó là loại sai không ai kiểm.
-- **`scripts/trio-hint.mjs`** - gợi ý bước tiếp theo, **một dòng**, kèm lệnh cài trong ngoặc.
+- **`scripts/trio-hint.mjs`** - gợi ý bước tiếp theo: **một lời, hai dòng** - việc nên làm, rồi lệnh cài và cách tắt trong ngoặc.
   Tắt bằng `PLUGIN_TRIO_HINTS=0`. Luôn thoát 0 kể cả khi gõ sai cờ: script này chạy ở cuối một
   việc đã xong, làm hỏng lượt trả lời vì một lời gợi ý là đánh đổi tệ nhất có thể. **Không** dò
   xem plugin kia đã cài chưa - dò sai thì in ra một câu sai, mà một dòng vẫn đủ ngắn để luôn kèm
@@ -130,6 +130,29 @@ và mỗi đường có một bài kiểm riêng.
   hợp đồng. Nay nó bỏ qua bảng khai version lạ và **nói ra là đã bỏ qua** - im ở đây nghĩa là
   người dùng tưởng mọi bảng đều sạch.
 - `check-parity` gặp file đầu tiên đọc không được thì dừng cả lượt, bỏ qua mọi bảng còn lại.
+
+### Sửa sau lượt dùng thử độc lập (cùng ngày)
+
+Một agent chưa từng thấy gói cài cả ba bằng `--plugin-dir` rồi đi hết vòng quét -> dựng -> chấm ->
+luật mới -> ghi nhớ. Lượt đó chạy trên một bản chép cũ, nên một phần lỗi nó báo đã sửa từ trước;
+phần dưới đây là những lỗi kiểm lại trên code hiện tại thì **vẫn còn**.
+
+- **`check-parity` đọc cột theo TÊN ở hàng tiêu đề**, không theo vị trí. Thêm một cột "Ghi chú"
+  vào cuối từng làm cả bảng bị bỏ qua, trong khi hook đọc theo tên và vẫn đếm bảng đó - hai bên
+  đọc cùng một file mà hiểu khác nhau. Có bài kiểm so số đếm của script và hook trên cùng một bảng.
+- Sai hợp đồng thì `check-parity` dừng **trước khi** in bất kỳ con số nào đọc bằng luật cũ.
+- `Nguồn thiết kế` ghi đường dẫn tương đối, không chỉ tên file - hai màn trùng tên ở hai thư mục
+  từng cho ra hai bảng không phân biệt được.
+- Skill `review` và `convert` khai quyền chạy `check-parity.mjs` - bước cuối của Pha 3 trước đó
+  bị từ chối trong `claude -p`.
+- **Bài kiểm mới cho cả bộ (bộ kiểm dùng chung v9):** mọi lệnh `node "${CLAUDE_PLUGIN_ROOT}/scripts/…"`
+  trong THÂN skill phải được `allowed-tools` phủ - không chỉ dòng chèn `!`. Nó tìm ra ba chỗ ngoài
+  chỗ người dùng thử gặp. Và: skill có đối số **tuỳ chọn** không được dùng biến đối số trong dòng
+  chèn `!` - bỏ trống thì biến còn nguyên và Claude Code từ chối chạy cả dòng.
+- Tài liệu khai gợi ý chéo là "một dòng"; thực tế luôn là **một lời, hai dòng** (việc nên làm; lệnh
+  cài và cách tắt). Sửa chữ ở `interop.md`, CHANGELOG và README hai thứ tiếng.
+- README thêm một đoạn ở mục Giới hạn: chạy `claude -p` thì skill ghi file bị từ chối ghi; dùng
+  `--permission-mode acceptEdits`. Gói **cố ý không** khai sẵn `Write`/`Edit` - lý do ghi ở đó.
 
 ## [0.2.0] - 2026-12-02
 

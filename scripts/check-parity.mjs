@@ -116,6 +116,8 @@ export function parseParity(text) {
      xoá khỏi bảng và vì sao"; không phân biệt thì script đọc cột cuối của bảng đó thành trạng thái
      và báo lỗi oan - làm đúng tài liệu lại bị script chặn là cách nhanh nhất để người ta bỏ script. */
   let inParityTable = false
+  let statusCol = -1
+  let behaviourCol = -1
   const diffMentions = new Set()
   const checklist = { total: 0, ticked: 0 }
 
@@ -144,9 +146,28 @@ export function parseParity(text) {
     if (cells.length < 2) continue
     if (/^-{2,}$/.test(cells[0].replace(/[: ]/g, '-'))) continue // dòng kẻ
 
-    if (/tr[aạ]ng\s*th[aá]i/i.test(cells[cells.length - 1])) {
-      inParityTable = true
-      continue // hàng tiêu đề
+    /*
+     * ĐỌC CỘT THEO TÊN, KHÔNG THEO VỊ TRÍ.
+     *
+     * Bản trước chỉ nhận một bảng khi ô CUỐI của hàng tiêu đề là "Trạng thái", rồi lấy ô cuối làm
+     * trạng thái và ô áp chót làm hành vi. Thêm một cột "Ghi chú" vào cuối thì cả bảng bị bỏ qua -
+     * trong khi hook `parity-reminder.mjs` đọc theo TÊN và vẫn đếm bảng đó. Hai bên đọc cùng một
+     * file mà hiểu khác nhau: đúng lớp lỗi mà `readContractLine` dùng chung sinh ra để chặn. Tài
+     * liệu thì đã biết ("thêm cột vào cuối thì script đọc nhầm và hỏng trong im lặng") mà không ai
+     * chặn. Một người dùng thử độc lập chỉ ra.
+     *
+     * Hàng tiêu đề KHÔNG bắt đầu bằng một mã dòng - nếu không, một dòng dữ liệu có ô "Trạng thái"
+     * ở cột Mục sẽ bị đọc nhầm thành tiêu đề.
+     */
+    if (!/^[A-Za-z]+-?\d+$/.test(cells[0])) {
+      const s = cells.findIndex((c) => /tr[aạ]ng\s*th[aá]i/i.test(c))
+      if (s >= 0) {
+        inParityTable = true
+        statusCol = s
+        const b = cells.findIndex((c) => /h[aà]nh\s*vi/i.test(c))
+        behaviourCol = b >= 0 ? b : s - 1
+        continue // hàng tiêu đề
+      }
     }
 
     const id = cells[0]
@@ -161,8 +182,8 @@ export function parseParity(text) {
       continue
     }
 
-    const status = (cells[cells.length - 1] || '').toUpperCase()
-    const behaviour = cells.length >= 3 ? cells[cells.length - 2] : ''
+    const status = (cells[statusCol] || '').toUpperCase()
+    const behaviour = behaviourCol >= 0 ? cells[behaviourCol] || '' : ''
     rows.push({ id, status, behaviour, line: i + 1, cells })
   }
 
@@ -385,6 +406,18 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
   const ok =
     hard.length === 0 && !todoBlocks && !missingBlocks && contract.ok && !traceBlocks
 
+  /*
+   * Sai hợp đồng thì DỪNG TRƯỚC KHI in bất kỳ con số nào. Bản trước in "57 dòng: DONE 0 · …" rồi
+   * mới báo LỖI hợp đồng - tức là đưa ra màn hình đúng thứ con số mà câu báo lỗi ngay dưới nói là
+   * "trông đúng mà sai". Một người dùng thử độc lập chỉ ra chỗ này. Con số đọc bằng luật cũ không
+   * được tồn tại, kể cả trong log.
+   */
+  if (contract.level === 'error') {
+    console.log(`\n${file}`)
+    console.log(`  LỖI  hợp đồng file: ${contract.message}`)
+    return false
+  }
+
   if (!ok || !quiet) {
     console.log(`\n${file}`)
     console.log(
@@ -396,10 +429,6 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
     }
   }
 
-  if (contract.level === 'error') {
-    console.log(`  LỖI  hợp đồng file: ${contract.message}`)
-    return false
-  }
   if (contract.level === 'nhac') console.log(`  NHẮC ${contract.message}`)
 
   for (const i of hard) console.log(`  LỖI  ${i.id} (dòng ${i.line}): ${i.message}`)

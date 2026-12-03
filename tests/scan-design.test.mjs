@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { scanDesign, toMarkdown, hasFilledBehaviour } from '../scripts/scan-design.mjs'
+import { scanDesign, toMarkdown, hasFilledBehaviour, sourceLabel } from '../scripts/scan-design.mjs'
 import { parseParity, checkContract, CONTRACT } from '../scripts/check-parity.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
@@ -222,4 +222,14 @@ test('HỒI QUY: bảng thông tin đầu file KHÔNG bị đọc nhầm thành 
     ids.every((id) => /^M\d+$/.test(id)),
     'chỉ dòng M<n> mới là dòng kiểm kê, bảng thông tin không được lọt vào: ' + ids.join(', ')
   )
+})
+
+test('Nguồn thiết kế ghi ĐƯỜNG DẪN tương đối, không chỉ tên file', () => {
+  /* Hai màn trùng tên ở hai thư mục cho ra hai bảng khai cùng một nguồn - không phân biệt được.
+     Một người dùng thử độc lập chỉ ra. Dùng cwd giả để bài kiểm chạy như nhau trên mọi máy. */
+  const cwd = join(ROOT, 'examples')
+  assert.equal(sourceLabel('admin/danh-sach.html', cwd), 'admin/danh-sach.html')
+  assert.equal(sourceLabel(join(cwd, 'kho', 'danh-sach.html'), cwd), 'kho/danh-sach.html', 'đường dẫn tuyệt đối trong cwd -> tương đối, gạch xuôi')
+  assert.notEqual(sourceLabel('admin/danh-sach.html', cwd), sourceLabel('kho/danh-sach.html', cwd))
+  assert.equal(sourceLabel('../ngoai/x.html', cwd), '../ngoai/x.html', 'ngoài cwd thì giữ nguyên như người dùng gõ')
 })
