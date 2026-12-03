@@ -269,11 +269,19 @@ test('mã truy vết: đọc được @parity trong nhiều loại file', () => 
     'src/khong-phai-code.txt': '// @parity: M99\n',
     'node_modules/x/d.js': '// @parity: M98\n',
   })
-  const { codes: found, scanError } = scanTraceCodes(dir)
+  const { codes: found, scanError, filesRead } = scanTraceCodes(dir)
   assert.equal(scanError, null)
   assert.deepEqual([...found.keys()].sort(), ['BEH-7', 'M1', 'M2'])
   assert.ok(!found.has('M99'), 'file không phải code thì không quét')
   assert.ok(!found.has('M98'), 'node_modules phải bị bỏ qua')
+  /*
+   * `filesRead` là thứ quyết định có in "quét 0 file" hay không, nên nó phải được neo vào một con
+   * số thật. Không neo thì đổi `filesRead += 1` thành `+= 0` vẫn xanh cả bộ - và công cụ sẽ NHẮC
+   * "quét 0 file" ở MỌI lượt `--trace`, còn `--trace-strict` thì đỏ trên một lượt quét hoàn toàn
+   * đúng. Đỏ oan không nguy hiểm bằng xanh giả, nhưng đỏ oan là thứ khiến người ta nới phép kiểm.
+   * Ba file code: a.js, b.tsx, c.css. .txt và node_modules không tính.
+   */
+  assert.equal(filesRead, 3, 'đếm đúng số file code đã đọc, không phải số mã tìm thấy')
 })
 
 test('mã truy vết: mã trong code mà bảng không có là LỖI', () => {
@@ -467,6 +475,28 @@ test('hai bên đọc dòng hợp đồng RA CÙNG MỘT KẾT QUẢ trên mọi
   // eslint-disable-next-line no-new-func
   const hookRead = new Function(`${fn[0]}\n;return readContractLine;`)()
 
+  /*
+   * MỘT DÒNG ĐÓNG HẲN LỚP LỖI, thay vì đóng từng điểm của nó.
+   *
+   * Danh sách ca ở dưới chỉ bắt được những lệch mà nó tình cờ liệt kê. Một người duyệt thử ba
+   * kiểu lệch MỘT KÝ TỰ chỉ ở bản trong hook - `cells.length !== 2` thành `< 2`, và bỏ `_` khỏi
+   * tập ký tự gỡ ở nhãn rồi ở giá trị - và cả ba đều lọt qua 9 ca, cả bộ vẫn xanh. Hai thân hàm
+   * đang giống nhau từng byte và bài kiểm đã trích được cả hai, nên phép so văn bản là rẻ nhất
+   * trong mọi cách đóng, và nó không phụ thuộc vào việc ai đó nghĩ ra đúng ca thử.
+   *
+   * Giữ cả hai: phép so văn bản chống LỆCH, 9 ca dưới canh HÀNH VI (một ngày nào đó hook buộc
+   * phải khác script thì ca hành vi vẫn là thứ nói hai bên còn hiểu bảng giống nhau không).
+   */
+  const scriptSrc = readFileSync(join(ROOT, 'scripts', 'check-parity.mjs'), 'utf8')
+  const scriptFn = scriptSrc.match(/export function readContractLine\(text\) \{[\s\S]*?\n\}/)
+  assert.ok(scriptFn, 'script phải có readContractLine')
+  assert.equal(
+    fn[0],
+    scriptFn[0].replace(/^export /, ''),
+    'hai bản chép readContractLine đã lệch dù chỉ một ký tự.' +
+      ' Chép lại y nguyên thân hàm từ scripts/check-parity.mjs sang hooks/parity-reminder.mjs.'
+  )
+
   const CASES = [
     ['| Hợp đồng | parity-table v1 |', 'thường'],
     ['| **Hợp đồng** | parity-table v9 |', 'nhãn in đậm'],
@@ -534,6 +564,42 @@ test('hook vẫn đếm bình thường bảng khai ĐÚNG version', () => {
   assert.ok(!/BỎ QUA/.test(r.stdout))
 })
 
+test('hook nói LẠI khi SỐ bảng bị bỏ qua đổi, không chỉ khi tập dòng lệch đổi', () => {
+  /*
+   * Hook chống nhắc lại bằng một chữ ký: cùng chữ ký thì im. Bản trước băm MỖI `counts` - mà
+   * bảng bị bỏ qua vì version lạ thì không vào `counts`, nên số bảng bị bỏ qua đi từ 1 lên 3 mà
+   * hook vẫn im, đúng lúc có thêm hai bảng không ai đọc được.
+   *
+   * Bản sửa đưa `skippedVersion` vào chữ ký. Người duyệt chỉ ra rằng bản sửa ấy KHÔNG có bài kiểm
+   * nào: trả chữ ký về `JSON.stringify(counts)` thì 94/94 vẫn xanh. Đây là bài kiểm đó.
+   */
+  const dir = mkdtempSync(join(tmpdir(), 'hook-sig-'))
+  const data = join(dir, 'data')
+  const la = (n) =>
+    ['| | |', '|---|---|', '| Hợp đồng | parity-table v9 |', '', HEAD, `| M${n} | a | | 1 | x | TODO |`].join('\n')
+  const runHook = () =>
+    spawnSync(process.execPath, [join(ROOT, 'hooks', 'parity-reminder.mjs')], {
+      cwd: dir,
+      encoding: 'utf8',
+      env: { ...process.env, CLAUDE_PLUGIN_DATA: data },
+    })
+
+  writeFileSync(join(dir, 'parity-1.md'), la(1), 'utf8')
+  assert.match(runHook().stdout, /BỎ QUA/, 'lần đầu phải nói')
+
+  writeFileSync(join(dir, 'parity-2.md'), la(2), 'utf8')
+  writeFileSync(join(dir, 'parity-3.md'), la(3), 'utf8')
+  assert.match(
+    runHook().stdout,
+    /BỎ QUA/,
+    'số bảng bị bỏ qua đổi 1 -> 3 mà hook im nghĩa là `skippedVersion` không nằm trong chữ ký'
+  )
+
+  /* Chiều ngược lại: chống nhắc lại vẫn phải còn tác dụng, nếu không thì "sửa" này chỉ là gỡ bỏ
+     chống nhắc lại - và một hook nhắc mọi lượt sẽ bị tắt trong một buổi. */
+  assert.equal(runHook().stdout.trim(), '', 'không đổi gì thì phải im')
+})
+
 test('CLI: --trace vào thư mục CÓ THẬT nhưng không có file code -> KHÔNG nói "khớp"', () => {
   /* Trỏ nhầm vào build/, dist/, hay một thư mục cha sai là chuyện thường. Thư mục đọc được nên
      không có lỗi hệ thống nào, nhưng quét 0 file mà kết luận "khớp hai chiều" vẫn là một khẳng
@@ -545,9 +611,26 @@ test('CLI: --trace vào thư mục CÓ THẬT nhưng không có file code -> KH�
 
   const r = runCliFull(file, '--trace', join(dir, 'rong'))
   assert.equal(r.code, 0, 'chưa bật --trace-strict thì chỉ NHẮC')
-  assert.match(r.out, /quét 0 file code/)
+  assert.match(r.out, /NHẮC quét 0 file code/)
   assert.ok(!/khớp hai chiều/.test(r.out))
 
   const strict = runCliFull(file, '--trace', join(dir, 'rong'), '--trace-strict')
   assert.equal(strict.code, 1, '--trace-strict thì quét 0 file là LỖI')
+  /* Thoát 1 mà trong log không có lấy một chữ "LỖI" thì người đọc log CI đi tìm chỗ hỏng ở nơi
+     khác, rồi kết luận CI bị chập. Cùng khuôn với dòng MISSING ngay phía trên trong script. */
+  assert.match(strict.out, /LỖI\s+quét 0 file code/, 'đỏ thì phải có chữ LỖI ở đúng dòng gây đỏ')
+})
+
+test('CLI: --trace vào thư mục CÓ file code thì KHÔNG được nói "quét 0 file"', () => {
+  /* Chiều ngược lại của ca trên, và nó canh `filesRead` ở mức CLI: đổi `filesRead += 1` thành
+     `+= 0` thì công cụ sẽ NHẮC "quét 0 file" trên mọi lượt quét đúng, và `--trace-strict` đỏ oan.
+     Không có ca này thì chỉ một chiều được canh. */
+  const dir = mkdtempSync(join(tmpdir(), 'parity-co-code-'))
+  mkdirSync(join(dir, 'src'), { recursive: true })
+  writeFileSync(join(dir, 'src', 'a.js'), '// @parity: M1\n', 'utf8')
+  const file = join(dir, 'p.md')
+  writeFileSync(file, table([DONE_ROW]), 'utf8')
+
+  const r = runCliFull(file, '--trace', join(dir, 'src'), '--trace-strict')
+  assert.ok(!/quét 0 file/.test(r.out), `quét được file thật mà vẫn kêu 0 file:\n${r.out}`)
 })

@@ -447,8 +447,12 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
       )
     }
     if (traceReport.scanError === null && traceReport.filesRead === 0) {
+      /* Đầu dòng phải theo `--trace-strict`, như mọi dòng khác ở trên. Với `--trace-strict` thì
+         dòng này LÀ lý do thoát 1, và một job CI đỏ mà trong log không có lấy một chữ "LỖI" thì
+         người đọc không tìm được chỗ hỏng - họ đi tìm ở nơi khác, rồi kết luận CI bị chập. */
+      const head = traceStrict ? 'LỖI ' : 'NHẮC'
       console.log(
-        '  NHẮC quét 0 file code trong thư mục đó - KHÔNG kết luận gì về mã truy vết.' +
+        `  ${head} quét 0 file code trong thư mục đó - KHÔNG kết luận gì về mã truy vết.` +
           ' Trỏ nhầm thư mục (build/, dist/, thư mục cha sai) là chuyện thường.'
       )
     } else if (
