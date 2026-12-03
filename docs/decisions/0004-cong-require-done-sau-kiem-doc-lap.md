@@ -94,6 +94,24 @@ Chạy lại bộ so sánh: các ca bản mới còn xanh hơn bản cũ chỉ c
 code, dòng trong khối `<!-- -->` nhiều dòng - nay có NHẮC) và ca sửa đúng (`\|` trong ô). 15/15 phép làm
 sai của đợt này làm bài kiểm đỏ.
 
+## Bổ sung 3: lượt kiểm cuối trước phát hành (2026-12-04)
+
+Một agent kiểm mới so cả khoảng sửa với bản đầu khoảng (190 ca × 7 bộ cờ, 102 ca riêng của nó). Hai lỗi
+nặng trong phạm vi:
+
+- **N2 (có từ trước):** bảng có cột "Trạng thái" đặt DƯỚI mục `## Danh sách lệch` - một bảng dòng thứ
+  hai, hay `MISSING` ghi thẳng vào bảng lệch - bị coi là "mục lệch": không đếm, không báo, cổng thoát 0;
+  hook lại đếm. **Sửa:** dòng trong bảng có cột "Trạng thái" ở mục đó được đếm như dòng bảng, khi ô trạng
+  thái là một trong năm giá trị và mã chưa có ở bảng chính (bảng lệch ghi chữ tự do "chờ khách" không
+  thành lỗi oan).
+- **N3:** dòng `Chạy kiểm` nhận 44/57 lời ghi tự nói là không xanh - `bỏ qua` ("qua" được tính là dấu
+  xanh), `pass 0, fail 0` (không bài nào chạy), `0/0 xanh`, `didn't pass`, `không hề xanh`,
+  `46 of 48 passed`, `3 bài trượt`, `crashed, ok`, `1 passed, 47 not run`, cả `bypass` / `hook`. **Sửa:**
+  bỏ "qua"; chữ báo xanh phải đứng thành từ; "0 bài chạy" là hỏng; thêm phủ định tiếng Việt / Anh, `a of
+  b`, "trượt", "crash". Đo lại: 0/29 lời ghi xanh thật bị từ chối; mọi ca người kiểm nêu bị từ chối.
+
+8 phép làm sai (N2: hai; N3: sáu) đều làm bài kiểm đỏ.
+
 ## Cách kiểm quyết định này
 
 `node --test tests/check-parity.test.mjs tests/scan-design.test.mjs`: "--require-done: dòng Chạy kiểm

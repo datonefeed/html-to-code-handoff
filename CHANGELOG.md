@@ -278,6 +278,16 @@ Một agent kiểm mới so bản mới với bản trước loạt sửa trên 
   khối thì NHẮC.
 - Tiêu đề `## **Danh sách lệch**`, `## Phụ lục: Danh sách lệch` được nhận lại.
 
+### Sửa sau lượt kiểm cuối trước phát hành (2026-12-04)
+
+Một agent kiểm mới so cả khoảng sửa với bản đầu khoảng (190 ca × 7 bộ cờ). Xem bổ sung 3 của
+`docs/decisions/0004-cong-require-done-sau-kiem-doc-lap.md`.
+
+- **Bảng có cột "Trạng thái" dưới mục Danh sách lệch được đếm** (lỗi NẶNG, có từ trước): dòng TODO /
+  MISSING ở đó từng bị coi là "mục lệch" và cổng thoát 0.
+- **Lời ghi `Chạy kiểm`** (lỗi NẶNG): bỏ "qua" khỏi dấu xanh (`bỏ qua` từng được nhận); "0 bài chạy" là
+  hỏng; thêm phủ định tiếng Việt / Anh, `a of b`, "trượt", "crash"; `pass` / `ok` phải đứng thành từ.
+
 ### Đã biết, dự kiến sửa ở 0.3.1
 
 Không lỗi nặng nào còn mở. Lỗi vừa / nhẹ còn mở (vai soát đọc được Danh sách lệch nhưng không vì thế

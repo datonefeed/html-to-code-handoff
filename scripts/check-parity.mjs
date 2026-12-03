@@ -308,7 +308,14 @@ export function parseParity(text) {
 
     if (inDiffSection) {
       diffMentions.add(id)
-      continue
+      /* Bảng có cột "Trạng thái" nằm DƯỚI mục Danh sách lệch vẫn là bảng dòng: dòng TODO / MISSING trong
+         đó phải được đếm. Bản trước coi mọi dòng ở mục đó là "mục lệch" - không đếm, không báo - trong
+         khi hook vẫn đếm (người kiểm độc lập chỉ ra). */
+      if (!inParityTable) continue
+      /* Chỉ khi ô trạng thái là một trong năm giá trị và mã chưa có ở bảng chính - bảng lệch có cột
+         "Trạng thái" ghi chữ tự do ("chờ khách") vẫn chỉ là mục lệch, không thành lỗi oan. */
+      const st = (cells[statusCol] || '').toUpperCase()
+      if (!STATUSES.includes(st) || rows.some((r) => r.id === id)) continue
     }
 
     const status = (cells[statusCol] || '').toUpperCase()
@@ -526,7 +533,16 @@ export function testRunProblem(value) {
   /* Khuôn XÁC ĐỊNH thay cho đoán chữ: phải có chữ báo xanh, và không có số đếm lỗi nào > 0. Bản đầu
      đoán theo danh sách chữ cấm và hỏng cả hai chiều - nhận `45 qua, 3 hỏng`, từ chối `pass 48, fail 0`
      (đúng dạng `node --test` in ra). */
-  const FAIL = '(?:failed|failures?|fails?|errors?|lỗi|hỏng|broken|đỏ|cancell?ed|timed out|timeouts?)'
+  const FAIL = '(?:failed|failures?|fails?|errors?|lỗi|hỏng|broken|đỏ|trượt|crash(?:ed|es)?|cancell?ed|timed out|timeouts?)'
+  /* Không bài nào chạy thì không phải "xanh": `pass 0, fail 0` (đúng dạng node --test in khi không có
+     bài kiểm), `0 passed`, `0/0 xanh`, `Tests run: 0`. */
+  if (
+    /(?<!\d)0\s*(?:passed|passing|pass|xanh|đạt)(?![\p{L}])/iu.test(result) ||
+    /(?<![\p{L}])(?:pass(?:ed)?|tests run)\s*[:=]?\s*0(?!\d)/iu.test(result) ||
+    /(?<!\d)0\s*(?:\/|of|trên)\s*0(?!\d)/iu.test(result)
+  ) {
+    return `kết quả "${result}" cho thấy không có bài kiểm nào chạy`
+  }
   /* Bỏ các số đếm lỗi BẰNG 0 và lời phủ định: `fail 0`, `Failures: 0`, `0 tests failed`,
      `no failures`, `không có test nào đỏ`. */
   const rest = result
@@ -535,17 +551,20 @@ export function testRunProblem(value) {
     .replace(new RegExp(`(?<![\\p{L}])no\\s+${FAIL}`, 'giu'), '')
     .replace(new RegExp(`không\\s+(?:có\\s+)?(?:[\\p{L}\\s]{0,20}?\\s)?${FAIL}`, 'giu'), '')
   /* Phải có dấu xanh: chữ báo xanh, HOẶC một số đếm lỗi bằng 0 (Maven, RSpec không in chữ "pass"). */
-  if (!/xanh|đạt|qua|pass|ok\b|green|success/iu.test(result) && rest === result) {
+  /* Chữ báo xanh phải đứng thành TỪ: `bypass`, `hook` không phải `pass`, `ok`. Không nhận "qua" - "bỏ
+     qua" là bỏ, không phải đạt (người kiểm độc lập chỉ ra). */
+  if (!/(?<![\p{L}])(?:xanh|đạt|pass(?:ed|es|ing)?|ok|green|success(?:ful)?)(?![\p{L}])/iu.test(result) && rest === result) {
     return `kết quả "${result}" phải có chữ xanh / đạt / pass, hoặc số lỗi bằng 0`
   }
   if (
     new RegExp(`(?<![\\p{L}])${FAIL}`, 'iu').test(rest) ||
     /không chạy|chưa chạy|từ chối|denied|exit(?:\s*code)?\s*[1-9]/iu.test(rest) ||
-    /(?:không|chưa)\s+(?:hết\s+)?(?:pass|xanh|đạt|qua)|\bnot\s+(?:all\s+)?(?:pass|ok|green)/iu.test(rest)
+    /(?:không|chưa|chẳng|chả)\s+(?:hề\s+|hết\s+|có\s+)?(?:pass|xanh|đạt|qua)/iu.test(rest) ||
+    /(?:\bnot|n't|\bnever)\s+(?:all\s+|been\s+|yet\s+)?(?:pass|ok|green|run)/iu.test(rest)
   ) {
     return `kết quả "${result}" có lỗi / đỏ / không chạy - không phải chạy xanh`
   }
-  const ratio = result.match(/(\d+)\s*\/\s*(\d+)/)
+  const ratio = result.match(/(\d+)\s*(?:\/|\bof\b|trên)\s*(\d+)/iu)
   if (ratio && ratio[1] !== ratio[2]) return `kết quả "${result}" chưa đạt hết`
   return null
 }

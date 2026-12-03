@@ -45,6 +45,13 @@ sau khi tự chạy bài kiểm thì `--trace` nhắc từng dòng chưa có mã
 - **K10 (bộ kiểm của người đóng góp).** Phép canh `.md` dùng chung báo nhầm trên vài dạng Markdown hợp
   lệ: bảng không có `|` cuối dòng, khối code thụt 4 dấu cách có dòng bắt đầu bằng `|`, fence 4 backtick
   chứa fence 3 backtick. Chỉ ảnh hưởng người sửa tài liệu của ba repo; viết bảng có `|` hai đầu.
+- **K11 (vừa).** Hook `parity-reminder` im lặng khi khối code hay khối `<!--` mở mà không đóng, trong khi
+  `check-parity` báo LỖI. Hook chỉ nhắc, không chặn; chạy `check-parity` để thấy lỗi.
+- **K12 (nhẹ).** Dòng `Chạy kiểm`: chưa kiểm phần tên người, chưa kiểm ngày có hợp lệ không
+  (`2026-99-99`); có hai dòng thì dòng đầu thắng.
+- **K13 (nhẹ).** Bảng nằm trong trích dẫn `>` (GFM vẫn hiện) bị cả script lẫn hook bỏ qua.
+- **K14 (nhẹ).** Luật đổi trạng thái của `review` (không TODO, không đụng DIFF / BLOCKED) chưa có bài kiểm
+  tự động - chỉ đo bằng hai lượt `claude -p`. Bước xuất `DIFF-<màn>.md` chưa dặn "đã có thì đừng ghi đè".
 
 ## Giới hạn có chủ ý (không định sửa ở 0.3.1)
 
@@ -53,6 +60,9 @@ sau khi tự chạy bài kiểm thì `--trace` nhắc từng dòng chưa có mã
   [decisions/0002](decisions/0002-done-can-dau-chay-kiem.md).
 - **`--require-done` không kiểm state đã xem tận mắt hay người duyệt** - hai thứ đó chỉ được NHẮC.
   Cổng nghĩa là "mọi dòng DONE, có dấu đã chạy kiểm", không phải "đã mở màn và bấm thử".
+- **`--require-done --allow-diff` qua cổng khi mọi dòng là `DIFF`** (0 `DONE`, không có dòng `Chạy kiểm`):
+  đúng chữ thiết kế - không có `DONE` thì không có gì cần dấu đã chạy kiểm - nhưng "màn xong" ở đây không
+  có gì được chạy kiểm. Công cụ vẫn in NHẮC "chưa có dòng nào DONE".
 - **`--allow-diff` tin cả lô.** Bật nó là dự án nói mọi `DIFF` đã có người quyết; công cụ không kiểm
   từng dòng có tên người quyết. Bước kế tiếp đã cân nhắc: mỗi mục `DIFF` mang `Người quyết: <tên> - <ngày>`.
   Xem [decisions/0003](decisions/0003-diff-khong-tu-dong-la-xong.md).

@@ -1126,3 +1126,30 @@ test('hook giữ bản chép Y HỆT commentStep của script', () => {
   const hook = readFileSync(join(ROOT, 'hooks', 'parity-reminder.mjs'), 'utf8').replaceAll('\r\n', '\n')
   assert.ok(hook.includes(commentStep.toString()), 'hook và check-parity nhận chú thích HTML khác nhau')
 })
+
+/* ------------------------------------------------- lượt kiểm cuối (N2, N3) */
+
+test('N2: bảng có cột Trạng thái nằm DƯỚI "## Danh sách lệch" vẫn được đếm; bảng lệch ghi chữ tự do thì không lỗi oan', () => {
+  const underDiff = ['# Bảng', '', META(CONTRACT, [TEST_RUN]), HEAD, DONE_ROW, '', '## Danh sách lệch', '',
+    'Các dòng thêm khi soát:', '', HEAD, TODO9, ''].join('\n')
+  const r = runCliFull(writeTemp('under.md', underDiff), '--require-done')
+  assert.equal(r.code, 1, 'dòng TODO dưới mục Danh sách lệch không được đếm')
+  assert.match(r.out, /còn 1 dòng TODO: M9/)
+  const DIFF_ROW = '| M3 | c | | 3 | hỏi lại trước khi xoá | DIFF |'
+  const freeText = ['# Bảng', '', META(CONTRACT, [TEST_RUN]), HEAD, DONE_ROW, DIFF_ROW, '', '## Danh sách lệch', '',
+    '| # | Lệch chỗ nào | Trạng thái |', '|---|---|---|', '| M3 | bỏ hỏi lại | chờ khách trả lời |',
+    '| M7 | chữ thiết kế chưa chốt | đang hỏi |', ''].join('\n')
+  assert.equal(runCliFull(writeTemp('free.md', freeText)).code, 0, 'bảng lệch có cột Trạng thái chữ tự do bị đỏ oan')
+})
+
+test('N3: lời ghi tự nói không xanh / không chạy bài nào đều bị từ chối', () => {
+  const at = (r) => `cmd · ${r} · An - 2026-12-04`
+  const red = [
+    'bỏ qua', 'pass 0, fail 0', '0 passed', '0/0 xanh', 'Tests run: 0', "didn't pass", "isn't green", 'không hề xanh',
+    'chẳng xanh', '46 of 48 passed', '3 bài trượt, còn lại pass', 'crashed, ok', '1 passed, 47 not run', 'bypass', 'hook',
+  ]
+  for (const r of red) assert.notEqual(testRunProblem(at(r)), null, `lời ghi hỏng được nhận là xanh: ${r}`)
+  for (const r of ['48 passed, 2 bỏ qua', 'BUILD SUCCESSFUL', 'OK (48 tests, 120 assertions)']) {
+    assert.equal(testRunProblem(at(r)), null, `lời ghi xanh bị từ chối oan: ${r}`)
+  }
+})
