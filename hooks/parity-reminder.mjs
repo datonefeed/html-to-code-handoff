@@ -58,12 +58,44 @@ function speak(message) {
   process.exit(0)
 }
 
-/** Đếm dòng chưa xong trong một bảng markdown có cột "Trạng thái" ở hàng tiêu đề. */
+/**
+ * Bản chép Y HỆT `fenceStep` của scripts/check-parity.mjs (hook không import - lỗi lúc import không
+ * `try` nào bắt được). Có bài kiểm đòi hai bản giống nhau, để hook và script đếm như nhau.
+ */
+function fenceStep(state, line) {
+  const m = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/)
+  if (state === null) {
+    if (!m || (m[1][0] === '`' && m[2].includes('`'))) return { state: null, skip: false }
+    return { state: { ch: m[1][0], len: m[1].length }, skip: true }
+  }
+  if (m && m[1][0] === state.ch && m[1].length >= state.len && m[2].trim() === '') {
+    return { state: null, skip: true }
+  }
+  return { state, skip: true }
+}
+
+/** Đếm dòng chưa xong trong một bảng markdown có cột "Trạng thái" ở hàng tiêu đề. Bỏ qua khối code
+    và `<!-- -->`, và nhận dòng bảng thiếu `|` ở đầu - như check-parity. */
 function countUnfinished(text) {
   const lines = text.replaceAll('\r\n', '\n').split('\n')
   let statusCol = -1
   let count = 0
-  for (const line of lines) {
+  let fence = null
+  let comment = false
+  for (let line of lines) {
+    const f = fenceStep(fence, line)
+    fence = f.state
+    if (f.skip) {
+      statusCol = -1
+      continue
+    }
+    if (comment || line.includes('<!--')) {
+      comment = !line.includes('-->')
+      continue
+    }
+    if (!line.trim().startsWith('|') && /^\s*[A-Za-z]+-?\d+\s*\|/.test(line)) {
+      line = '| ' + line.trim() + (line.trim().endsWith('|') ? '' : ' |')
+    }
     if (!line.trim().startsWith('|')) {
       statusCol = -1
       continue

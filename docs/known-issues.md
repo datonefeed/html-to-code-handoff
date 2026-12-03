@@ -39,8 +39,9 @@ sau khi tự chạy bài kiểm thì `--trace` nhắc từng dòng chưa có mã
 - **K8.** Nhãn gần giống: `| Hợp đồng (bản) | parity-table v9 |` vẫn bị đọc như v1, và câu NHẮC nói
   "bảng không khai hợp đồng" trong khi bảng có khai. Đã ghi ở `docs/interop.md`; hướng đóng hẳn ở
   `docs/roadmap.md`.
-- **K9.** Dấu `\|` trong một ô làm lệch cột khi đọc: ô Hành vi ghi `bấm \| DONE` thì bộ đọc thấy
-  trạng thái là `DONE` trong khi bảng hiển thị khác. Phải cố ý dựng mới gặp.
+- **K9.** Tiêu đề kiểu setext (`Danh sách lệch` rồi dòng `-----`) không được nhận là mục Danh sách
+  lệch. Hướng hỏng là ĐỎ (dòng `DIFF` / `BLOCKED` bị báo "không có mặt ở Danh sách lệch"), không xanh
+  giả; viết tiêu đề `## Danh sách lệch`.
 - **K10 (bộ kiểm của người đóng góp).** Phép canh `.md` dùng chung báo nhầm trên vài dạng Markdown hợp
   lệ: bảng không có `|` cuối dòng, khối code thụt 4 dấu cách có dòng bắt đầu bằng `|`, fence 4 backtick
   chứa fence 3 backtick. Chỉ ảnh hưởng người sửa tài liệu của ba repo; viết bảng có `|` hai đầu.

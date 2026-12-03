@@ -128,6 +128,30 @@ const HELP = `check-parity.mjs - kiểm bảng đối chiếu đã điền
 
   MÃ THOÁT: 0 bảng dùng được · 1 còn chỗ hở · 2 không đọc được file hay định dạng.`
 
+/**
+ * Một bước của bộ nhận khối code theo CommonMark. `state` là null (ngoài khối) hoặc `{ ch, len }`
+ * (đang trong khối mở bằng `len` ký tự `ch`). Trả `{ state, skip }` - `skip` = dòng này thuộc khối
+ * code (kể cả dòng mở / đóng), không được đọc như nội dung.
+ *
+ * Luật: mở bằng ≥ 3 backtick hoặc ≥ 3 dấu ngã, thụt ≤ 3 dấu cách; dòng mở bằng backtick mà phần sau
+ * còn backtick thì KHÔNG phải fence (```` ```npm test``` ```` là code nội dòng); đóng bằng CÙNG ký tự,
+ * độ dài ≥ dòng mở, không có gì phía sau.
+ *
+ * Hook `parity-reminder.mjs` giữ một bản chép Y HỆT hàm này (hook không được import - lỗi lúc import
+ * không `try` nào bắt được); có bài kiểm đòi hai bản giống nhau, để script và hook đếm như nhau.
+ */
+export function fenceStep(state, line) {
+  const m = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/)
+  if (state === null) {
+    if (!m || (m[1][0] === '`' && m[2].includes('`'))) return { state: null, skip: false }
+    return { state: { ch: m[1][0], len: m[1].length }, skip: true }
+  }
+  if (m && m[1][0] === state.ch && m[1].length >= state.len && m[2].trim() === '') {
+    return { state: null, skip: true }
+  }
+  return { state, skip: true }
+}
+
 /** Tách các dòng bảng dạng | M1 | ... | TRANGTHAI | */
 export function parseParity(text) {
   const rows = []
@@ -145,22 +169,32 @@ export function parseParity(text) {
   const badIds = []
   const strayRows = []
   const checklist = { total: 0, ticked: 0 }
-  let fence = false
+  let fence = null
+  let comment = false
 
   for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i]
+    let line = lines[i]
 
     /* Nội dung khối code là VÍ DỤ, không phải bảng: một dòng `## Danh sách lệch` hay một dòng bảng
-       trong khối ví dụ từng đổi trạng thái mục của bộ đọc (người kiểm độc lập chỉ ra). */
-    if (/^\s*(```|~~~)/.test(line)) {
-      fence = !fence
+       trong khối ví dụ từng đổi trạng thái mục của bộ đọc. Nhận khối theo đúng luật CommonMark
+       (fenceStep) - bản đầu bật / tắt ở MỌI dòng bắt đầu bằng ``` hay ~~~, nên một `~~~` nằm trong
+       khối ``` làm lệch nhịp và giấu dòng TODO phía sau (người kiểm độc lập chỉ ra). */
+    const f = fenceStep(fence, line)
+    fence = f.state
+    if (f.skip) {
       inParityTable = false
       continue
     }
-    if (fence) continue
+    /* `<!-- … -->` cũng không phải nội dung: một `## Danh sách lệch` trong đó từng đổi mục. */
+    if (comment || line.includes('<!--')) {
+      comment = !line.includes('-->')
+      continue
+    }
 
     if (/^#{1,6}\s/.test(line)) {
-      inDiffSection = /danh\s*s[áa]ch\s*l[eệ]ch/i.test(line)
+      /* Mục Danh sách lệch là tiêu đề BẮT ĐẦU bằng chữ đó - không phải tiêu đề nào có nhắc tới nó,
+         như "## (b) Nút - lệch thì ghi vào Danh sách lệch", mà bảng dòng dưới đó bị bỏ qua. */
+      inDiffSection = /^#{1,6}\s+(?:\d+[.)]\s*)?danh\s*s[áa]ch\s*l[eệ]ch/i.test(line)
       inParityTable = false
       continue
     }
@@ -176,8 +210,17 @@ export function parseParity(text) {
       continue
     }
 
+    /* GFM cho dòng bảng bỏ `|` ở đầu: `M9 | x | … | TODO |` vẫn hiện là một dòng của bảng. */
+    if (!line.trim().startsWith('|') && /^\s*[A-Za-z]+-?\d+\s*\|/.test(line)) {
+      line = '| ' + line.trim() + (line.trim().endsWith('|') ? '' : ' |')
+    }
     if (!line.trim().startsWith('|')) continue
-    const cells = line.split('|').slice(1, -1).map((c) => c.trim())
+    /* `\|` là dấu gạch đứng trong ô, không phải ranh giới ô - như hook đọc. */
+    const cells = line
+      .replaceAll('\\|', '\u0000')
+      .split('|')
+      .slice(1, -1)
+      .map((c) => c.trim().replaceAll('\u0000', '|'))
     if (cells.length < 2) continue
     if (/^-{2,}$/.test(cells[0].replace(/[: ]/g, '-'))) continue // dòng kẻ
 
@@ -196,6 +239,14 @@ export function parseParity(text) {
      */
     if (!/^[A-Za-z]+-?\d+$/.test(cells[0])) {
       const s = cells.findIndex((c) => /tr[aạ]ng\s*th[aá]i/i.test(c))
+      if (cells.filter((c) => /tr[aạ]ng\s*th[aá]i/i.test(c)).length > 1) {
+        issues.push({
+          level: 'error',
+          id: '(tiêu đề)',
+          line: i + 1,
+          message: 'bảng có HAI cột tên "Trạng thái…" - không biết cột nào là trạng thái; đổi tên một cột',
+        })
+      }
       if (s >= 0) {
         inParityTable = true
         statusCol = s
@@ -380,14 +431,12 @@ export function readTestRun(text) {
  * Danh sách lệch cũng được nhận (một người kiểm độc lập chỉ ra).
  */
 function readInfoRow(text, label) {
-  let fence = false
+  let fence = null
   let comment = false
   for (const raw of text.split(/\r?\n/)) {
-    if (/^\s*(```|~~~)/.test(raw)) {
-      fence = !fence
-      continue
-    }
-    if (fence) continue
+    const f = fenceStep(fence, raw)
+    fence = f.state
+    if (f.skip) continue
     if (comment || raw.includes('<!--')) {
       comment = !raw.includes('-->')
       continue
@@ -427,10 +476,30 @@ export function testRunProblem(value) {
   const parts = v.split('·').map((x) => x.trim()).filter(Boolean)
   if (parts.length < 3) return 'phải đủ ba phần <lệnh> · <kết quả> · <tên> - <YYYY-MM-DD>'
   if (!/\d{4}-\d{2}-\d{2}/.test(parts[parts.length - 1])) return 'phần cuối thiếu ngày YYYY-MM-DD'
-  const result = parts[1]
-  const rest = result.replace(/(^|[^\d])0\s*(?:failed|failures?|fail|lỗi|errors?|đỏ)(?![\p{L}])/giu, '$1')
-  if (/đỏ|fail|lỗi|error|không|chưa|từ chối|denied|bỏ qua|skip/i.test(rest)) {
-    return `kết quả "${result}" không phải chạy xanh`
+  /* Kết quả = mọi phần giữa lệnh và người ghi - bản đầu chỉ soát phần thứ hai, nên
+     `npm test · xanh · 3/48 ĐỎ · …` lọt. */
+  const result = parts.slice(1, -1).join(' · ')
+  /* Khuôn XÁC ĐỊNH thay cho đoán chữ: phải có chữ báo xanh, và không có số đếm lỗi nào > 0. Bản đầu
+     đoán theo danh sách chữ cấm và hỏng cả hai chiều - nhận `45 qua, 3 hỏng`, từ chối `pass 48, fail 0`
+     (đúng dạng `node --test` in ra). */
+  const FAIL = '(?:failed|failures?|fails?|errors?|lỗi|hỏng|broken|đỏ|cancell?ed|timed out|timeouts?)'
+  /* Bỏ các số đếm lỗi BẰNG 0 và lời phủ định: `fail 0`, `Failures: 0`, `0 tests failed`,
+     `no failures`, `không có test nào đỏ`. */
+  const rest = result
+    .replace(new RegExp(`(^|[^\\d])0(?:\\s+[\\p{L}]+)?\\s*${FAIL}(?![\\p{L}])`, 'giu'), (m, before) => before)
+    .replace(new RegExp(`(?<![\\p{L}])${FAIL}\\s*[:=]?\\s*0(?!\\d)`, 'giu'), '')
+    .replace(new RegExp(`(?<![\\p{L}])no\\s+${FAIL}`, 'giu'), '')
+    .replace(new RegExp(`không\\s+(?:có\\s+)?(?:[\\p{L}\\s]{0,20}?\\s)?${FAIL}`, 'giu'), '')
+  /* Phải có dấu xanh: chữ báo xanh, HOẶC một số đếm lỗi bằng 0 (Maven, RSpec không in chữ "pass"). */
+  if (!/xanh|đạt|qua|pass|ok\b|green|success/iu.test(result) && rest === result) {
+    return `kết quả "${result}" phải có chữ xanh / đạt / pass, hoặc số lỗi bằng 0`
+  }
+  if (
+    new RegExp(`(?<![\\p{L}])${FAIL}`, 'iu').test(rest) ||
+    /không chạy|chưa chạy|từ chối|denied|exit(?:\s*code)?\s*[1-9]/iu.test(rest) ||
+    /(?:không|chưa)\s+(?:hết\s+)?(?:pass|xanh|đạt|qua)|\bnot\s+(?:all\s+)?(?:pass|ok|green)/iu.test(rest)
+  ) {
+    return `kết quả "${result}" có lỗi / đỏ / không chạy - không phải chạy xanh`
   }
   const ratio = result.match(/(\d+)\s*\/\s*(\d+)/)
   if (ratio && ratio[1] !== ratio[2]) return `kết quả "${result}" chưa đạt hết`

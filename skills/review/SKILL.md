@@ -102,7 +102,8 @@ Mức: **nặng** (sai luật, mất dữ liệu, hở quyền) · **vừa** (th
    dòng `DONE` không gắn mã `@parity`, và chính `--trace` của bộ công cụ nhắc ngay lập tức.
 4. **Vai chấm không chạy được bài kiểm**, nên một bài kiểm đang ĐỎ đi qua Pha 3 mà không ai thấy.
    Sau khi gom bảng, ở phiên chính, chạy lệnh kiểm của dự án và ghi kết quả vào báo cáo - đỏ thì
-   dòng liên quan là `MISSING`, bất kể auditor đã nói gì.
+   dòng `TODO` / `DONE` liên quan là `MISSING`, bất kể auditor đã nói gì (dòng `DIFF` / `BLOCKED`
+   thì theo luật ngay dưới: không đổi, chỉ báo).
 
 ### Luật đổi trạng thái một dòng đã có - bảng là dữ liệu của người dùng
 
@@ -125,8 +126,10 @@ Cụ thể:
 - **Dòng `DIFF` hoặc `BLOCKED` đã có: không đổi trạng thái.** Với `DIFF`, "code làm khác thiết kế" là
   điều chính dòng đó đã khai - cặp dòng cho thấy lệch không phải bằng chứng là sai. Phát hiện trên
   những dòng này ghi vào báo cáo (ví dụ "M4 đang `DIFF`, vai soát xếp nặng: cần người quyết lại").
-- Phiên này chạy được bài kiểm và **xanh**: được đề xuất nâng các dòng `BLOCKED` "chờ chạy kiểm" lên
-  `DONE` và ghi dòng `| Chạy kiểm |` - nói trong báo cáo, để người dùng thấy đã đổi gì.
+- **Không nâng dòng nào lên `DONE`** - kể cả `BLOCKED` "chờ chạy kiểm" khi phiên này chạy bài kiểm
+  xanh. Ghi kết quả chạy vào báo cáo và **đề xuất** ba việc cho người dùng làm (giống lời dặn của
+  `convert`): đổi các dòng đó sang `DONE`, ghi dòng `| Chạy kiểm |`, xoá mục "chờ chạy kiểm" khỏi Danh
+  sách lệch. `DONE` là việc của người chạy và xem tận mắt.
 - **Mọi lần đổi** đều ghi trong báo cáo: `mã: trước → sau, bằng chứng`. Đổi mà không ghi là mất dấu.
 
 Một người dùng thử độc lập làm đúng lời `convert` dặn (chạy bộ kiểm, 48/48 xanh, đổi 13 dòng sang

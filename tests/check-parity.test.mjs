@@ -14,6 +14,8 @@ import {
   CONTRACT,
   readContractLine,
   readTestRun,
+  fenceStep,
+  testRunProblem,
 } from '../scripts/check-parity.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
@@ -1013,4 +1015,70 @@ test('nội dung khối code là ví dụ: không đổi mục, không thành d�
   const r = parseParity(fenced)
   assert.deepEqual(r.rows.map((x) => x.id), ['M2'])
   assert.deepEqual(r.issues, [])
+})
+
+/* ------------------------- kiểm độc lập lần 2: khối code, dòng bị bỏ qua, lời ghi chạy kiểm (ADR 0004) */
+
+const TODO9 = '| M9 | x | | 9 | làm việc thứ chín | TODO |'
+const doc = (...body) => ['# Bảng', '', META(CONTRACT, [TEST_RUN]), HEAD, DONE_ROW, '', ...body, '', '## Danh sách lệch', '(không)', ''].join('\n')
+
+test('khối code nhận đúng luật CommonMark - một fence lạ nhịp không được giấu dòng TODO phía sau', () => {
+  const cases = {
+    'tilde-trong-backtick': doc('```', '~~~', '```', '', '## (b)', '', HEAD, TODO9),
+    'fence-4-chua-3': doc('````', '```', '````', '', '## (b)', '', HEAD, TODO9),
+    'backtick-noi-dong': doc('```npm test``` là lệnh chạy', '', '## (b)', '', HEAD, TODO9),
+  }
+  for (const [name, text] of Object.entries(cases)) {
+    const r = runCliFull(writeTemp(`${name}.md`, text), '--require-done')
+    assert.equal(r.code, 1, `${name}: dòng TODO sau khối code bị giấu`)
+    assert.match(r.out, /còn 1 dòng TODO: M9/)
+  }
+})
+
+test('bảng VÍ DỤ trong khối code không được đếm như bảng thật', () => {
+  const text = doc('```markdown', HEAD, TODO9, '```')
+  const r = parseParity(text)
+  assert.deepEqual(r.rows.map((x) => x.id), ['M2'], 'dòng trong khối ví dụ bị đếm như dòng thật')
+  assert.equal(runCliFull(writeTemp('vidu.md', text), '--require-done').code, 0)
+})
+
+test('dòng bảng thiếu | ở đầu, tiêu đề nhắc "Danh sách lệch", tiêu đề trong <!-- -->: dòng TODO vẫn được đếm', () => {
+  const cases = {
+    'thieu-pipe': doc('## (b)', '', HEAD, 'M9 | x | | 9 | làm việc thứ chín | TODO'),
+    'tieu-de-nhac': doc('## (b) Nút - lệch thì ghi vào Danh sách lệch', '', HEAD, TODO9),
+    /* Tiêu đề trong chú thích phải là tiêu đề CUỐI trước bảng - có một tiêu đề thật sau nó thì mục bị đặt
+       lại và bài này không còn phân biệt được gì. */
+    'tieu-de-trong-chu-thich': doc('## (b)', '', '<!--', '## Danh sách lệch', '-->', '', HEAD, TODO9),
+  }
+  for (const [name, text] of Object.entries(cases)) {
+    assert.equal(runCliFull(writeTemp(`${name}.md`, text), '--require-done').code, 1, `${name}: dòng TODO không được đếm`)
+  }
+})
+
+test('bảng có hai cột "Trạng thái…" là LỖI; dấu gạch đứng thoát trong ô không làm lệch cột', () => {
+  const two = doc('## (b)', '', '| # | Mục | Trạng thái cũ | Dòng | Hành vi | Trạng thái |', '|---|---|---|---|---|---|', '| M9 | x | DONE | 9 | y | TODO |')
+  assert.match(runCliFull(writeTemp('two.md', two)).out, /HAI cột tên "Trạng thái…"/)
+  const esc = doc('## (b)', '', HEAD, '| M9 | x | | 9 | bấm ' + String.fromCharCode(92) + '| DONE | TODO |')
+  assert.deepEqual(parseParity(esc).rows.map((x) => `${x.id}:${x.status}`), ['M2:DONE', 'M9:TODO'])
+})
+
+test('hook giữ bản chép Y HỆT fenceStep của script - hai bên đếm như nhau', () => {
+  const hook = readFileSync(join(ROOT, 'hooks', 'parity-reminder.mjs'), 'utf8').replaceAll('\r\n', '\n')
+  assert.ok(hook.includes(fenceStep.toString()), 'hook và check-parity nhận khối code khác nhau')
+})
+
+test('lời ghi chạy kiểm: khuôn xác định - lời ghi xanh của các bộ kiểm phổ biến được nhận, lời ghi hỏng bị từ chối', () => {
+  const at = (r) => `cmd · ${r} · An - 2026-12-03`
+  const green = [
+    'pass 48, fail 0', 'Tests run: 48, Failures: 0, Errors: 0, Skipped: 0', '48 examples, 0 failures',
+    '100% tests passed, 0 tests failed out of 48', 'all green (no failures)', 'xanh hết, không có test nào đỏ',
+    '46 passed, 2 skipped', '40 passed, 2 xfailed', 'ok example.com/pkg 0.12s', 'BUILD SUCCESS', '48/48 xanh, không lỗi',
+  ]
+  for (const r of green) assert.equal(testRunProblem(at(r)), null, `lời ghi xanh bị từ chối oan: ${r}`)
+  const red = [
+    '45 qua, 3 hỏng', 'pass 40, cancelled 8', 'exit 1', 'timed out', '45 passed, 3 broken', 'Tests run: 48, Failures: 2',
+    'không pass', 'chưa xanh hết', '3/48 ĐỎ', 'không chạy được', 'Tests run: 48',
+  ]
+  for (const r of red) assert.notEqual(testRunProblem(at(r)), null, `lời ghi hỏng được nhận là xanh: ${r}`)
+  assert.notEqual(testRunProblem('npm test · xanh · 3/48 ĐỎ · An - 2026-12-03'), null, 'phần thứ ba cũng phải được soát')
 })

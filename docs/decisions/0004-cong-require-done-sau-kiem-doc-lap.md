@@ -25,14 +25,14 @@ Sau 0002 và 0003, một người kiểm độc lập (agent mới, không biế
 ## Quyết định
 
 1. `testRunProblem`: dòng `Chạy kiểm` chỉ được tính khi đủ ba phần ngăn bằng `·`, phần cuối có ngày,
-   không còn `<…>`, kết quả không có chữ báo hỏng ("đỏ", "fail", "lỗi", "không", "chưa", "từ chối",
-   "skip" - trừ dạng `0 fail`), và `a/b` thì `a = b`. Câu NHẮC / LỖI nói rõ vì sao chưa được tính.
+   không còn `<…>`, và kết quả theo **khuôn xác định** (xem phần bổ sung). Câu NHẮC / LỖI nói rõ vì sao
+   chưa được tính.
 2. Dòng thông tin chỉ đọc ở phần đầu file (trước `##` đầu tiên), không trong khối code hay `<!-- -->`.
 3. Bộ đọc bỏ qua nội dung khối code. Dòng có mã + ô trạng thái mà không thuộc bảng nào có cột
    `Trạng thái` là **LỖI** ("không được đếm").
 4. `review`: không tự đổi sang `DIFF` (đề xuất, hỏi người dùng); **không đổi trạng thái dòng `DIFF` /
-   `BLOCKED` đã có** - phát hiện trên chúng ghi vào báo cáo; phiên chạy được bộ kiểm và xanh thì được
-   nâng `BLOCKED` "chờ chạy kiểm" lên `DONE` kèm dòng `Chạy kiểm`, nói ra trong báo cáo.
+   `BLOCKED` đã có** - phát hiện trên chúng ghi vào báo cáo; **không nâng dòng nào lên `DONE`** - phiên
+   chạy được bộ kiểm và xanh thì đề xuất cho người dùng ba việc giống lời dặn của `convert`.
 5. Trợ giúp của `--require-done` nói rõ cờ này KHÔNG kiểm state đã xem hay người duyệt (chỉ NHẮC).
 
 ## Lý do, theo thứ tự tiêu chí
@@ -41,8 +41,9 @@ Sau 0002 và 0003, một người kiểm độc lập (agent mới, không biế
    đè đúng loại lỗi 0002 sửa. Chặt hơn chỉ có thể làm cổng đỏ oan (một lời ghi kết quả lạ) - người
    dùng thấy lý do ngay trong câu báo và viết lại.
 2. **Có số đo:** mỗi ca của người kiểm thành một bài kiểm (16 giá trị `Chạy kiểm` hỏng phải đỏ, 3 giá
-   trị lành phải qua; ba vị trí dòng thông tin; hai kiểu dòng lạc bảng; khối code). Tám phép kiểm ngược
-   đều làm bài kiểm đỏ.
+   trị lành phải qua; ba vị trí dòng thông tin; hai kiểu dòng lạc bảng; khối code). Lượt kiểm lần 2 chỉ
+   ra phép kiểm ngược đợt đầu bỏ sót nhánh khối code; sau phần bổ sung, 11/11 phép làm sai trên
+   `check-parity` và hook đều làm bài kiểm đỏ.
 3. **Giá trị / công sức:** khoảng 70 dòng, không cơ chế mới.
 4. **Đơn giản hơn thắng:** không tách một trường "kết quả" riêng (đổi khuôn bảng); đọc từ dòng đang có.
 5. **Rút lại được:** chỉ thêm điều kiện; không đổi version hợp đồng.
@@ -53,6 +54,26 @@ Không họp hội đồng cho đợt này - mọi điểm là xanh giả hoặc
 thẳng từ 0002 / 0003. Hành vi thật của `review` đã được đo bằng hai lượt `claude -p` trên trạng thái
 lượt dùng thử 5 sau bước 3b (13 dòng `DONE`, không cấp quyền chạy bài kiểm): có và không có dòng
 `Chạy kiểm`, **không dòng có sẵn nào bị đổi**; lượt có dòng `Chạy kiểm` dẫn lại đúng lần chạy đó.
+
+## Bổ sung sau lượt kiểm lần 2 (cùng ngày)
+
+Một người kiểm độc lập khác phá được bản đầu - hai lỗ do chính bản đầu sinh ra:
+
+- **Bộ nhận khối code bật / tắt ở mọi dòng bắt đầu bằng ``` hay ~~~**: một `~~~` trong khối ```, khối
+  4 backtick chứa 3 backtick, hay ```` ```npm test``` ```` đầu dòng làm lệch nhịp và giấu dòng `TODO`
+  phía sau - bản cha còn báo đỏ đúng. Nay `fenceStep` theo luật CommonMark (cùng ký tự, đủ độ dài,
+  info string của fence backtick không chứa backtick); hook giữ bản chép y hệt, có bài kiểm canh.
+- **Đoán chữ trong lời ghi chạy kiểm hỏng cả hai chiều**: nhận `45 qua, 3 hỏng`, `exit 1`,
+  `xanh · 3/48 ĐỎ` (chỉ soát phần thứ hai); từ chối 13/29 lời ghi xanh thật, kể cả `pass 48, fail 0`
+  đúng dạng `node --test` in ra. Nay khuôn xác định: soát MỌI phần giữa; phải có dấu xanh (chữ xanh /
+  đạt / pass / ok / success, hoặc một số đếm lỗi bằng 0); không có số đếm lỗi nào > 0; không có lời phủ
+  định ("không pass", "chưa xanh"), "không chạy", "từ chối", `exit 1`; `a/b` thì `a = b`. Đo lại: 0/29
+  lời ghi xanh bị từ chối, mọi lời ghi hỏng của người kiểm bị từ chối.
+- Dòng bị bỏ qua không đếm (có từ trước): dòng bảng thiếu `|` ở đầu (GFM vẫn hiện), tiêu đề chỉ NHẮC
+  tới "Danh sách lệch", tiêu đề nằm trong `<!-- -->`, bảng có hai cột "Trạng thái…", `\|` trong ô làm
+  lệch cột. Nay đều được đếm đúng hoặc báo LỖI.
+- `review` không nâng dòng nào lên `DONE`, và câu "bài kiểm đỏ thì dòng liên quan là `MISSING`" nói rõ
+  chỉ áp cho dòng `TODO` / `DONE`.
 
 ## Cách kiểm quyết định này
 

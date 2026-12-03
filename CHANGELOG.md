@@ -251,6 +251,22 @@ Một agent mới, không biết quá trình trước, thử phá phần vừa s
 - Bảng ở `AGENTS.md` nói đúng phép canh `.md` bắt được gì: chèn nhầm ≥ 120 ký tự đầu / cuối file hoặc
   làm gãy dòng bảng - **có**; `$&`, `$$`, đoạn ngắn giữa đoạn văn - **không**.
 
+### Sửa sau lượt kiểm độc lập lần 2 (cùng ngày)
+
+Một agent kiểm mới khác phá được phần vừa sửa; hai lỗ do chính lần sửa trước sinh ra. Xem phần bổ sung
+của `docs/decisions/0004-cong-require-done-sau-kiem-doc-lap.md`.
+
+- **Khối code nhận theo luật CommonMark** (lỗi NẶNG, mới ở lần sửa trước): một `~~~` trong khối ```,
+  khối 4 backtick, hay ```` ```npm test``` ```` đầu dòng từng làm lệch nhịp và giấu dòng `TODO` phía
+  sau. Hook `parity-reminder` dùng bản chép y hệt, nên hook và script đếm như nhau.
+- **Lời ghi `Chạy kiểm` theo khuôn xác định** thay cho đoán chữ: soát mọi phần giữa; phải có dấu xanh
+  (chữ xanh / đạt / pass / ok / success, hoặc số lỗi bằng 0); không có số đếm lỗi nào > 0. Trước đó nhận
+  `45 qua, 3 hỏng` và `exit 1`, lại từ chối `pass 48, fail 0` của chính `node --test`. Đo lại: 0/29 lời
+  ghi xanh thật bị từ chối.
+- Dòng không còn bị bỏ qua không đếm: dòng bảng thiếu `|` ở đầu, tiêu đề chỉ nhắc tới "Danh sách lệch",
+  tiêu đề trong `<!-- -->`; bảng có hai cột "Trạng thái…" là LỖI; `\|` trong ô không làm lệch cột.
+- `review` không nâng dòng nào lên `DONE` - chỉ đề xuất ba việc cho người dùng, như `convert`.
+
 ### Đã biết, dự kiến sửa ở 0.3.1
 
 Không lỗi nặng nào còn mở. Lỗi vừa / nhẹ còn mở (vai soát đọc được Danh sách lệch nhưng không vì thế
