@@ -57,12 +57,14 @@ function parseArgs(argv) {
   let allowMissing = false
   let requireReview = false
   let requireDone = false
+  let allowDiff = false
   for (let n = 0; n < argv.length; n += 1) {
     const a = argv[n]
     if (a === '--allow-todo') allowTodo = true
     else if (a === '--allow-missing') allowMissing = true
     else if (a === '--require-review') requireReview = true
     else if (a === '--require-done') requireDone = true
+    else if (a === '--allow-diff') allowDiff = true
     else if (a === '--quiet') quiet = true
     else if (a === '--exit-zero') exitZero = true
     else if (a === '--trace') {
@@ -75,7 +77,7 @@ function parseArgs(argv) {
       }
     } else if (a === '--trace-strict') traceStrict = true
     else if (a === '--help' || a === '-h')
-      return { help: true, files, allowTodo, allowMissing, quiet, exitZero, trace, traceStrict, requireReview, requireDone }
+      return { help: true, files, allowTodo, allowMissing, quiet, exitZero, trace, traceStrict, requireReview, requireDone, allowDiff }
     else if (a.startsWith('--')) {
       // Cờ gõ sai KHÔNG được bỏ qua im lặng: hai công cụ anh em đã từ chối cờ lạ,
       // và hai script cùng gói mà hai chuẩn xử lý đối số chính là "hai bản lệch nhau".
@@ -88,14 +90,18 @@ function parseArgs(argv) {
     console.log('--trace-strict cần đi kèm --trace <thư mục code>.')
     failExit(2)
   }
-  return { files, allowTodo, allowMissing, quiet, exitZero, trace, traceStrict, requireReview, requireDone }
+  if (allowDiff && !requireDone) {
+    console.log('--allow-diff chỉ có nghĩa khi đi kèm --require-done.')
+    failExit(2)
+  }
+  return { files, allowTodo, allowMissing, quiet, exitZero, trace, traceStrict, requireReview, requireDone, allowDiff }
 }
 
 const HELP = `check-parity.mjs - kiểm bảng đối chiếu đã điền
 
   node scripts/check-parity.mjs <parity.md> [...] [--allow-todo] [--allow-missing]
                                 [--quiet] [--exit-zero] [--trace <thư mục>] [--trace-strict]
-                                [--require-review] [--require-done]
+                                [--require-review] [--require-done [--allow-diff]]
 
   --allow-todo   không coi dòng TODO là lỗi (dùng khi đang làm dở)
   --allow-missing  không coi dòng MISSING là lỗi. MẶC ĐỊNH MISSING LÀM ĐỎ: nó nghĩa là
@@ -112,8 +118,12 @@ const HELP = `check-parity.mjs - kiểm bảng đối chiếu đã điền
                  mọi dòng - trước đó thì nó chỉ phạt người chưa kịp gắn.
   --require-review  LỖI khi bảng chưa có người duyệt (dòng | Người duyệt | <tên> - <ngày> |
                  trong bảng thông tin). Đây là điều kiện vào Pha 2 (skill convert).
-  --require-done LỖI khi còn dòng không phải DONE hay DIFF. Dùng khi cổng phải nghĩa là
-                 MÀN XONG, không chỉ "bảng không có lỗ".
+  --require-done LỖI khi còn dòng không phải DONE, hoặc có dòng DONE mà bảng thông tin
+                 chưa ghi | Chạy kiểm | <lệnh> · <kết quả> · <tên> - <ngày> |. Dùng khi cổng
+                 phải nghĩa là MÀN XONG, không chỉ "bảng không có lỗ".
+  --allow-diff   đi kèm --require-done: tính cả dòng DIFF là xong. DIFF là lệch do NGƯỜI
+                 DỰNG tự đánh, nên mặc định nó KHÔNG qua cổng - bật cờ này là dự án nhận
+                 rằng mọi dòng DIFF ở Danh sách lệch đã có người quyết.
 
   MÃ THOÁT: 0 bảng dùng được · 1 còn chỗ hở · 2 không đọc được file hay định dạng.`
 
@@ -266,7 +276,7 @@ export function parseParity(text) {
   const missing = rows.filter((r) => r.status === 'MISSING')
   const counts = Object.fromEntries(STATUSES.map((s) => [s, rows.filter((r) => r.status === s).length]))
 
-  return { rows, issues, todo, missing, counts, checklist, contract: readContractLine(text), reviewer: readReviewer(text), diffMentions: [...diffMentions] }
+  return { rows, issues, todo, missing, counts, checklist, contract: readContractLine(text), reviewer: readReviewer(text), testRun: readTestRun(text), diffMentions: [...diffMentions] }
 }
 
 /* ------------------------------------------------------------------ hợp đồng file */
@@ -317,22 +327,43 @@ export const NOT_REVIEWED = /^(?:\(?\s*ch[uư]a(?![\p{L}]).*|-+|—|todo|)$/iu
  * khác. Điều kiện vào một bước phải là thứ một script kiểm được, không phải thứ model phải đoán.
  */
 export function readReviewer(text) {
+  return readInfoRow(text, /^ng[uư][oờ]i\s*duy[eệ]t$/i)
+}
+
+/**
+ * Đọc dòng `| Chạy kiểm | <lệnh> · <kết quả> · <tên> - <ngày> |` trong bảng thông tin.
+ *
+ * VÌ SAO CÓ: trước đây bằng chứng DUY NHẤT rằng một dòng đã được chạy kiểm là chữ DONE. Một người
+ * dùng thử làm đúng lời `convert` dặn - chạy bộ kiểm, 48/48 xanh, đổi 13 dòng sang DONE - rồi lệnh
+ * kế tiếp (`review`, không chạy lại được bộ kiểm) hạ cả 13 dòng xuống TODO và ghi "chưa từng chạy
+ * kiểm". Không có chỗ ghi thì không ai phân biệt được "đã chạy" với "tự khai" - kể cả công cụ.
+ * Trường tự khai vẫn có thể sai; nhưng nó ghi lệnh và ngày, nên người đọc kiểm lại được, và cổng
+ * `--require-done` không còn tin chữ DONE trần.
+ */
+export function readTestRun(text) {
+  return readInfoRow(text, /^ch[aạ]y\s*ki[eể]m$/i)
+}
+
+/** Dòng hai ô trong bảng thông tin có nhãn khớp `label`; trả về ô thứ hai đã gỡ `*_\``, hoặc null. */
+function readInfoRow(text, label) {
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim()
     if (!line.startsWith('|')) continue
     const cells = line.split('|').slice(1, -1).map((c) => c.trim())
     if (cells.length !== 2) continue
-    const label = cells[0].replace(/[*_`]/g, '').trim()
-    if (!/^ng[uư][oờ]i\s*duy[eệ]t$/i.test(label)) continue
+    if (!label.test(cells[0].replace(/[*_`]/g, '').trim())) continue
     return cells[1].replace(/[*_`]/g, '').trim()
   }
   return null
 }
 
-/** true khi dòng Người duyệt có tên thật, không phải "(chưa duyệt)", "-", "TODO" hay để trống. */
-export function isReviewed(value) {
+/** true khi ô có giá trị thật, không phải "(chưa …)", "-", "TODO" hay để trống. */
+export function isFilled(value) {
   return typeof value === 'string' && !NOT_REVIEWED.test(value.trim())
 }
+
+/** true khi dòng Người duyệt có tên thật. */
+export const isReviewed = isFilled
 
 /**
  * Ba trường hợp, theo docs/interop.md. Điều quan trọng nhất là trường hợp thứ ba: đọc một định
@@ -459,7 +490,7 @@ export function compareTrace(rows, scan) {
   return { orphanCodes, untracedRows, scanError: null, filesRead: scan.filesRead ?? 0 }
 }
 
-function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStrict, requireReview, requireDone }) {
+function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStrict, requireReview, requireDone, allowDiff }) {
   const hard = result.issues.filter((i) => i.level === 'error')
   const todoBlocks = !allowTodo && result.todo.length > 0
   const checklistOpen = result.checklist.total - result.checklist.ticked
@@ -497,11 +528,25 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
   const reviewed = isReviewed(result.reviewer)
   const reviewBlocks = Boolean(requireReview) && !reviewed
 
-  /* `--require-done`: cổng nghĩa là MÀN XONG - mọi dòng phải DONE hoặc DIFF (lệch đã được duyệt).
-     Mặc định cổng KHÔNG chặn BLOCKED (chặn người ta vì thứ họ đang chờ người khác trả lời là cổng sẽ
-     bị gỡ); cờ này dành cho ai muốn cổng khẳng định nhiều hơn "bảng không có lỗ". */
-  const notDone = result.rows.filter((r) => r.status !== 'DONE' && r.status !== 'DIFF')
-  const doneBlocks = Boolean(requireDone) && notDone.length > 0
+  /*
+   * `--require-done`: cổng nghĩa là MÀN XONG. Mặc định cổng KHÔNG chặn BLOCKED (chặn người ta vì thứ
+   * họ đang chờ người khác trả lời là cổng sẽ bị gỡ); cờ này dành cho ai muốn cổng khẳng định nhiều
+   * hơn "bảng không có lỗ".
+   *
+   * DIFF KHÔNG TỰ ĐỘNG LÀ XONG. Bản đầu tính DIFF là xong, trong khi chính người dựng là người đánh
+   * DIFF (`convert` cho phép) - hội đồng soát dựng được một màn bỏ hẳn bước hỏi lại trước khi xoá,
+   * đánh DIFF kèm lý do ngụy biện, và cổng mạnh nhất vẫn thoát 0. `--allow-diff` là dự án nói rõ
+   * trong cấu hình CI rằng mọi DIFF đã có người quyết - một dòng ai cũng đọc được khi duyệt CI.
+   *
+   * DONE PHẢI CÓ DẤU ĐÃ CHẠY KIỂM. Chữ DONE trần là tự khai; cổng đòi thêm dòng `Chạy kiểm`.
+   */
+  const notDone = result.rows.filter((r) => r.status !== 'DONE' && !(allowDiff && r.status === 'DIFF'))
+  const testRunFilled = isFilled(result.testRun)
+  const doneUnverified = result.counts.DONE > 0 && !testRunFilled
+  const doneBlocks = Boolean(requireDone) && (notDone.length > 0 || doneUnverified)
+  /* Dòng DONE mà vẫn có mặt ở Danh sách lệch: danh sách đã cũ (thường là mục "chờ chạy kiểm" quên
+     xoá sau khi chạy). Người đọc sau - kể cả `review` - đọc danh sách đó như sự thật. */
+  const staleDeviation = result.rows.filter((r) => r.status === 'DONE' && result.diffMentions.includes(r.id))
 
   const ok =
     hard.length === 0 && !todoBlocks && !missingBlocks && contract.ok && !traceBlocks && !reviewBlocks &&
@@ -532,10 +577,29 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
 
   if (contract.level === 'nhac') console.log(`  NHẮC ${contract.message}`)
 
-  if (doneBlocks) {
+  if (requireDone && notDone.length > 0) {
+    const diffPart = allowDiff ? '' : ` · DIFF ${result.counts.DIFF}`
     console.log(
       `  LỖI  --require-done: còn ${notDone.length} dòng chưa DONE ` +
-        `(BLOCKED ${result.counts.BLOCKED} · TODO ${result.counts.TODO} · MISSING ${result.counts.MISSING})`
+        `(BLOCKED ${result.counts.BLOCKED} · TODO ${result.counts.TODO} · MISSING ${result.counts.MISSING}${diffPart})` +
+        (!allowDiff && result.counts.DIFF > 0
+          ? ' - DIFF do người dựng tự đánh; khi mọi dòng DIFF đã có người quyết thì thêm --allow-diff'
+          : '')
+    )
+  }
+  if (doneUnverified) {
+    const head = requireDone ? 'LỖI ' : 'NHẮC'
+    console.log(
+      `  ${head} ${result.counts.DONE} dòng DONE nhưng bảng thông tin chưa ghi đã chạy kiểm ` +
+        `(| Chạy kiểm | <lệnh> · <kết quả> · <tên> - <ngày> |${result.testRun === null ? '' : `, đang là "${result.testRun}"`}) ` +
+        '- chữ DONE trần là tự khai'
+    )
+  }
+  if (staleDeviation.length > 0) {
+    console.log(
+      `  NHẮC ${staleDeviation.length} dòng DONE vẫn còn ở Danh sách lệch: ` +
+        staleDeviation.map((r) => r.id).join(', ') +
+        ' - danh sách đã cũ; xoá mục đó, hoặc trạng thái DONE là sai'
     )
   }
 

@@ -204,6 +204,39 @@ phần dưới đây là những lỗi kiểm lại trên code hiện tại thì
 - Gợi ý chéo: "(nếu chưa cài: …)" thay cho "(chưa cài: …)" - lệnh cài chỉ dành cho ai chưa cài.
   Phần chèn "không có lời gợi ý nào" mới là đã tắt (Claude Code có thể nối thêm dòng hệ thống).
 
+### Sửa sau hội đồng soát trước phát hành (cùng ngày)
+
+- **`review` không còn ghi đè trạng thái người dùng đã ghi (lỗi NẶNG).** Lượt dùng thử 5: người dùng
+  chạy bộ kiểm 48/48 xanh, đổi 13 dòng sang `DONE`; `review` không chạy lại được nên hạ cả 13 về `TODO`
+  và ghi "chưa từng chạy kiểm". Nay `review` chỉ đổi trạng thái khi có bằng chứng (cặp dòng thiết kế ↔
+  code, hoặc bài kiểm đỏ chạy trong phiên), không bao giờ đổi thành `TODO`, không chạy được thì giữ
+  nguyên và báo; mọi lần đổi ghi `trước → sau, bằng chứng`.
+- **Dòng `| Chạy kiểm | <lệnh> · <kết quả> · <tên> - <ngày> |`** trong bảng thông tin (tuỳ chọn, không
+  đổi version hợp đồng; `scan` sinh sẵn `(chưa chạy)`). `check-parity`: có `DONE` mà dòng này trống thì
+  NHẮC, với `--require-done` thì LỖI - cổng "màn xong" không còn tin chữ `DONE` trần. `DONE` còn nằm ở
+  Danh sách lệch thì NHẮC. `convert` dặn ghi dòng này và xoá mục "chờ chạy kiểm".
+  Xem `docs/decisions/0002-done-can-dau-chay-kiem.md`.
+- **`--require-done` không tính `DIFF` là xong**, trừ khi có cờ mới `--allow-diff` (dự án nói rõ mọi
+  `DIFF` đã có người quyết). Người dựng tự đánh `DIFF` được, nên trước đó cổng mạnh nhất tin chính lời
+  khai của người cần qua cổng. `--allow-diff` đứng một mình là lỗi đối số.
+  Xem `docs/decisions/0003-diff-khong-tu-dong-la-xong.md`.
+- **`docs/interop.md` được khôi phục (file dùng chung).** Một lần đồng bộ bằng `String.replace` đã chèn
+  7909 ký tự đầu file vào giữa bảng khoá `rules.json v1`: 180 dòng lặp, một dòng bảng gãy, mất luật
+  "khoá `$` là ghi chú" - trong khi cả ba bộ kiểm vẫn xanh vì mã băm được khai lại theo bản hỏng.
+  Khôi phục bằng máy (bốn lần độc lập ra cùng một mã băm). Hai phép canh mới: `markdownIntegrity`
+  trong bộ kiểm dùng chung (đầu / đuôi file không lặp, bảng đủ ô - trên mọi `.md`), và luật đồng bộ
+  bằng chép nguyên file trong `AGENTS.md`. Xem `docs/decisions/0001-dong-bo-file-dung-chung.md`.
+- **Phép canh hook của bộ kiểm dùng chung dò toàn văn**, không gỡ chú thích trước - cùng lý do với
+  `rules-to-tests` (gỡ chú thích bằng regex có lúc nuốt nhầm code).
+- **`docs/known-issues.md`** (lỗi vừa / nhẹ còn mở, kèm cách tránh) và **`docs/decisions/`** (ADR:
+  bối cảnh, phương án, số đo, ý kiến bất đồng). README có mục trỏ tới cả hai.
+
+### Đã biết, dự kiến sửa ở 0.3.1
+
+Không lỗi nặng nào còn mở. Lỗi vừa / nhẹ còn mở (vai soát đọc được Danh sách lệch nhưng không vì thế
+mà cho qua dòng thiếu - đã đo 14 lượt; "khớp hai chiều" trên bảng 0 `DONE`; mã `@parity` dưới `-p`;
+năm chỗ nhẹ): `docs/known-issues.md`.
+
 ## [0.2.0] - 2026-12-02
 
 Đóng gói lại thành **plugin Claude Code**. Mỗi chức năng thành một lệnh riêng, thay cho một file

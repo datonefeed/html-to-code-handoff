@@ -8,6 +8,7 @@
 | Nguồn thiết kế | `<đường dẫn hoặc liên kết>` |
 | Hợp đồng | parity-table v1 |
 | Người duyệt | (chưa duyệt) - ghi `<tên> - <YYYY-MM-DD>` khi đã duyệt xong bảng |
+| Chạy kiểm | (chưa chạy) - ghi `<lệnh> · <kết quả> · <tên> - <YYYY-MM-DD>` sau khi CHẠY bộ kiểm |
 | Loại nguồn | có mã hành vi nhúng / tĩnh / chỉ có ảnh |
 | Chế độ màn phục vụ | tạo mới · sửa · xem · duyệt · … |
 | Code | `<đường dẫn>` (ghi "chưa có" nếu dựng mới) |

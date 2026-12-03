@@ -13,6 +13,7 @@ import {
   compareTrace,
   CONTRACT,
   readContractLine,
+  readTestRun,
 } from '../scripts/check-parity.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
@@ -358,17 +359,18 @@ function runCliFull(...args) {
   }
 }
 
-const META = (contract) =>
+const META = (contract, info = []) =>
   ['| | |', '|---|---|', '| Nguồn thiết kế | `x.html` |']
     .concat(contract === null ? [] : [`| Hợp đồng | ${contract} |`])
+    .concat(info)
     .concat([''])
     .join('\n')
 
-function table(rows, { contract = CONTRACT, deviations = '(không)' } = {}) {
+function table(rows, { contract = CONTRACT, deviations = '(không)', info = [] } = {}) {
   return [
     '# Bảng',
     '',
-    META(contract),
+    META(contract, info),
     HEAD,
     ...rows,
     '',
@@ -379,6 +381,7 @@ function table(rows, { contract = CONTRACT, deviations = '(không)' } = {}) {
 }
 
 const DONE_ROW = '| M2 | b | | 2 | làm việc gì đó rõ ràng | DONE |'
+const TEST_RUN = '| Chạy kiểm | npm test · 12/12 xanh · An - 2026-12-03 |'
 const MISSING_ROW = '| M1 | a | | 1 | làm việc gì đó rõ ràng | MISSING |'
 
 test('CLI: dòng MISSING làm ĐỎ - đây là việc PHẢI SỬA, không phải lời nhắc', () => {
@@ -874,7 +877,75 @@ test('bảng 0 DONE: cổng mặc định vẫn qua nhưng NÓI RA (kể cả --
   assert.equal(strict.code, 1)
   assert.match(strict.out, /--require-done: còn 1 dòng chưa DONE/)
 
-  const done = writeTemp('done.md', table([DONE_ROW]))
+  const done = writeTemp('done.md', table([DONE_ROW], { info: [TEST_RUN] }))
   assert.equal(runCliFull(done, '--require-done').code, 0)
   assert.doesNotMatch(runCliFull(done).out, /chưa có dòng nào DONE/, 'có dòng DONE thì không nhắc')
+})
+
+/* ------------------------------------------- DONE phải có dấu đã chạy kiểm (hội đồng m1, P1 / V4) */
+
+test('DONE mà chưa ghi | Chạy kiểm |: NHẮC ở cổng mặc định, LỖI dưới --require-done', () => {
+  /* Lượt dùng thử 5: người dùng chạy bộ kiểm 48/48 rồi đổi 13 dòng sang DONE; `review` không chạy lại
+     được nên hạ cả 13 về TODO và ghi "chưa từng chạy kiểm". Gốc: bảng không có chỗ ghi đã chạy, nên
+     chữ DONE trần là bằng chứng duy nhất - và cổng mạnh nhất cũng tin nó. */
+  const bare = writeTemp('bare.md', table([DONE_ROW]))
+  const plain = runCliFull(bare, '--quiet')
+  assert.equal(plain.code, 0, 'cổng mặc định không đổi hành vi - chỉ nói ra')
+  assert.match(plain.out, /NHẮC 1 dòng DONE nhưng bảng thông tin chưa ghi đã chạy kiểm/, '--quiet cũng phải in')
+
+  const strict = runCliFull(bare, '--require-done')
+  assert.equal(strict.code, 1, 'cổng "màn xong" không được tin chữ DONE trần')
+  assert.match(strict.out, /LỖI\s+1 dòng DONE nhưng bảng thông tin chưa ghi đã chạy kiểm/)
+
+  for (const placeholder of ['(chưa chạy)', '(chưa chạy) - ghi `<lệnh> · <kết quả>` sau khi CHẠY', '-', 'TODO', '']) {
+    const f = writeTemp('ph.md', table([DONE_ROW], { info: [`| Chạy kiểm | ${placeholder} |`] }))
+    assert.equal(runCliFull(f, '--require-done').code, 1, `"${placeholder}" là chỗ trống, không phải bằng chứng`)
+  }
+
+  const filled = writeTemp('filled.md', table([DONE_ROW], { info: [TEST_RUN] }))
+  assert.equal(runCliFull(filled, '--require-done').code, 0)
+  assert.doesNotMatch(runCliFull(filled).out, /chưa ghi đã chạy kiểm/)
+})
+
+test('readTestRun đọc đúng dòng | Chạy kiểm |, kể cả khi in đậm, và trả null khi không có', () => {
+  assert.equal(readTestRun(table([DONE_ROW], { info: [TEST_RUN] })), 'npm test · 12/12 xanh · An - 2026-12-03')
+  assert.equal(readTestRun(table([DONE_ROW], { info: ['| **Chạy kiểm** | x · y |'] })), 'x · y')
+  assert.equal(readTestRun(table([DONE_ROW])), null)
+})
+
+test('dòng DONE vẫn còn ở Danh sách lệch: NHẮC - danh sách đã cũ', () => {
+  /* Lượt dùng thử 5: sau khi đổi sang DONE, Danh sách lệch vẫn ghi 13 dòng "chờ chạy kiểm"; lệnh kế
+     tiếp đọc danh sách đó như sự thật. */
+  const deviations = '| Mã | Lý do | Xử lý |\n|---|---|---|\n| M2 | chờ chạy kiểm | npm test |'
+  const f = writeTemp('stale.md', table([DONE_ROW], { deviations, info: [TEST_RUN] }))
+  const r = runCliFull(f)
+  assert.equal(r.code, 0, 'chỉ nhắc, không chặn')
+  assert.match(r.out, /NHẮC 1 dòng DONE vẫn còn ở Danh sách lệch: M2/)
+  assert.doesNotMatch(runCliFull(writeTemp('ok.md', table([DONE_ROW], { info: [TEST_RUN] }))).out, /vẫn còn ở Danh sách lệch/)
+})
+
+/* -------------------------------------- DIFF không tự động là xong (hội đồng m1, P4) */
+
+test('--require-done: DIFF KHÔNG qua cổng trừ khi có --allow-diff', () => {
+  /* Hội đồng dựng được một màn bỏ hẳn bước hỏi lại trước khi xoá, người dựng đánh DIFF kèm lý do
+     ngụy biện, và `--require-done` vẫn thoát 0 - vì DIFF được tính là xong, mà chính người dựng là
+     người đánh DIFF. */
+  const DIFF_ROW = '| M3 | c | | 3 | hỏi lại trước khi xoá | DIFF |'
+  const deviations = '| Mã | Lý do | Xử lý |\n|---|---|---|\n| M3 | bỏ hỏi lại cho gọn | không |'
+  const f = writeTemp('diff.md', table([DONE_ROW, DIFF_ROW], { deviations, info: [TEST_RUN] }))
+
+  const strict = runCliFull(f, '--require-done')
+  assert.equal(strict.code, 1, 'DIFF tự đánh không được làm cổng "màn xong" xanh')
+  assert.match(strict.out, /còn 1 dòng chưa DONE .*DIFF 1/)
+  assert.match(strict.out, /--allow-diff/, 'câu báo phải chỉ đường cho trường hợp DIFF đã có người quyết')
+
+  assert.equal(runCliFull(f, '--require-done', '--allow-diff').code, 0)
+  assert.equal(runCliFull(f).code, 0, 'cổng mặc định không đổi: DIFF có mặt ở Danh sách lệch là hợp lệ')
+})
+
+test('--allow-diff đứng một mình là lỗi đối số (thoát 2) - cờ không được vô tác dụng im lặng', () => {
+  const f = writeTemp('d.md', table([DONE_ROW], { info: [TEST_RUN] }))
+  const r = runCliFull(f, '--allow-diff')
+  assert.equal(r.code, 2)
+  assert.match(r.out, /--allow-diff chỉ có nghĩa khi đi kèm --require-done/)
 })

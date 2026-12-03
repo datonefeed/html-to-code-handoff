@@ -622,6 +622,9 @@ export function toMarkdown(result, sourceName) {
   /* Người duyệt: điều kiện vào Pha 2. Sinh sẵn "(chưa duyệt)" để người duyệt chỉ việc ghi tên + ngày,
      và để `check-parity --require-review` kiểm được bằng script thay vì để model đoán. */
   L.push('| Người duyệt | (chưa duyệt) |')
+  /* Chạy kiểm: chỗ ghi bằng chứng đã chạy bộ kiểm, để DONE không còn là chữ tự khai trần. Thiếu nó
+     thì `check-parity --require-done` đỏ khi có dòng DONE - xem docs/interop.md mục 1. */
+  L.push('| Chạy kiểm | (chưa chạy) |')
   L.push('')
   if (!result.hasBehaviourSource) {
     L.push(

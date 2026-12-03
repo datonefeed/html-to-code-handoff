@@ -35,6 +35,8 @@ bạn đoán:
 Làm không được (phía máy chủ chưa có, thư viện thiếu, chờ câu trả lời) thì **giữ nguyên giao diện**,
 gán tạm, và ghi một dòng: mã dòng trong bảng → lý do → xử lý tạm. Đổi trạng thái dòng sang `DIFF`
 (cắt có chủ ý) hoặc `BLOCKED` (chờ người khác). **Không tự bỏ.**
+`DIFF` là bạn ĐỀ XUẤT lệch, chưa phải đã được chấp nhận: cổng `check-parity --require-done` không
+tính `DIFF` là xong cho tới khi dự án thêm `--allow-diff` - tức có người đã quyết các dòng đó.
 
 Một mục bị bỏ im lặng không có cách nào tìm lại được - đó là toàn bộ lý do skill này tồn tại.
 
@@ -63,9 +65,16 @@ một bài kiểm đỏ mà không ai chạy sẽ đi qua cả Pha 2 lẫn Pha 3
   liệu trong báo cáo (bao nhiêu file, bao nhiêu bài kiểm) phải **đếm**, không ước: một người dùng
   thử thấy báo cáo ghi "6 file kiểm" trong khi có 8.
   Lệnh phải chạy được thật trên máy này - lệnh bạn ghi vào `package.json` cũng phải được chạy thử.
+- Chạy xanh thì ghi bằng chứng vào **dòng `| Chạy kiểm |`** của bảng thông tin:
+  `<lệnh> · <kết quả> · <tên> - <YYYY-MM-DD>` (ví dụ `npm test · 48/48 xanh · An - 2026-12-03`).
+  Đây là chỗ duy nhất phân biệt "đã chạy" với "tự khai": `check-parity --require-done` đỏ khi có
+  `DONE` mà dòng này trống, và `review` dựa vào nó để không hạ `DONE` của bạn.
 - **Không chạy được** (bị từ chối quyền, thiếu môi trường): KHÔNG đánh `DONE` cho dòng mà bằng
   chứng duy nhất là bài kiểm đó. Đánh `BLOCKED`, ghi vào Danh sách lệch: mã dòng → "chờ chạy kiểm"
   → đúng lệnh cần chạy. Bảng sẽ không xanh - đúng như sự thật.
+  Lời dặn cuối cho người dùng phải đủ **ba việc**, theo đúng thứ tự: chạy lệnh đó; xanh thì đổi các
+  dòng sang `DONE` **và** ghi dòng `| Chạy kiểm |`; rồi **xoá** các mục "chờ chạy kiểm" của chúng khỏi
+  Danh sách lệch. Thiếu việc thứ ba thì danh sách cũ còn đó, và người đọc sau tin nó.
 - Chạy `claude -p` thì lệnh kiểm của dự án mặc định bị từ chối. Gói **không** tự cấp quyền chạy
   code của dự án; người dùng cấp bằng `--allowedTools`, ví dụ `--allowedTools "Bash(npm test *)"`.
 

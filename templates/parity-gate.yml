@@ -54,8 +54,11 @@ jobs:
 
       # Cổng chính. MISSING và TODO làm đỏ; DIFF / BLOCKED chỉ in ra. Cổng này nghĩa là "bảng không
       # có lỗ", KHÔNG nghĩa là "màn đã xong": một bảng chưa có dòng nào DONE vẫn qua (công cụ in NHẮC).
-      # Muốn cổng nghĩa là MÀN XONG - mọi dòng DONE hoặc DIFF đã duyệt - thì thêm --require-done:
+      # Muốn cổng nghĩa là MÀN XONG thì thêm --require-done: mọi dòng phải DONE, và bảng thông tin
+      # phải có | Chạy kiểm | <lệnh> · <kết quả> · <tên> - <ngày> |. DIFF do người dựng tự đánh nên
+      # KHÔNG tính là xong; khi mọi dòng DIFF ở Danh sách lệch đã có người quyết, thêm --allow-diff:
       #   run: node scripts/check-parity.mjs parity-*.md --require-done
+      #   run: node scripts/check-parity.mjs parity-*.md --require-done --allow-diff
       - name: Bảng đối chiếu không còn chỗ thiếu
         run: node scripts/check-parity.mjs parity-*.md
 

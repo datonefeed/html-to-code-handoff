@@ -102,6 +102,30 @@ Mức: **nặng** (sai luật, mất dữ liệu, hở quyền) · **vừa** (th
    Sau khi gom bảng, ở phiên chính, chạy lệnh kiểm của dự án và ghi kết quả vào báo cáo - đỏ thì
    dòng liên quan là `MISSING`, bất kể auditor đã nói gì.
 
+### Luật đổi trạng thái một dòng đã có - bảng là dữ liệu của người dùng
+
+Trạng thái trong bảng do người dùng (hoặc người dựng) ghi. Đổi nó là ghi đè dữ liệu của họ, nên chỉ
+đổi khi có **bằng chứng**, và bằng chứng chỉ có hai loại:
+
+- **một cặp dòng** "thiết kế ↔ code" cho thấy code thiếu hoặc làm khác, hoặc
+- **một bài kiểm ĐỎ chạy ngay trong phiên này** (ghi lệnh và dòng báo đỏ).
+
+Cụ thể:
+
+- **Không bao giờ đổi một dòng thành `TODO`.** `TODO` nghĩa là "chưa ai làm" - ghi nó lên một dòng
+  người ta đã làm là nói sai về họ.
+- **Không hạ `DONE` chỉ vì phiên này không chạy được bài kiểm.** Không chạy được thì **giữ nguyên**
+  và nói ra trong báo cáo. Nếu dòng `| Chạy kiểm |` ở bảng thông tin đã có giá trị: "dựa trên lần
+  chạy <giá trị đó>, phiên này không chạy lại được". Nếu còn trống: liệt kê các dòng DONE đó dưới
+  mục **"DONE chưa có bằng chứng chạy kiểm"** kèm lệnh cần chạy. Cổng `check-parity --require-done`
+  đã đỏ ở trường hợp này, nên không cần ghi đè bảng để chặn.
+- Có bằng chứng thì đổi thành `MISSING` (hoặc `DIFF` nếu người dùng xác nhận là cố ý).
+- **Mọi lần đổi** đều ghi trong báo cáo: `mã: trước → sau, bằng chứng`. Đổi mà không ghi là mất dấu.
+
+Một người dùng thử độc lập làm đúng lời `convert` dặn (chạy bộ kiểm, 48/48 xanh, đổi 13 dòng sang
+DONE); `review` không chạy lại được nên hạ cả 13 về `TODO` và ghi "chưa từng chạy kiểm". Luật trên
+có để chuyện đó không lặp lại.
+
 Rồi chạy, ở phiên chính:
 
 ```bash
