@@ -153,6 +153,14 @@ phần dưới đây là những lỗi kiểm lại trên code hiện tại thì
   cài và cách tắt). Sửa chữ ở `interop.md`, CHANGELOG và README hai thứ tiếng.
 - README thêm một đoạn ở mục Giới hạn: chạy `claude -p` thì skill ghi file bị từ chối ghi; dùng
   `--permission-mode acceptEdits`. Gói **cố ý không** khai sẵn `Write`/`Edit` - lý do ghi ở đó.
+- **Mã dòng sai khuôn trong bảng dòng (vd `M4b`) nay là LỖI**, kèm gợi ý số tiếp theo. Trước đó dòng
+  đó bị bỏ qua im lặng - lượt dùng thử lần hai chèn `M4b` và bảng 34 dòng thành 33 dòng trong mắt
+  script, trong khi hook vẫn đếm nó. Skill `scan` dặn đánh số tiếp khi thêm dòng.
+- **`scripts/read-doc.mjs` - mở được tài liệu của chính plugin khi chạy `claude -p`.** Thư mục plugin
+  nằm ngoài thư mục làm việc, nên lệnh đọc các liên kết `references/` trong skill bị từ chối khi không
+  ai duyệt - lượt dùng thử lần hai gặp ở bước `scan`. Script chỉ đọc trong `references/`, `templates/`,
+  `docs/` của plugin, không ra ngoài được; mọi skill có liên kết tài liệu đều chỉ cách dùng nó. Không
+  khai `Read` trần vì đó là cho đọc mọi file trên máy. Thành file chép tay thứ bảy giữa ba repo.
 
 ## [0.2.0] - 2026-12-02
 

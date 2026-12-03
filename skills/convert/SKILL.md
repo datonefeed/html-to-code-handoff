@@ -5,7 +5,7 @@ when_to_use: Gõ tay sau khi bảng đối chiếu đã được người duyệ
 argument-hint: "<tên-màn> (phải có parity-<tên-màn>.md)"
 arguments: screen
 disable-model-invocation: true
-allowed-tools: Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/check-parity.mjs" *)
+allowed-tools: Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/check-parity.mjs" *) Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/read-doc.mjs" *)
 effort: high
 ---
 
@@ -102,3 +102,16 @@ người dùng** (và chép cả `scripts/check-parity.mjs` vào kho của họ 
 ```
 
 Đừng tự chấm bài mình. Lý do: [two-roles.md](../../references/two-roles.md).
+
+---
+
+## Không mở được file tham khảo?
+
+Thư mục plugin nằm ngoài thư mục làm việc, nên khi chạy không tương tác (`claude -p`, CI) lệnh đọc
+các liên kết `references/`, `templates/`, `docs/` ở trên bị từ chối. Khi đó in file ra bằng:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/read-doc.mjs" references/<tên-file>.md
+```
+
+Không bỏ qua hướng dẫn rồi đoán - một bước làm thiếu hướng dẫn trông y hệt một bước làm đúng.

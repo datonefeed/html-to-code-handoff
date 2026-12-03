@@ -5,7 +5,7 @@ when_to_use: Gõ tay khi bắt đầu chuyển một màn. Skill này GHI FILE n
 argument-hint: "<file-thiết-kế.html>"
 arguments: design
 disable-model-invocation: true
-allowed-tools: Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/scan-design.mjs" *)
+allowed-tools: Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/scan-design.mjs" *) Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/read-doc.mjs" *)
 effort: low
 ---
 
@@ -94,4 +94,19 @@ Script chỉ đọc HTML. Ảnh chụp màn hoặc file công cụ thiết kế 
 
 Nó dò **mẫu chuỗi**, không phân tích cú pháp. Nó bỏ sót gì và khi nào đừng tin nó:
 [limitations.md](../../references/limitations.md). Bảng nó sinh ra là **sàn**, không phải trần -
-thêm dòng khi bạn thấy thứ nó không thấy.
+thêm dòng khi bạn thấy thứ nó không thấy. **Dòng thêm đánh số TIẾP** (bảng tới `M33` thì dòng mới
+là `M34`), không chèn hậu tố kiểu `M4b` - mã sai khuôn thì `check-parity` báo lỗi và không đếm
+dòng đó, và mã truy vết `@parity` trong code cũng phải theo đúng khuôn này.
+
+---
+
+## Không mở được file tham khảo?
+
+Thư mục plugin nằm ngoài thư mục làm việc, nên khi chạy không tương tác (`claude -p`, CI) lệnh đọc
+các liên kết `references/`, `templates/`, `docs/` ở trên bị từ chối. Khi đó in file ra bằng:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/read-doc.mjs" references/<tên-file>.md
+```
+
+Không bỏ qua hướng dẫn rồi đoán - một bước làm thiếu hướng dẫn trông y hệt một bước làm đúng.

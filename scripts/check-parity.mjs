@@ -119,6 +119,7 @@ export function parseParity(text) {
   let statusCol = -1
   let behaviourCol = -1
   const diffMentions = new Set()
+  const badIds = []
   const checklist = { total: 0, ticked: 0 }
 
   for (let i = 0; i < lines.length; i += 1) {
@@ -174,7 +175,17 @@ export function parseParity(text) {
     /* Chấp nhận cả `M12` (bảng do script sinh) lẫn `BEH-12` (dự án tự đặt mã). Mã truy vết trong
        code phải khớp mã ở cột này, không phải một không gian mã thứ hai - hai không gian mã thì
        phải có bảng ánh xạ, và bảng ánh xạ là chỗ sinh lỗi. */
-    if (!/^[A-Za-z]+-?\d+$/.test(id)) continue
+    if (!/^[A-Za-z]+-?\d+$/.test(id)) {
+      /*
+       * Ngoài bảng dòng thì bỏ qua là đúng (bảng phụ, Danh sách lệch có hàng tiêu đề riêng).
+       * Nhưng TRONG bảng dòng, một dòng có cột Trạng thái mà mã sai khuôn thì trước đây bị bỏ qua
+       * IM LẶNG: không đếm, không báo - trong khi hook đếm nó. Một người dùng thử chèn `M4b` giữa
+       * M4 và M5 (cách rất tự nhiên để thêm một dòng bộ dò sót) và bảng 34 dòng thành 33 dòng
+       * trong mắt script. Dòng bị nuốt là dòng không ai canh nữa.
+       */
+      if (inParityTable && !inDiffSection) badIds.push({ id, line: i + 1 })
+      continue
+    }
     if (!inParityTable && !inDiffSection) continue
 
     if (inDiffSection) {
@@ -187,6 +198,25 @@ export function parseParity(text) {
     rows.push({ id, status, behaviour, line: i + 1, cells })
   }
 
+  /* Mã dòng sai khuôn trong bảng dòng: LỖI, không bỏ qua im lặng. Gợi ý số tiếp theo, vì cách sửa
+     đúng là đánh số tiếp chứ không phải chèn hậu tố - mã truy vết `@parity` trong code cũng phải
+     khớp đúng khuôn này. */
+  if (badIds.length > 0) {
+    const nums = rows.map((r) => Number((r.id.match(/(\d+)$/) || [])[1])).filter((n) => !Number.isNaN(n))
+    let next = nums.length ? Math.max(...nums) : 0
+    for (const b of badIds) {
+      next += 1
+      const shown = b.id || '(trống)'
+      issues.push({
+        level: 'error',
+        id: shown,
+        line: b.line,
+        message:
+          `mã dòng "${shown}" không đúng khuôn M<số> hoặc BEH-<số> - dòng này KHÔNG được đếm. ` +
+          `Thêm dòng mới thì đánh số tiếp (ví dụ M${next}), đừng chèn hậu tố kiểu M4b.`,
+      })
+    }
+  }
   for (const r of rows) {
     if (!STATUSES.includes(r.status)) {
       issues.push({

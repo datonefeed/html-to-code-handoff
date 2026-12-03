@@ -3,6 +3,7 @@ name: method
 description: Phương pháp chuyển bản thiết kế giao diện (HTML, bản xuất từ công cụ thiết kế, ảnh chụp màn) thành code frontend ĐÚNG và ĐỦ hành vi, không bỏ sót âm thầm. Bốn pha - kiểm kê, dựng, chấm bằng một vai khác, chạy và xem tận mắt - cùng năm trạng thái phân biệt "phải sửa" với "chờ người quyết". Dùng khi nhận handoff thiết kế, convert mockup hay prototype sang React/Vue/Svelte/HTML, dựng lại một màn theo bản thiết kế mới, hoặc rà một màn đã code xem có thiếu gì so với thiết kế.
 when_to_use: Khi người dùng nhắc design handoff, bàn giao thiết kế, convert thiết kế, mockup sang code, bản thiết kế HTML, prototype sang code, parity, kiểm kê màn, thiếu hành vi, đối chiếu thiết kế với code - hoặc khi người dùng đưa một file .html/ảnh chụp màn và bảo dựng lại thành code.
 effort: medium
+allowed-tools: Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/read-doc.mjs" *)
 ---
 
 # Chuyển thiết kế thành code - đúng và đủ
@@ -115,3 +116,16 @@ ra khi đọc. Làm theo `examples/expense-claim/README.md` (nhớ làm trên m�
 - Đang **thiết kế lại** giao diện, không phải chuyển thiết kế sẵn có thành code.
 - Chỉ sửa chữ, đổi màu, chỉnh khoảng cách một chỗ. Lập bảng cho việc đó là phí.
 - Dựng trang tĩnh thuần không có trạng thái, không có biến thể, không có quyền.
+
+---
+
+## Không mở được file tham khảo?
+
+Thư mục plugin nằm ngoài thư mục làm việc, nên khi chạy không tương tác (`claude -p`, CI) lệnh đọc
+các liên kết `references/`, `templates/`, `docs/` ở trên bị từ chối. Khi đó in file ra bằng:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/read-doc.mjs" references/<tên-file>.md
+```
+
+Không bỏ qua hướng dẫn rồi đoán - một bước làm thiếu hướng dẫn trông y hệt một bước làm đúng.

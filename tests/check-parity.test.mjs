@@ -710,3 +710,29 @@ test('script và hook đếm CÙNG một số dòng chưa xong trên bảng có 
   assert.ok(m, `hook không đếm bảng này:\n${hook.stdout}`)
   assert.equal(Number(m[1]), scriptCount, 'hook và script đếm khác nhau trên cùng một bảng')
 })
+
+test('mã dòng sai khuôn TRONG bảng dòng là LỖI, không bị bỏ qua im lặng', () => {
+  /* Một người dùng thử chèn `M4b` giữa M4 và M5 để thêm một dòng bộ dò sót. Bảng 34 dòng thành 33
+     trong mắt script - không đếm, không báo - trong khi hook vẫn đếm dòng đó. Dòng bị nuốt là
+     dòng không ai canh nữa. */
+  const text = table([
+    '| M1 | a | | 1 | làm việc gì đó rõ ràng | DONE |',
+    '| M4b | b | | 2 | làm việc khác rõ ràng | TODO |',
+  ])
+  const r = parseParity(text)
+  const bad = r.issues.find((i) => i.id === 'M4b')
+  assert.ok(bad, 'dòng M4b phải sinh một lỗi, không được biến mất')
+  assert.equal(bad.level, 'error')
+  assert.match(bad.message, /KHÔNG được đếm/)
+  assert.match(bad.message, /M2/, 'phải gợi ý số tiếp theo thay vì hậu tố')
+
+  const file = writeTemp('p.md', text)
+  assert.equal(runCliFull(file, '--allow-todo').code, 1, 'mã sai khuôn phải làm CLI đỏ')
+})
+
+test('ngoài bảng dòng, dòng bảng có ô đầu không phải mã vẫn bỏ qua như cũ', () => {
+  /* Chiều ngược lại: bảng thông tin, bảng phụ không có cột Trạng thái - không được thành lỗi oan. */
+  const text = table([DONE_ROW]).replace('# Bảng', '# Bảng\n\n| Ghi chú | Nội dung |\n|---|---|\n| bất kỳ | x |')
+  const r = parseParity(text)
+  assert.ok(!r.issues.some((i) => /không đúng khuôn/.test(i.message)), JSON.stringify(r.issues))
+})

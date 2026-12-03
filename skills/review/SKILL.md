@@ -3,7 +3,7 @@ name: review
 description: Pha 3 - chấm bản dựng bằng một vai KHÁC, không phải vai đã dựng. Giao mỗi màn cho một agent soát riêng chỉ có quyền đọc, không có đường nào ghi file, và không biết vì sao Builder đã cắt chỗ nào. Trả về chỗ hở kèm bằng chứng theo cặp "dòng thiết kế ↔ dòng code", rồi gom thành một bảng.
 when_to_use: Sau khi đã dựng xong một màn hoặc một lô màn, hoặc khi cần rà một màn đã có code xem có thiếu gì so với bản thiết kế. Cũng dùng khi người dùng hỏi "màn này đã đủ chưa", "có thiếu gì so với thiết kế không".
 argument-hint: "<tên-màn> hoặc nhiều tên cách nhau bởi dấu cách"
-allowed-tools: Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/check-parity.mjs" *) Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/trio-hint.mjs" *)
+allowed-tools: Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/check-parity.mjs" *) Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/trio-hint.mjs" *) Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/read-doc.mjs" *)
 effort: high
 ---
 
@@ -144,3 +144,16 @@ hoặc khi đây là lần thứ ba bạn ghi nó vào cùng một bảng** - r�
 
 Lỗi chỉ xảy ra một lần thì **đừng in**: một luật dựng từ một lần là một luật chưa đủ bằng chứng.
 Phần chèn ở đầu rỗng cũng **đừng in** - rỗng nghĩa là người dùng đã tắt gợi ý.
+
+---
+
+## Không mở được file tham khảo?
+
+Thư mục plugin nằm ngoài thư mục làm việc, nên khi chạy không tương tác (`claude -p`, CI) lệnh đọc
+các liên kết `references/`, `templates/`, `docs/` ở trên bị từ chối. Khi đó in file ra bằng:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/read-doc.mjs" references/<tên-file>.md
+```
+
+Không bỏ qua hướng dẫn rồi đoán - một bước làm thiếu hướng dẫn trông y hệt một bước làm đúng.
