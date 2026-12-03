@@ -180,9 +180,11 @@ three repos. Install all three: [datonefeed/claude-plugins](https://github.com/d
 | Screenshots or design-tool exports | [source-image-only.md](references/source-image-only.md) |
 
 The **file** is the interface. Any tool that exports HTML with behaviour in a `<script>` works
-today with no integration. Connecting to a design tool's MCP server was attempted and could not be
-verified — see `source-claude-design.md` for the exact command and the exact error. Nothing in this
-package calls the network.
+today with no integration. From Claude, export the project as a `.zip` (*Share → Project HTML →
+Project archive*) and unzip it into `design/` — that works everywhere, including CI. This package
+does not depend on any design tool's MCP server, and nothing in it calls the network. Never commit
+a `claude.ai` artifact link to a public repo: it only opens for members of the organization it was
+shared with.
 
 ## What the hook does, and how to turn it off
 

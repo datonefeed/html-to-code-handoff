@@ -19,41 +19,31 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/scan-design.mjs" design/man-hinh.html --out-
 tìm khối `<script>` chứa mã hành vi; không thấy thì nó **nói thẳng** trong bảng là nghiệp vụ không
 nằm trong file này, thay vì im lặng dựng một bảng chỉ có markup.
 
-## Nối thẳng qua MCP: chưa mở được
+## Lấy thiết kế từ Claude: hai đường, không cần MCP
 
-Về lý thuyết, một máy chủ MCP của công cụ thiết kế sẽ bỏ được bước xuất file. Đã thử nối vào ngày
-gói ra bản v0.3.0:
+Bản Claude Design riêng (claude.ai/design) **đóng ngày 2026-12-14** và chuyển vào Claude dưới dạng
+artifact ([bài hỗ trợ](https://support.claude.com/en/articles/17440474)). Gói này **không** dựa vào
+máy chủ MCP của bản riêng đó, và không hứa tính năng MCP nào.
 
-```bash
-claude mcp add --scope user --transport http claude-design https://api.anthropic.com/v1/design/mcp
-claude mcp list
-```
+| Đường | Làm sao | Dùng khi |
+|---|---|---|
+| **Xuất file `.zip`** | *Share → Project HTML → Project archive → Export*: một file `.zip` chứa mọi file của dự án (theo bài hỗ trợ trên). Giải nén vào `design/` rồi chạy `scan` như mục trên | mọi nơi, **kể cả CI** - CI không mở được link artifact |
+| **Nút "Hand off to Claude Code"** | tạo một câu lệnh có link artifact để dán vào Claude Code, kèm ô thêm chỉ dẫn | làm việc tại máy, trong cùng tổ chức với người chia sẻ |
 
-Kết quả thật:
+Đường thứ hai **quan sát được trên giao diện nhưng chưa có trong bài hỗ trợ đã dẫn**, nên gói chưa
+dựa vào nó ở đâu cả. Việc nhận link, tải file về và tự chạy quy trình khi bàn giao nằm ở
+`docs/roadmap.md` (mục 7 và 10), và chỉ làm sau khi xác nhận được trong tài liệu chính thức.
 
-```
-claude-design: https://api.anthropic.com/v1/design/mcp (HTTP) - × Failed to connect (HTTP 403)
-```
+**Không đưa link artifact vào repo công khai** - kể cả ví dụ, benchmark hay ghi chú. Link chỉ mở được
+bởi người cùng tổ chức đã được chia sẻ: với người lạ nó là một link chết, và với tổ chức của bạn nó là
+một chỉ dẫn tới thứ không định công khai.
 
-Tài khoản dùng để thử **không có quyền truy cập**, nên không kiểm chứng được gì về định dạng dữ
-liệu máy chủ đó trả về. Vì vậy gói này **không** khai một tính năng MCP nào - luật của repo là
-thứ không xác nhận được thì không dùng, và một đường dẫn mã viết theo phỏng đoán về một API chưa
-từng gọi được là một thứ sẽ hỏng ở lần đầu có người dùng thật.
+## Lịch sử: đã thử MCP, và vì sao không dùng
+
+Trước khi bản riêng thông báo đóng, đã thử nối máy chủ MCP của nó bằng `claude mcp add --transport
+http` và nhận **HTTP 403**: tài khoản dùng để thử không có quyền. Gói không khai tính năng nào dựa
+trên một API chưa từng gọi được - và nay bản riêng đó đóng, nên cũng không còn lý do nối.
 
 **Điều này không làm hỏng gì.** `scan-design.mjs` không biết MCP là gì và chưa bao giờ gọi mạng -
 xem luật `HOOK-02` trong `rules.json` của gói anh em `rules-to-tests`. Đường file là đường chính,
 không phải đường dự phòng.
-
-## Sẽ làm gì khi nối được
-
-Ghi ra đây để lần sau khỏi bàn lại:
-
-1. Gọi thử, **xem dữ liệu thật trả về**, rồi mới quyết. Không thiết kế trước khi nhìn.
-2. Câu hỏi quyết định: dữ liệu đó có mang **nghiệp vụ** không, hay chỉ mang cây node và giá trị
-   hình thức? Chỉ có cây node thì nó ngang với một file xuất tĩnh, và
-   [source-static-mockup.md](source-static-mockup.md) đã nói cách xử lý - thêm MCP không mua được
-   gì ngoài việc đỡ một lần xuất file.
-3. Giữ đường file chạy song song **vĩnh viễn**. Người dùng không có quyền truy cập máy chủ đó vẫn
-   phải dùng được trọn gói - đó là lý do gói này đọc file ngay từ đầu.
-
-Mục 3 là mục dễ bị bỏ nhất khi một tích hợp mới trông hấp dẫn.
