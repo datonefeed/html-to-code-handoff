@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { scanDesign, toMarkdown, hasFilledBehaviour, sourceLabel } from '../scripts/scan-design.mjs'
-import { parseParity, checkContract, CONTRACT } from '../scripts/check-parity.mjs'
+import { parseParity, checkContract, CONTRACT, readTestRun } from '../scripts/check-parity.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const DESIGN = join(ROOT, 'examples', 'expense-claim', 'design', 'expense-claim.html')
@@ -91,6 +91,15 @@ test('bảng xuất ra có đủ khung bắt buộc', () => {
   assert.ok(md.includes('## Danh sách lệch'), 'phải có mục Danh sách lệch')
   assert.ok(md.includes('## State đã chạy và xem tận mắt'), 'phải có danh sách state phải chạy')
   assert.ok(md.includes('| TODO |'), 'mọi dòng mới sinh phải ở trạng thái TODO')
+})
+
+test('bảng xuất ra có sẵn hai dòng chờ người ghi: Người duyệt và Chạy kiểm, ĐÚNG chỗ bộ đọc tìm', () => {
+  /* Thiếu dòng `Chạy kiểm` thì người dùng không biết ghi bằng chứng ở đâu, và `--require-done` đỏ mà
+     không có chỗ nào chỉ cách sửa. Bộ đọc chỉ nhận dòng ở phần ĐẦU file - nên đọc lại bằng chính nó. */
+  const md = toMarkdown(scanDesign(html), 'expense-claim.html')
+  assert.ok(md.includes('| Người duyệt | (chưa duyệt) |'))
+  assert.ok(md.includes('| Chạy kiểm | (chưa chạy) |'))
+  assert.equal(readTestRun(md), '(chưa chạy)', 'bộ đọc phải tìm thấy dòng Chạy kiểm do scan sinh ra')
 })
 
 test('ký tự gạch đứng trong nhãn không làm vỡ bảng markdown', () => {

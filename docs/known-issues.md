@@ -39,12 +39,19 @@ sau khi tự chạy bài kiểm thì `--trace` nhắc từng dòng chưa có mã
 - **K8.** Nhãn gần giống: `| Hợp đồng (bản) | parity-table v9 |` vẫn bị đọc như v1, và câu NHẮC nói
   "bảng không khai hợp đồng" trong khi bảng có khai. Đã ghi ở `docs/interop.md`; hướng đóng hẳn ở
   `docs/roadmap.md`.
+- **K9.** Dấu `\|` trong một ô làm lệch cột khi đọc: ô Hành vi ghi `bấm \| DONE` thì bộ đọc thấy
+  trạng thái là `DONE` trong khi bảng hiển thị khác. Phải cố ý dựng mới gặp.
+- **K10 (bộ kiểm của người đóng góp).** Phép canh `.md` dùng chung báo nhầm trên vài dạng Markdown hợp
+  lệ: bảng không có `|` cuối dòng, khối code thụt 4 dấu cách có dòng bắt đầu bằng `|`, fence 4 backtick
+  chứa fence 3 backtick. Chỉ ảnh hưởng người sửa tài liệu của ba repo; viết bảng có `|` hai đầu.
 
 ## Giới hạn có chủ ý (không định sửa ở 0.3.1)
 
 - **Dòng `| Chạy kiểm |` là lời khai.** Nó ghi lệnh, kết quả, người, ngày - kiểm lại được, nhưng
   không nối với một lần chạy CI thật, và có thể cũ nếu code đổi sau đó. Xem
   [decisions/0002](decisions/0002-done-can-dau-chay-kiem.md).
+- **`--require-done` không kiểm state đã xem tận mắt hay người duyệt** - hai thứ đó chỉ được NHẮC.
+  Cổng nghĩa là "mọi dòng DONE, có dấu đã chạy kiểm", không phải "đã mở màn và bấm thử".
 - **`--allow-diff` tin cả lô.** Bật nó là dự án nói mọi `DIFF` đã có người quyết; công cụ không kiểm
   từng dòng có tên người quyết. Bước kế tiếp đã cân nhắc: mỗi mục `DIFF` mang `Người quyết: <tên> - <ngày>`.
   Xem [decisions/0003](decisions/0003-diff-khong-tu-dong-la-xong.md).

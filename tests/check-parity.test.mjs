@@ -949,3 +949,68 @@ test('--allow-diff đứng một mình là lỗi đối số (thoát 2) - cờ k
   assert.equal(r.code, 2)
   assert.match(r.out, /--allow-diff chỉ có nghĩa khi đi kèm --require-done/)
 })
+
+/* ------------------------- kiểm độc lập sau hội đồng m1: các đường xanh giả còn lại (ADR 0004) */
+
+test('--require-done: dòng Chạy kiểm phải ĐÚNG khuôn và tự nói là xanh', () => {
+  /* Người kiểm độc lập cho cổng thoát 0 với chính chuỗi mẫu, với N/A / TBD / ..., và với lời ghi tự
+     nói là hỏng. Dòng này là lời khai - nhưng lời khai "đỏ" không được đọc thành "đã chạy xanh". */
+  const bad = [
+    '<lệnh> · <kết quả> · <tên> - <YYYY-MM-DD>',
+    'N/A', 'TBD', '...', '–', '?', 'x', 'không', '[chưa chạy]', 'TODO - chạy sau',
+    'npm test · 3/48 ĐỎ · An - 2026-12-03',
+    'npm test · 45/48 · An - 2026-12-03',
+    'npm test · không chạy được (bị từ chối quyền) · An - 2026-12-03',
+    'npm test · xanh · An',
+    'npm test · xanh',
+    'npm test · <kết quả> · An - 2026-12-03',
+  ]
+  for (const v of bad) {
+    const f = writeTemp('tr.md', table([DONE_ROW], { info: [`| Chạy kiểm | ${v} |`] }))
+    const r = runCliFull(f, '--require-done')
+    assert.equal(r.code, 1, `"${v}" không phải dấu đã chạy xanh mà cổng vẫn qua`)
+  }
+  const good = [
+    TEST_RUN,
+    '| Chạy kiểm | node --test · 126 pass, 0 fail · An - 2026-12-03 |',
+    '| Chạy kiểm | pytest · 30 passed · Bình - 2026-12-03 |',
+  ]
+  for (const row of good) {
+    const f = writeTemp('ok.md', table([DONE_ROW], { info: [row] }))
+    assert.equal(runCliFull(f, '--require-done').code, 0, `${row} là lời ghi hợp lệ`)
+  }
+})
+
+test('dòng Chạy kiểm chỉ được đọc ở bảng thông tin đầu file - không trong khối code, chú thích, mục sau', () => {
+  const run = 'npm test · 12/12 xanh · An - 2026-12-03'
+  for (const where of [
+    (t) => t + '\n```\n| Chạy kiểm | ' + run + ' |\n```\n',
+    (t) => t + '\n<!--\n| Chạy kiểm | ' + run + ' |\n-->\n',
+    (t) => t + '\n## Ghi chú\n\n| Chạy kiểm | ' + run + ' |\n',
+  ]) {
+    assert.equal(readTestRun(where(table([DONE_ROW]))), null)
+  }
+  assert.equal(readTestRun(table([DONE_ROW], { info: [TEST_RUN] })), 'npm test · 12/12 xanh · An - 2026-12-03')
+})
+
+test('dòng có mã + trạng thái mà không thuộc bảng nào có cột Trạng thái: LỖI, không bỏ qua im lặng', () => {
+  /* Người kiểm độc lập: một dòng trống giữa bảng, hoặc bảng thứ hai đặt cột là "Status", và cổng xanh
+     trên một dòng TODO không ai đếm. */
+  const TODO_ROW = '| M9 | x | | 9 | làm việc thứ chín | TODO |'
+  const afterBlank = ['# Bảng', '', META(CONTRACT, [TEST_RUN]), HEAD, DONE_ROW, '', TODO_ROW, '', '## Danh sách lệch', '(không)', ''].join('\n')
+  const status = ['# Bảng', '', META(CONTRACT, [TEST_RUN]), HEAD, DONE_ROW, '', '## Phần hai', '',
+    '| # | Mục | Chi tiết | Dòng | Hành vi | Status |', '|---|---|---|---|---|---|', TODO_ROW, '', '## Danh sách lệch', '(không)', ''].join('\n')
+  for (const [name, text] of [['blank.md', afterBlank], ['status.md', status]]) {
+    const r = runCliFull(writeTemp(name, text))
+    assert.equal(r.code, 1, `${name}: dòng TODO bị bỏ qua mà cổng vẫn xanh`)
+    assert.match(r.out, /LỖI\s+M9 .*không thuộc bảng nào có cột "Trạng thái"/)
+  }
+})
+
+test('nội dung khối code là ví dụ: không đổi mục, không thành dòng bảng', () => {
+  const fenced = ['# Bảng', '', META(CONTRACT, [TEST_RUN]), HEAD, DONE_ROW, '', '```', '## Danh sách lệch',
+    '| M7 | x | | 7 | y | TODO |', '```', '', '## Danh sách lệch', '(không)', ''].join('\n')
+  const r = parseParity(fenced)
+  assert.deepEqual(r.rows.map((x) => x.id), ['M2'])
+  assert.deepEqual(r.issues, [])
+})

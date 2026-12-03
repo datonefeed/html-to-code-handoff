@@ -68,7 +68,7 @@ một bài kiểm đỏ mà không ai chạy sẽ đi qua cả Pha 2 lẫn Pha 3
 - Chạy xanh thì ghi bằng chứng vào **dòng `| Chạy kiểm |`** của bảng thông tin:
   `<lệnh> · <kết quả> · <tên> - <YYYY-MM-DD>` (ví dụ `npm test · 48/48 xanh · An - 2026-12-03`).
   Đây là chỗ duy nhất phân biệt "đã chạy" với "tự khai": `check-parity --require-done` đỏ khi có
-  `DONE` mà dòng này trống, và `review` dựa vào nó để không hạ `DONE` của bạn.
+  `DONE` mà dòng này trống, và `review` dẫn lại nó khi không chạy lại được bộ kiểm.
 - **Không chạy được** (bị từ chối quyền, thiếu môi trường): KHÔNG đánh `DONE` cho dòng mà bằng
   chứng duy nhất là bài kiểm đó. Đánh `BLOCKED`, ghi vào Danh sách lệch: mã dòng → "chờ chạy kiểm"
   → đúng lệnh cần chạy. Bảng sẽ không xanh - đúng như sự thật.
@@ -122,8 +122,8 @@ Rồi chạy:
 node "${CLAUDE_PLUGIN_ROOT}/scripts/check-parity.mjs" parity-$0.md
 ```
 
-Script đỏ khi: còn dòng `TODO` · dòng `DIFF`/`BLOCKED` không có mặt ở Danh sách lệch (cắt bớt rồi
-im) · dòng `DONE` mà cột hành vi trống hoặc chỉ có một dấu gạch.
+Script đỏ khi: còn dòng `TODO` · còn dòng `MISSING` (việc phải sửa) · dòng `DIFF`/`BLOCKED` không có
+mặt ở Danh sách lệch (cắt bớt rồi im) · dòng `DONE` mà cột hành vi trống hoặc chỉ có một dấu gạch.
 
 **Xanh ở đây không có nghĩa là màn đã đủ.** Nó chỉ có nghĩa là bảng không còn ô hở. Bản dựng sạch
 không chứng minh bản dựng đủ - vì vậy mới có Pha 3.

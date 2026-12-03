@@ -120,7 +120,8 @@ const HELP = `check-parity.mjs - kiểm bảng đối chiếu đã điền
                  trong bảng thông tin). Đây là điều kiện vào Pha 2 (skill convert).
   --require-done LỖI khi còn dòng không phải DONE, hoặc có dòng DONE mà bảng thông tin
                  chưa ghi | Chạy kiểm | <lệnh> · <kết quả> · <tên> - <ngày> |. Dùng khi cổng
-                 phải nghĩa là MÀN XONG, không chỉ "bảng không có lỗ".
+                 phải nghĩa là MÀN XONG, không chỉ "bảng không có lỗ". KHÔNG kiểm state đã
+                 xem tận mắt hay người duyệt - hai thứ đó chỉ được NHẮC.
   --allow-diff   đi kèm --require-done: tính cả dòng DIFF là xong. DIFF là lệch do NGƯỜI
                  DỰNG tự đánh, nên mặc định nó KHÔNG qua cổng - bật cờ này là dự án nhận
                  rằng mọi dòng DIFF ở Danh sách lệch đã có người quyết.
@@ -142,10 +143,21 @@ export function parseParity(text) {
   let behaviourCol = -1
   const diffMentions = new Set()
   const badIds = []
+  const strayRows = []
   const checklist = { total: 0, ticked: 0 }
+  let fence = false
 
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i]
+
+    /* Nội dung khối code là VÍ DỤ, không phải bảng: một dòng `## Danh sách lệch` hay một dòng bảng
+       trong khối ví dụ từng đổi trạng thái mục của bộ đọc (người kiểm độc lập chỉ ra). */
+    if (/^\s*(```|~~~)/.test(line)) {
+      fence = !fence
+      inParityTable = false
+      continue
+    }
+    if (fence) continue
 
     if (/^#{1,6}\s/.test(line)) {
       inDiffSection = /danh\s*s[áa]ch\s*l[eệ]ch/i.test(line)
@@ -208,7 +220,13 @@ export function parseParity(text) {
       if (inParityTable && !inDiffSection) badIds.push({ id, line: i + 1 })
       continue
     }
-    if (!inParityTable && !inDiffSection) continue
+    if (!inParityTable && !inDiffSection) {
+      /* Dòng mang mã dòng VÀ một ô trạng thái, mà không thuộc bảng nào có cột "Trạng thái": bị bỏ qua
+         thì cổng xanh trên một dòng TODO / MISSING không ai đếm. Hai cách thường gặp: một dòng trống
+         giữa bảng (Markdown cắt bảng ở đó), hoặc bảng thứ hai đặt tên cột là "Status". */
+      if (cells.some((c) => STATUSES.includes(c.toUpperCase()))) strayRows.push({ id, line: i + 1 })
+      continue
+    }
 
     if (inDiffSection) {
       diffMentions.add(id)
@@ -238,6 +256,16 @@ export function parseParity(text) {
           `Thêm dòng mới thì đánh số tiếp (ví dụ M${next}), đừng chèn hậu tố kiểu M4b.`,
       })
     }
+  }
+  for (const r of strayRows) {
+    issues.push({
+      level: 'error',
+      id: r.id,
+      line: r.line,
+      message:
+        'dòng có mã và trạng thái nhưng không thuộc bảng nào có cột "Trạng thái" - dòng này KHÔNG được ' +
+        'đếm. Thường do một dòng trống giữa bảng, hoặc bảng đặt tên cột khác "Trạng thái".',
+    })
   }
   for (const r of rows) {
     if (!STATUSES.includes(r.status)) {
@@ -344,9 +372,27 @@ export function readTestRun(text) {
   return readInfoRow(text, /^ch[aạ]y\s*ki[eể]m$/i)
 }
 
-/** Dòng hai ô trong bảng thông tin có nhãn khớp `label`; trả về ô thứ hai đã gỡ `*_\``, hoặc null. */
+/**
+ * Dòng hai ô trong BẢNG THÔNG TIN có nhãn khớp `label`; trả về ô thứ hai đã gỡ `*_\``, hoặc null.
+ *
+ * Chỉ đọc phần ĐẦU file - trước mục `##` đầu tiên - và bỏ qua khối code lẫn `<!-- -->`. Bản đầu đọc
+ * ở bất cứ đâu: một dòng `| Chạy kiểm | … |` nằm trong khối ví dụ, trong chú thích HTML hay trong
+ * Danh sách lệch cũng được nhận (một người kiểm độc lập chỉ ra).
+ */
 function readInfoRow(text, label) {
+  let fence = false
+  let comment = false
   for (const raw of text.split(/\r?\n/)) {
+    if (/^\s*(```|~~~)/.test(raw)) {
+      fence = !fence
+      continue
+    }
+    if (fence) continue
+    if (comment || raw.includes('<!--')) {
+      comment = !raw.includes('-->')
+      continue
+    }
+    if (/^##\s/.test(raw)) break
     const line = raw.trim()
     if (!line.startsWith('|')) continue
     const cells = line.split('|').slice(1, -1).map((c) => c.trim())
@@ -364,6 +410,32 @@ export function isFilled(value) {
 
 /** true khi dòng Người duyệt có tên thật. */
 export const isReviewed = isFilled
+
+/**
+ * Vì sao dòng `| Chạy kiểm |` CHƯA là dấu đã chạy kiểm - hoặc null khi nó đúng khuôn
+ * `<lệnh> · <kết quả> · <tên> - <YYYY-MM-DD>` với kết quả là chạy xanh.
+ *
+ * Bản đầu nhận mọi chuỗi không phải chỗ giữ chỗ. Một người kiểm độc lập cho `--require-done` thoát 0
+ * với chính chuỗi mẫu `<lệnh> · <kết quả> · <tên> - <YYYY-MM-DD>`, với `N/A`, `...`, `TBD`, và với
+ * lời ghi tự nói là hỏng - `npm test · 3/48 ĐỎ`, `không chạy được (bị từ chối quyền)`. Dòng này vẫn là
+ * lời khai; nhưng một lời khai tự nói "đỏ" thì công cụ không được đọc thành "đã chạy xanh".
+ */
+export function testRunProblem(value) {
+  if (!isFilled(value)) return 'chưa ghi'
+  const v = value.trim()
+  if (/[<>]/.test(v)) return 'còn chỗ giữ chỗ <…> của mẫu'
+  const parts = v.split('·').map((x) => x.trim()).filter(Boolean)
+  if (parts.length < 3) return 'phải đủ ba phần <lệnh> · <kết quả> · <tên> - <YYYY-MM-DD>'
+  if (!/\d{4}-\d{2}-\d{2}/.test(parts[parts.length - 1])) return 'phần cuối thiếu ngày YYYY-MM-DD'
+  const result = parts[1]
+  const rest = result.replace(/(^|[^\d])0\s*(?:failed|failures?|fail|lỗi|errors?|đỏ)(?![\p{L}])/giu, '$1')
+  if (/đỏ|fail|lỗi|error|không|chưa|từ chối|denied|bỏ qua|skip/i.test(rest)) {
+    return `kết quả "${result}" không phải chạy xanh`
+  }
+  const ratio = result.match(/(\d+)\s*\/\s*(\d+)/)
+  if (ratio && ratio[1] !== ratio[2]) return `kết quả "${result}" chưa đạt hết`
+  return null
+}
 
 /**
  * Ba trường hợp, theo docs/interop.md. Điều quan trọng nhất là trường hợp thứ ba: đọc một định
@@ -541,8 +613,8 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
    * DONE PHẢI CÓ DẤU ĐÃ CHẠY KIỂM. Chữ DONE trần là tự khai; cổng đòi thêm dòng `Chạy kiểm`.
    */
   const notDone = result.rows.filter((r) => r.status !== 'DONE' && !(allowDiff && r.status === 'DIFF'))
-  const testRunFilled = isFilled(result.testRun)
-  const doneUnverified = result.counts.DONE > 0 && !testRunFilled
+  const testRunIssue = testRunProblem(result.testRun)
+  const doneUnverified = result.counts.DONE > 0 && testRunIssue !== null
   const doneBlocks = Boolean(requireDone) && (notDone.length > 0 || doneUnverified)
   /* Dòng DONE mà vẫn có mặt ở Danh sách lệch: danh sách đã cũ (thường là mục "chờ chạy kiểm" quên
      xoá sau khi chạy). Người đọc sau - kể cả `review` - đọc danh sách đó như sự thật. */
@@ -591,7 +663,7 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
     const head = requireDone ? 'LỖI ' : 'NHẮC'
     console.log(
       `  ${head} ${result.counts.DONE} dòng DONE nhưng bảng thông tin chưa ghi đã chạy kiểm ` +
-        `(| Chạy kiểm | <lệnh> · <kết quả> · <tên> - <ngày> |${result.testRun === null ? '' : `, đang là "${result.testRun}"`}) ` +
+        `(| Chạy kiểm | <lệnh> · <kết quả> · <tên> - <ngày> |${result.testRun === null ? '' : `, đang là "${result.testRun}": ${testRunIssue}`}) ` +
         '- chữ DONE trần là tự khai'
     )
   }

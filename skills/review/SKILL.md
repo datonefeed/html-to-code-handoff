@@ -90,8 +90,10 @@ Mức: **nặng** (sai luật, mất dữ liệu, hở quyền) · **vừa** (th
 ## Gom kết quả
 
 1. Gộp mọi phát hiện vào **một** bảng, sắp theo mức rồi theo màn.
-2. Mỗi phát hiện ánh xạ về một dòng trong `parity-<màn>.md`: đổi trạng thái dòng đó thành
-   `MISSING` (lỗi, phải sửa) hoặc `DIFF` (hoá ra là cố ý - thì ghi vào Danh sách lệch).
+2. Mỗi phát hiện ánh xạ về một dòng trong `parity-<màn>.md`. Đổi trạng thái theo **luật đổi trạng
+   thái** ngay dưới: dòng đang `TODO` / `DONE` thành `MISSING` khi có bằng chứng. Phát hiện có vẻ là
+   lệch **cố ý** thì **không tự đổi** sang `DIFF` - ghi đề xuất vào báo cáo và hỏi người dùng; `DIFF`
+   là quyết định của người, không phải của vai chấm.
 3. Phát hiện **không** có dòng tương ứng trong bảng là tin xấu hơn cả: bảng đã bỏ sót cả một mục.
    Thêm dòng mới và ghi rõ là bảng đã hở ở đâu.
    Dòng thêm mới **đánh số tiếp** (không `M4b`) và **không bao giờ là `DONE`**: vai chấm chỉ đọc, không
@@ -120,6 +122,11 @@ Cụ thể:
   mục **"DONE chưa có bằng chứng chạy kiểm"** kèm lệnh cần chạy. Cổng `check-parity --require-done`
   đã đỏ ở trường hợp này, nên không cần ghi đè bảng để chặn.
 - Có bằng chứng thì đổi thành `MISSING` (hoặc `DIFF` nếu người dùng xác nhận là cố ý).
+- **Dòng `DIFF` hoặc `BLOCKED` đã có: không đổi trạng thái.** Với `DIFF`, "code làm khác thiết kế" là
+  điều chính dòng đó đã khai - cặp dòng cho thấy lệch không phải bằng chứng là sai. Phát hiện trên
+  những dòng này ghi vào báo cáo (ví dụ "M4 đang `DIFF`, vai soát xếp nặng: cần người quyết lại").
+- Phiên này chạy được bài kiểm và **xanh**: được đề xuất nâng các dòng `BLOCKED` "chờ chạy kiểm" lên
+  `DONE` và ghi dòng `| Chạy kiểm |` - nói trong báo cáo, để người dùng thấy đã đổi gì.
 - **Mọi lần đổi** đều ghi trong báo cáo: `mã: trước → sau, bằng chứng`. Đổi mà không ghi là mất dấu.
 
 Một người dùng thử độc lập làm đúng lời `convert` dặn (chạy bộ kiểm, 48/48 xanh, đổi 13 dòng sang

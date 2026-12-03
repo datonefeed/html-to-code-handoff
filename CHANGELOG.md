@@ -231,6 +231,26 @@ phần dưới đây là những lỗi kiểm lại trên code hiện tại thì
 - **`docs/known-issues.md`** (lỗi vừa / nhẹ còn mở, kèm cách tránh) và **`docs/decisions/`** (ADR:
   bối cảnh, phương án, số đo, ý kiến bất đồng). README có mục trỏ tới cả hai.
 
+### Sửa sau lượt kiểm độc lập (cùng ngày)
+
+Một agent mới, không biết quá trình trước, thử phá phần vừa sửa. Xem
+`docs/decisions/0004-cong-require-done-sau-kiem-doc-lap.md`.
+
+- **Dòng `Chạy kiểm` phải đúng khuôn** - đủ `<lệnh> · <kết quả> · <tên> - <ngày>`, không còn `<…>`, kết
+  quả là chạy xanh. Trước đó `--require-done` thoát 0 với chính chuỗi mẫu, với `N/A`, và với
+  `npm test · 3/48 ĐỎ` (lỗi NẶNG). Câu báo nói rõ vì sao dòng chưa được tính.
+- Dòng thông tin chỉ đọc ở phần đầu file, không trong khối code hay `<!-- -->`.
+- **Dòng có mã + trạng thái mà không thuộc bảng nào có cột `Trạng thái` là LỖI** - trước đó một dòng
+  trống giữa bảng, hay một bảng đặt cột `Status`, làm một dòng `TODO` không được đếm và cổng xanh.
+  Nội dung khối code không còn đổi mục của bộ đọc.
+- `review` không tự đổi sang `DIFF`, và không đổi trạng thái dòng `DIFF` / `BLOCKED` đã có. Đo bằng hai
+  lượt `claude -p` trên trạng thái lượt dùng thử 5 (13 dòng `DONE`, không cấp quyền chạy bài kiểm):
+  không dòng có sẵn nào bị đổi, có hay không có dòng `Chạy kiểm`.
+- `convert`: danh sách "script đỏ khi" có thêm `MISSING`. Trợ giúp `--require-done` nói rõ cờ này
+  không kiểm state đã xem hay người duyệt.
+- Bảng ở `AGENTS.md` nói đúng phép canh `.md` bắt được gì: chèn nhầm ≥ 120 ký tự đầu / cuối file hoặc
+  làm gãy dòng bảng - **có**; `$&`, `$$`, đoạn ngắn giữa đoạn văn - **không**.
+
 ### Đã biết, dự kiến sửa ở 0.3.1
 
 Không lỗi nặng nào còn mở. Lỗi vừa / nhẹ còn mở (vai soát đọc được Danh sách lệch nhưng không vì thế
