@@ -26,6 +26,27 @@ const MAX_FILES = 50
 
 /** Phải TRÙNG `CONTRACT` trong `scripts/check-parity.mjs`. Có bài kiểm canh. Xem docs/interop.md. */
 const CONTRACT = 'parity-table v1'
+
+/**
+ * BẢN CHÉP Y HỆT của `readContractLine` trong `scripts/check-parity.mjs`.
+ *
+ * Chép chứ không import: lỗi lúc import thì không `try` nào bắt được, mà hook phải KHÔNG BAO GIỜ
+ * chết. Có một bài kiểm chạy CẢ HAI bản trên cùng một bộ ca rồi đòi chúng cho ra cùng giá trị -
+ * vì bản trước đây dùng hai cách đọc khác nhau, và `| **Hợp đồng** | parity-table v9 |` làm
+ * script DỪNG đúng như thiết kế trong khi hook vẫn đọc bảng đó bằng luật v1.
+ */
+function readContractLine(text) {
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim()
+    if (!line.startsWith('|')) continue
+    const cells = line.split('|').slice(1, -1).map((c) => c.trim())
+    if (cells.length !== 2) continue
+    const label = cells[0].replace(/[*_`]/g, '').trim()
+    if (!/^h[oợ]p\s*đ[oồ]ng$/i.test(label)) continue
+    return cells[1].replace(/[*_`]/g, '').trim()
+  }
+  return null
+}
 const UNFINISHED = /^(TODO|MISSING)$/i
 
 function quiet() {
@@ -95,8 +116,7 @@ try {
      * BAO GIỜ chết, mà lỗi lúc import thì không `try` nào bắt được. Có một bài kiểm canh hai
      * chuỗi này luôn bằng nhau.
      */
-    const m = text.match(/^\|\s*H[ợo]p\s*đ[ồo]ng\s*\|\s*([^|]+?)\s*\|/im)
-    const declared = m ? m[1].replace(/`/g, '').trim() : null
+    const declared = readContractLine(text)
     if (declared !== null && declared !== CONTRACT) {
       skippedVersion += 1
       continue
@@ -115,7 +135,9 @@ try {
    * dự án sẽ khiến mỗi lần đổi dự án là một lần bị nhắc lại y nguyên - và một lời nhắc bị học
    * cách phớt lờ thì tệ hơn không nhắc.
    */
-  const signature = JSON.stringify(counts)
+  /* `skippedVersion` PHẢI nằm trong chữ ký. Thiếu nó thì số bảng bị bỏ qua đổi từ 1 lên 3 mà
+     hook vẫn im - trong khi chú thích ngay dưới đây nói "chỉ nói khi tập vi phạm ĐỔI". */
+  const signature = JSON.stringify({ counts, skippedVersion })
   const store = join(dataDir(), 'parity-reminder.json')
   let seen = {}
   try {

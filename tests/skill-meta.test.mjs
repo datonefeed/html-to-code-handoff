@@ -11,14 +11,14 @@ import { registerSkillMetaTests } from './lib/skill-suite.mjs'
 registerSkillMetaTests({
   root: fileURLToPath(new URL('..', import.meta.url)),
   // Bump SUITE_VERSION trong skill-suite.mjs rồi khai lại sha ở đây - xem AGENTS.md.
-  suiteVersion: '6',
-  suiteSha: '3b6bd7ca94a3770e',
+  suiteVersion: '7',
+  suiteSha: '438bb143eef52514',
   sharedSha: {
-    'tests/lib/skill-suite.mjs': '3b6bd7ca94a3770e',
+    'tests/lib/skill-suite.mjs': '438bb143eef52514',
     'tests/lib/feature-usage.mjs': '688af047aafbed8e',
     'tests/trio-hint.test.mjs': 'c3ec49dd8ef581e6',
-    'docs/interop.md': '54fafd6eba04f31e',
-    'docs/roadmap.md': '4b2dce20610c5247',
+    'docs/interop.md': '3ddff08741bd16f0',
+    'docs/roadmap.md': '49c52bda4c7e13fe',
     'scripts/trio-hint.mjs': '95b7cbd14e725899',
   },
   pluginName: 'html-to-code-handoff',
@@ -46,5 +46,9 @@ registerSkillMetaTests({
   // trio-hint.mjs in RỖNG với --exit-zero (đó là cách nó im khi người dùng tắt gợi ý),
   // nên phép kiểm "mọi script in gì đó" không áp được. Nó có bài kiểm riêng:
   // tests/trio-hint.test.mjs.
-  scriptsNotChecked: ['trio-hint.mjs'],
+  scriptsNotChecked: {
+    'trio-hint.mjs':
+      'in RỖNG với --exit-zero (đó là cách nó im khi người dùng tắt gợi ý) nên phép kiểm ' +
+      '"mọi script in gì đó" không áp được; có bài kiểm riêng tests/trio-hint.test.mjs - 2026-12-03',
+  },
 })

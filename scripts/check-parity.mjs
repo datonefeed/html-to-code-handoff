@@ -88,7 +88,8 @@ function parseArgs(argv) {
 
 const HELP = `check-parity.mjs - kiểm bảng đối chiếu đã điền
 
-  node scripts/check-parity.mjs <parity.md> [...] [--allow-todo] [--quiet]
+  node scripts/check-parity.mjs <parity.md> [...] [--allow-todo] [--allow-missing]
+                                [--quiet] [--exit-zero] [--trace <thư mục>] [--trace-strict]
 
   --allow-todo   không coi dòng TODO là lỗi (dùng khi đang làm dở)
   --allow-missing  không coi dòng MISSING là lỗi. MẶC ĐỊNH MISSING LÀM ĐỎ: nó nghĩa là
@@ -115,7 +116,6 @@ export function parseParity(text) {
      xoá khỏi bảng và vì sao"; không phân biệt thì script đọc cột cuối của bảng đó thành trạng thái
      và báo lỗi oan - làm đúng tài liệu lại bị script chặn là cách nhanh nhất để người ta bỏ script. */
   let inParityTable = false
-  let contract = null
   const diffMentions = new Set()
   const checklist = { total: 0, ticked: 0 }
 
@@ -147,12 +147,6 @@ export function parseParity(text) {
     if (/tr[aạ]ng\s*th[aá]i/i.test(cells[cells.length - 1])) {
       inParityTable = true
       continue // hàng tiêu đề
-    }
-
-    /* Bảng thông tin ở đầu file khai hợp đồng. Hai ô: | Hợp đồng | parity-table v1 | */
-    if (cells.length === 2 && /h[oợ]p\s*đ[oồ]ng/i.test(cells[0])) {
-      contract = cells[1].replace(/`/g, '').trim()
-      continue
     }
 
     const id = cells[0]
@@ -209,12 +203,38 @@ export function parseParity(text) {
   const missing = rows.filter((r) => r.status === 'MISSING')
   const counts = Object.fromEntries(STATUSES.map((s) => [s, rows.filter((r) => r.status === s).length]))
 
-  return { rows, issues, todo, missing, counts, checklist, contract, diffMentions: [...diffMentions] }
+  return { rows, issues, todo, missing, counts, checklist, contract: readContractLine(text), diffMentions: [...diffMentions] }
 }
 
 /* ------------------------------------------------------------------ hợp đồng file */
 
 export const CONTRACT = 'parity-table v1'
+
+/**
+ * Đọc dòng khai hợp đồng ra khỏi một bảng. Trả về chuỗi đã khai, hoặc null khi không có.
+ *
+ * MỘT cách đọc duy nhất, và cả hai bên đọc phải dùng đúng nó. Bản v0.3.0 đầu có hai cách khác
+ * nhau - script tách ô rồi so chuỗi con, hook dùng một regex neo đầu dòng - nên
+ * `| **Hợp đồng** | parity-table v9 |` (một cách viết hoàn toàn bình thường) làm script DỪNG
+ * đúng như thiết kế, còn hook vẫn đọc bảng đó bằng luật v1. Hai bộ phân tích cho cùng một định
+ * dạng là hai bản sẽ lệch, và lệch lúc nào cũng không có gì báo.
+ *
+ * Hook KHÔNG import hàm này (lỗi lúc import thì không `try` nào bắt được, mà hook phải không bao
+ * giờ chết) - nó giữ một bản chép y hệt, và có bài kiểm chạy CẢ HAI trên cùng bộ ca rồi đòi hai
+ * bên cho ra cùng một giá trị.
+ */
+export function readContractLine(text) {
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim()
+    if (!line.startsWith('|')) continue
+    const cells = line.split('|').slice(1, -1).map((c) => c.trim())
+    if (cells.length !== 2) continue
+    const label = cells[0].replace(/[*_`]/g, '').trim()
+    if (!/^h[oợ]p\s*đ[oồ]ng$/i.test(label)) continue
+    return cells[1].replace(/[*_`]/g, '').trim()
+  }
+  return null
+}
 
 /**
  * Ba trường hợp, theo docs/interop.md. Điều quan trọng nhất là trường hợp thứ ba: đọc một định
@@ -259,6 +279,7 @@ export function scanTraceCodes(dir) {
    * được. Đây đúng là lớp "xanh vì không còn quét được gì" mà cả bộ gói viết ra để chống.
    */
   let rootError = null
+  let filesRead = 0
   try {
     readdirSync(dir)
   } catch (err) {
@@ -280,6 +301,7 @@ export function scanTraceCodes(dir) {
         continue
       }
       if (!CODE_EXT.has(extname(e.name))) continue
+      filesRead += 1
       let text
       try {
         text = readFileSync(p, 'utf8')
@@ -296,7 +318,10 @@ export function scanTraceCodes(dir) {
     }
   }
   walk(dir)
-  return { codes: found, scanError: null }
+  /* Thư mục CÓ THẬT nhưng không có file code nào cũng là "quét 0 file". Trỏ nhầm vào `build/`
+     hay một thư mục cha sai là chuyện thường, và câu "khớp hai chiều" trên 0 file vẫn là một
+     khẳng định dựng trên không có gì - đúng câu chú thích ở đầu hàm này đã viết. */
+  return { codes: found, scanError: null, filesRead }
 }
 
 /**
@@ -313,7 +338,7 @@ export function compareTrace(rows, scan) {
   /* Nhận thẳng kết quả của scanTraceCodes: { codes, scanError }. Quét hỏng thì KHÔNG so gì cả -
      so một bảng với một tập rỗng luôn cho ra "không có mã mồ côi", và đó là câu trả lời sai. */
   const { codes: traces, scanError } = scan
-  if (scanError) return { orphanCodes: [], untracedRows: [], scanError }
+  if (scanError) return { orphanCodes: [], untracedRows: [], scanError, filesRead: 0 }
 
   const ids = new Set(rows.map((r) => r.id))
   const orphanCodes = []
@@ -321,7 +346,7 @@ export function compareTrace(rows, scan) {
     if (!ids.has(id)) orphanCodes.push({ id, places })
   }
   const untracedRows = rows.filter((r) => r.status === 'DONE' && !traces.has(r.id))
-  return { orphanCodes, untracedRows, scanError: null }
+  return { orphanCodes, untracedRows, scanError: null, filesRead: scan.filesRead ?? 0 }
 }
 
 function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStrict }) {
@@ -354,6 +379,7 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
     traceReport !== null &&
     (traceReport.scanError !== null ||
       traceReport.orphanCodes.length > 0 ||
+      (traceStrict && traceReport.filesRead === 0) ||
       (traceStrict && traceReport.untracedRows.length > 0))
 
   const ok =
@@ -420,7 +446,12 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
           ' - hoặc chưa gắn `// @parity: <ID>`, hoặc code đã bị xoá'
       )
     }
-    if (
+    if (traceReport.scanError === null && traceReport.filesRead === 0) {
+      console.log(
+        '  NHẮC quét 0 file code trong thư mục đó - KHÔNG kết luận gì về mã truy vết.' +
+          ' Trỏ nhầm thư mục (build/, dist/, thư mục cha sai) là chuyện thường.'
+      )
+    } else if (
       traceReport.scanError === null &&
       traceReport.orphanCodes.length === 0 &&
       traceReport.untracedRows.length === 0

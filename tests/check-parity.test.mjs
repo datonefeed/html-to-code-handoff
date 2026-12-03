@@ -12,6 +12,7 @@ import {
   scanTraceCodes,
   compareTrace,
   CONTRACT,
+  readContractLine,
 } from '../scripts/check-parity.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
@@ -443,15 +444,59 @@ test('CLI: --trace thấy mã mồ côi trong code -> ĐỎ', () => {
  * Hook không import hằng số từ check-parity.mjs (lỗi lúc import thì không `try` nào bắt được, mà
  * hook phải KHÔNG BAO GIỜ chết). Vậy nên phải có bài kiểm canh hai chuỗi luôn bằng nhau.
  */
-test('chuỗi hợp đồng trong hook TRÙNG với chuỗi trong check-parity', () => {
-  const hook = readFileSync(join(ROOT, 'hooks', 'parity-reminder.mjs'), 'utf8')
-  const m = hook.match(/const CONTRACT = '([^']+)'/)
+test('hai bên đọc dòng hợp đồng RA CÙNG MỘT KẾT QUẢ trên mọi cách viết bảng', () => {
+  /* Bài kiểm trước chỉ so HẰNG SỐ `CONTRACT` của hai bên - đúng, nhưng hẹp hơn lời hứa. Hai bên
+     vẫn trích xuất khác nhau từ cùng một bảng: script tách ô rồi so chuỗi con, hook dùng một
+     regex neo đầu dòng. Hệ quả thật, một người duyệt tái hiện được:
+
+         | **Hợp đồng** | parity-table v9 |
+
+     script DỪNG đúng như thiết kế; hook vẫn đọc bảng đó bằng luật v1.
+
+     Hook không import được (lỗi lúc import không `try` nào bắt được, mà hook phải không bao giờ
+     chết), nên nó giữ một bản chép. Bài kiểm này là thứ duy nhất giữ hai bản không lệch. */
+  const hookSrc = readFileSync(join(ROOT, 'hooks', 'parity-reminder.mjs'), 'utf8')
+
+  const m = hookSrc.match(/const CONTRACT = '([^']+)'/)
   assert.ok(m, 'hook phải khai hằng số CONTRACT')
-  assert.equal(
-    m[1],
-    CONTRACT,
-    'hai bản chép tay của cùng một hằng số đã lệch - bên đọc và bên sinh sẽ hiểu khác nhau'
-  )
+  assert.equal(m[1], CONTRACT, 'hai bản chép tay của hằng số đã lệch')
+
+  /* Lấy bản chép trong hook ra chạy thật, không đọc bằng mắt. */
+  const fn = hookSrc.match(/function readContractLine\(text\) \{[\s\S]*?\n\}/)
+  assert.ok(fn, 'hook phải có bản chép readContractLine')
+  // eslint-disable-next-line no-new-func
+  const hookRead = new Function(`${fn[0]}\n;return readContractLine;`)()
+
+  const CASES = [
+    ['| Hợp đồng | parity-table v1 |', 'thường'],
+    ['| **Hợp đồng** | parity-table v9 |', 'nhãn in đậm'],
+    ['| Hợp đồng | `parity-table v1` |', 'giá trị trong dấu huyền'],
+    ['   | Hợp đồng | parity-table v2 |', 'dòng thụt lề'],
+    ['| hợp đồng | parity-table v1 |', 'chữ thường'],
+    ['| Hợp  đồng | parity-table v1 |', 'hai dấu cách'],
+    ['| Nguồn thiết kế | x.html |', 'không phải dòng hợp đồng'],
+    ['| Hợp đồng ngoài | x |', 'nhãn gần giống - KHÔNG được nhận'],
+    ['không có bảng nào', 'không có bảng'],
+  ]
+
+  for (const [line, name] of CASES) {
+    const text = `# B\n\n${line}\n\n${HEAD}\n| M1 | a | | 1 | x | TODO |\n`
+    assert.equal(
+      hookRead(text),
+      readContractLine(text),
+      `hai bên đọc khác nhau ở ca "${name}": ${line}`
+    )
+  }
+})
+
+test('readContractLine nhận đúng những cách viết bảng thường gặp', () => {
+  const mk = (line) => `# B\n\n${line}\n`
+  assert.equal(readContractLine(mk('| Hợp đồng | parity-table v1 |')), 'parity-table v1')
+  assert.equal(readContractLine(mk('| **Hợp đồng** | parity-table v9 |')), 'parity-table v9')
+  assert.equal(readContractLine(mk('  | Hợp đồng | parity-table v2 |')), 'parity-table v2')
+  assert.equal(readContractLine(mk('| Hợp đồng | `parity-table v1` |')), 'parity-table v1')
+  assert.equal(readContractLine(mk('| Hợp đồng ngoài | x |')), null, 'nhãn gần giống không được nhận')
+  assert.equal(readContractLine('không có bảng'), null)
 })
 
 test('hook BỎ QUA bảng khai version lạ, và NÓI RA là đã bỏ qua', () => {
@@ -487,4 +532,22 @@ test('hook vẫn đếm bình thường bảng khai ĐÚNG version', () => {
   assert.equal(r.status, 0)
   assert.match(r.stdout, /Còn 1 dòng chưa xong/)
   assert.ok(!/BỎ QUA/.test(r.stdout))
+})
+
+test('CLI: --trace vào thư mục CÓ THẬT nhưng không có file code -> KHÔNG nói "khớp"', () => {
+  /* Trỏ nhầm vào build/, dist/, hay một thư mục cha sai là chuyện thường. Thư mục đọc được nên
+     không có lỗi hệ thống nào, nhưng quét 0 file mà kết luận "khớp hai chiều" vẫn là một khẳng
+     định dựng trên không có gì - đúng câu mà chính hàm quét đã viết trong chú thích của nó. */
+  const dir = mkdtempSync(join(tmpdir(), 'parity-rong-'))
+  mkdirSync(join(dir, 'rong'), { recursive: true })
+  const file = join(dir, 'p.md')
+  writeFileSync(file, table([DONE_ROW]), 'utf8')
+
+  const r = runCliFull(file, '--trace', join(dir, 'rong'))
+  assert.equal(r.code, 0, 'chưa bật --trace-strict thì chỉ NHẮC')
+  assert.match(r.out, /quét 0 file code/)
+  assert.ok(!/khớp hai chiều/.test(r.out))
+
+  const strict = runCliFull(file, '--trace', join(dir, 'rong'), '--trace-strict')
+  assert.equal(strict.code, 1, '--trace-strict thì quét 0 file là LỖI')
 })
