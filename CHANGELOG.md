@@ -2,6 +2,298 @@
 
 Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/), đánh số theo [SemVer](https://semver.org/lang/vi/).
 
+## [0.3.0] - 2026-12-03
+
+Ba plugin thành một bộ: vẫn chạy riêng được, nhưng nối nhau bằng **file có version**, và gợi ý
+nhau bằng **một dòng chữ** thay vì gọi nhau.
+
+### Bộ ba nối nhau bằng file, không gọi nhau
+
+- **`docs/interop.md`** - đặc tả ba hợp đồng file, **giống hệt nhau ở cả ba repo**:
+  `parity-table v1` · `rules.json v1` · `lessons v1`. Mỗi hợp đồng có dấu version, và mỗi bên
+  đọc xử lý đúng ba trường hợp: đúng version thì im · **thiếu** khai thì NHẮC rồi chạy tiếp (file
+  viết trước v0.3.0 không có khoá này) · **khác** version thì **DỪNG**, in cả hai số, không đoán.
+  Trường hợp thứ ba là lý do cả mục này tồn tại: đọc định dạng mới bằng luật cũ cho ra kết quả
+  trông hợp lý mà sai, và đó là loại sai không ai kiểm.
+- **`scripts/trio-hint.mjs`** - gợi ý bước tiếp theo: **một lời, hai dòng** - việc nên làm, rồi lệnh cài và cách tắt trong ngoặc.
+  Tắt bằng `PLUGIN_TRIO_HINTS=0`. Luôn thoát 0 kể cả khi gõ sai cờ: script này chạy ở cuối một
+  việc đã xong, làm hỏng lượt trả lời vì một lời gợi ý là đánh đổi tệ nhất có thể. **Không** dò
+  xem plugin kia đã cài chưa - dò sai thì in ra một câu sai, mà một dòng vẫn đủ ngắn để luôn kèm
+  lệnh cài.
+- **Mỗi plugin vẫn chạy đủ một mình.** Không cài hai cái kia thì không lỗi, không cảnh báo, không
+  mất chức năng nào.
+- **`docs/roadmap.md`** - mười thứ cố ý chưa làm, mỗi thứ kèm lý do hoãn và dấu hiệu đã tới lúc làm.
+- **Repo marketplace chung** `datonefeed/claude-plugins` - liệt kê cả ba, mỗi cái trỏ về repo
+  riêng bằng `source: github` có ghim thẻ. Đã cài thử thật từ đó, không chỉ `validate`.
+  **Không có lệnh nào cài cả bộ bằng một lệnh** - tài liệu chính thức nói rõ
+  `claude plugin install` nhận một plugin mỗi lần, nên README ghi ba dòng thay vì bịa một lệnh.
+
+### Tài liệu và đóng gói
+
+- **README tiếng Anh là bản chính**, `README.vi.md` là bản tiếng Việt, hai bản trỏ qua lại ở dòng đầu.
+- **`docs/demo-script.md`** - kịch bản quay ảnh động 15-20 giây, kèm chỗ đặt sẵn ở đầu README.
+- **`docs/issues-draft.md`** - năm việc "good first issue" đã soạn sẵn: sửa file nào, đạt khi nào.
+  Chưa tạo trên GitHub.
+- **Phép kiểm: một số version, khai ở đâu cũng phải khớp.** Bản 0.2.0 khai số version ở **bốn**
+  chỗ chép tay - `plugin.json`, `package.json`, frontmatter bản portable, tiêu đề mục đầu
+  CHANGELOG - và không có gì canh chúng khớp nhau.
+- Gộp 10 dòng chú thích bị lặp trong `tests/skill-meta.test.mjs`.
+- **Bước CI chạy hook không còn phụ thuộc trạng thái máy.** Hook cố ý không nhắc lại khi chữ
+  ký không đổi, và nó lưu chữ ký NGOÀI kho mã - nên bước `grep -q systemMessage` ngầm dựa vào
+  việc runner luôn sạch. Trên GitHub thì đúng, nhưng chạy tay lần thứ hai ở cùng thư mục là đỏ mà
+  không ai hiểu vì sao. Nay bước đó trỏ `CLAUDE_PLUGIN_DATA` vào một thư mục mới mỗi lượt.
+
+### Mã truy vết `@parity`
+
+- `convert` gắn `// @parity: <ID>` vào đoạn logic ứng với từng dòng bảng. Mã chính là cột `#`
+  của bảng - `M12`, hoặc mã riêng của dự án như `BEH-12`. **Một** không gian mã, không phải hai:
+  hai không gian mã thì phải có bảng ánh xạ, và bảng ánh xạ là chỗ sinh lỗi.
+- `check-parity.mjs --trace <thư mục code>` đối chiếu **hai chiều**. Code mang mã mà bảng không
+  có dòng đó → **LỖI** (ai đó xoá dòng khỏi bảng, code vẫn trỏ vào). Dòng `DONE` không có mã nào
+  trong code → **NHẮC** (chưa gắn, hoặc code đã bị xoá); `--trace-strict` nâng thành lỗi.
+- Dòng `TODO` / `BLOCKED` / `MISSING` **không** bị đòi mã - chúng chưa có code hoàn chỉnh để
+  trỏ tới, và đòi mã ở đó chỉ sinh tiếng ồn đúng lúc người ta đang làm dở.
+- Mã truy vết là **tuỳ chọn**. Không gắn thì mọi thứ khác chạy y như cũ.
+
+### Soát kỹ hơn
+
+- `parity-auditor` thêm hai mục **bắt buộc kiểm**, kể cả khi bảng không nhắc tới:
+  **(A)** hành động nhạy cảm (xoá · duyệt · đổi giá · đổi quyền…) phải chặn ở **logic**, không chỉ
+  ẩn nút - ẩn nút chỉ giấu lối vào, gọi thẳng hàm hoặc bật lại nút bằng công cụ trình duyệt đều đi
+  vòng qua được; **(B)** bốn trạng thái biên: đang tải · rỗng · lỗi · chữ dài. Thiết kế không vẽ
+  chúng là chuyện thường, và điều đó **không** có nghĩa code được phép không có.
+- `review` xuất thêm **`DIFF.md`** - chỗ code cố ý làm khác thiết kế, kèm lý do và "người dùng
+  sẽ thấy gì", để mang **ngược** về cho người thiết kế. Bảng đối chiếu trả lời "code có khớp thiết
+  kế không"; nó không trả lời "thiết kế có đúng không".
+  Kèm bộ lọc: "khó làm", "chưa kịp" **không phải** `DIFF` mà là `MISSING` - đẩy một `MISSING`
+  vào `DIFF.md` là cách êm ái nhất để một chỗ thiếu không bao giờ được sửa.
+
+### Nguồn thiết kế
+
+- `references/source-claude-design.md` - đường file là đường **chính**, không phải dự phòng.
+  Đã thử nối máy chủ MCP của công cụ thiết kế bằng `claude mcp add`; kết quả thật: **HTTP 403**,
+  tài khoản không có quyền. Vì không gọi được lần nào nên gói **không** khai tính năng MCP nào -
+  viết mã theo phỏng đoán về một API chưa từng chạy là thứ sẽ hỏng ở người dùng đầu tiên.
+- `templates/parity-gate.yml` - cổng đối chiếu cho **dự án người dùng**, chạy trên cả Linux lẫn
+  Windows, và **đỏ khi không tìm thấy bảng nào** thay vì im lặng cho qua.
+
+### Sửa sau vòng duyệt độc lập (cùng ngày)
+
+Một người duyệt chưa từng thấy bộ này đã chạy thật, cố ý phá code **14 lần** để xem bài kiểm có
+đỏ không, và tìm ra **sáu đường cho ra kết quả xanh trên thứ đang hỏng**. Sáu đường đó nay đều đỏ,
+và mỗi đường có một bài kiểm riêng.
+
+- **Năm file chép tay giữa ba repo, chỉ MỘT được canh.** `sharedSha` nay băm **cả sáu**
+  (`skill-suite.mjs`, `feature-usage.mjs`, `trio-hint.test.mjs`, `interop.md`, `roadmap.md`,
+  `trio-hint.mjs`). Trước đó: sửa `interop.md`, `roadmap.md`, `trio-hint.mjs` hay
+  `feature-usage.mjs` - cả bộ vẫn xanh.
+- **`scripts:` là danh sách chép tay, không ai soát nó phủ hết thư mục.** Thêm một script mới mà
+  quên khai = không phép kiểm nào chạm tới nó. Nay có bài kiểm so danh sách với `readdirSync`.
+- **`AGENTS.md` khai sai hai lần** ở chính mục "nói thẳng chỗ chưa canh được": nó liệt kê hai
+  file trong khi có năm, và khai `feature-usage.mjs` được `suiteSha` canh - không hề. Mục đó là
+  tài sản lớn nhất của bộ và mất giá ngay khi liệt kê thiếu, nên nay nó ghi cả hai lỗi cũ.
+- **`scripts/trio-hint.mjs` không có một bài kiểm nào**, trong khi chú thích đầu file tự khai
+  *"cái 'không in gì' kiểm được bằng bài kiểm"*. Nay có `tests/trio-hint.test.mjs` (9 ca).
+- **Khoá `statusMessage` trong `hooks.json` không có trong bảng tính năng đã kiểm chứng** - vi
+  phạm chính luật số 1 phần plugin của repo. Đã gỡ, và thêm danh sách trắng khoá hook để không tái.
+- **Danh sách khoá hợp lệ của mục `plugins[]` đã lỗi thời** so với `marketplace-reference.md`:
+  thiếu `tags`, `relevance`, `dependencies`, `engines`, `defaultEnabled`, `displayName`,
+  `metadata`, `headers`, `headersHelper`. `tags` đang được dùng thật, nên bài kiểm sẽ ĐỎ OAN -
+  đúng lớp lỗi nó được viết ra để chống.
+- **Bài kiểm "con số trong tài liệu khớp số thật" không quét `README.vi.md`**, nên sau khi README
+  chuyển sang tiếng Anh thì một nửa tài liệu nằm ngoài tầm. Đã thêm vào danh sách quét.
+- **Job CI tên "claude plugin validate" không bao giờ đỏ được** - runner mặc định không có lệnh
+  `claude` nên nó luôn rơi vào nhánh bỏ qua. Tên bước nay nói đúng điều đó, và câu in ra nói rõ
+  **"KHÔNG kiểm gì cả"**. Bỏ luôn mấy dòng `echo "exit=$?"` là code chết dưới `bash -e`.
+- **Số phiên bản tối thiểu cho lệnh cài một bước sai ở bản tiếng Anh**: ghi 2.1.292, tài liệu
+  chính thức và bảng tự khai của repo đều ghi **2.1.275**.
+- `docs/interop.md` khai *"thiếu dấu version thì NHẮC"* trong khi `check-memory-links` im lặng
+  (có lý do: một kho ghi nhớ có hàng chục file). Nay có bảng nói rõ bên nào nói, bên nào im, vì sao.
+- `docs/roadmap.md` khai "giống hệt ba repo" nhưng trỏ tới hai file chỉ tồn tại ở 1/3 repo.
+- Công tắc `PLUGIN_TRIO_HINTS=0` tắt **dòng gợi ý**, không tắt được phần văn trong skill - README
+  nay nói rõ, và nói đặt biến ở đâu. Thêm cảnh báo đừng đăng ký hai marketplace cho một plugin.
+- `trio-hint.mjs`: `calledDirectly` so **đường dẫn đầy đủ** thay vì đuôi tên file (một file
+  khởi chạy tên `hint.mjs` làm module tự chạy khi chỉ được import).
+
+- **`MISSING` KHÔNG làm đỏ** - trong khi `templates/parity-gate.yml` khai với người dùng rằng
+  cổng sẽ đỏ, và ba trang tài liệu gọi `MISSING` là "việc phải sửa". Người dùng chép cổng đó về
+  CI của họ và nhận một **cổng xanh trên màn đang thiếu hành vi**. Nay `MISSING` chặn, có
+  `--allow-missing` cho lúc làm dở, và có bài kiểm CLI đọc mã thoát cho cả hai nhánh.
+  Một bài kiểm cũ còn **khoá cứng** đúng hành vi sai này - đã sửa.
+- **`--trace` vào thư mục gõ nhầm tên báo "Mã truy vết: khớp hai chiều" rồi thoát 0** - một
+  khẳng định dương dựng trên 0 file quét được. Nay phân biệt "thư mục không có" với "thư mục không
+  có mã nào": cái đầu là **LỖI**. `--trace` thiếu đối số thoát 2 thay vì đoán.
+- **Hợp đồng `parity-table v1` không có bài kiểm nào nối tới chỗ áp dụng.** Người duyệt gỡ hẳn
+  dòng áp dụng ở CLI và **69/69 vẫn xanh**, trong khi công cụ in "Bảng dùng được." trên bảng khai
+  `parity-table v9`. Nay có 8 bài kiểm chạy CLI thật và đọc mã thoát; đúng đột biến đó làm đỏ 2 bài.
+- **`hooks/parity-reminder.mjs` cũng là một bên đọc định dạng này** nhưng không nhìn dòng khai
+  hợp đồng. Nay nó bỏ qua bảng khai version lạ và **nói ra là đã bỏ qua** - im ở đây nghĩa là
+  người dùng tưởng mọi bảng đều sạch.
+- `check-parity` gặp file đầu tiên đọc không được thì dừng cả lượt, bỏ qua mọi bảng còn lại.
+
+### Sửa sau lượt dùng thử độc lập (cùng ngày)
+
+Một agent chưa từng thấy gói cài cả ba bằng `--plugin-dir` rồi đi hết vòng quét -> dựng -> chấm ->
+luật mới -> ghi nhớ. Lượt đó chạy trên một bản chép cũ, nên một phần lỗi nó báo đã sửa từ trước;
+phần dưới đây là những lỗi kiểm lại trên code hiện tại thì **vẫn còn**.
+
+- **`check-parity` đọc cột theo TÊN ở hàng tiêu đề**, không theo vị trí. Thêm một cột "Ghi chú"
+  vào cuối từng làm cả bảng bị bỏ qua, trong khi hook đọc theo tên và vẫn đếm bảng đó - hai bên
+  đọc cùng một file mà hiểu khác nhau. Có bài kiểm so số đếm của script và hook trên cùng một bảng.
+- Sai hợp đồng thì `check-parity` dừng **trước khi** in bất kỳ con số nào đọc bằng luật cũ.
+- `Nguồn thiết kế` ghi đường dẫn tương đối, không chỉ tên file - hai màn trùng tên ở hai thư mục
+  từng cho ra hai bảng không phân biệt được.
+- Skill `review` và `convert` khai quyền chạy `check-parity.mjs` - bước cuối của Pha 3 trước đó
+  bị từ chối trong `claude -p`.
+- **Bài kiểm mới cho cả bộ (bộ kiểm dùng chung v9):** mọi lệnh `node "${CLAUDE_PLUGIN_ROOT}/scripts/…"`
+  trong THÂN skill phải được `allowed-tools` phủ - không chỉ dòng chèn `!`. Nó tìm ra ba chỗ ngoài
+  chỗ người dùng thử gặp. Và: skill có đối số **tuỳ chọn** không được dùng biến đối số trong dòng
+  chèn `!` - bỏ trống thì biến còn nguyên và Claude Code từ chối chạy cả dòng.
+- Tài liệu khai gợi ý chéo là "một dòng"; thực tế luôn là **một lời, hai dòng** (việc nên làm; lệnh
+  cài và cách tắt). Sửa chữ ở `interop.md`, CHANGELOG và README hai thứ tiếng.
+- README thêm một đoạn ở mục Giới hạn: chạy `claude -p` thì skill ghi file bị từ chối ghi; dùng
+  `--permission-mode acceptEdits`. Gói **cố ý không** khai sẵn `Write`/`Edit` - lý do ghi ở đó.
+- **Mã dòng sai khuôn trong bảng dòng (vd `M4b`) nay là LỖI**, kèm gợi ý số tiếp theo. Trước đó dòng
+  đó bị bỏ qua im lặng - lượt dùng thử lần hai chèn `M4b` và bảng 34 dòng thành 33 dòng trong mắt
+  script, trong khi hook vẫn đếm nó. Skill `scan` dặn đánh số tiếp khi thêm dòng.
+- **`scripts/read-doc.mjs` - mở được tài liệu của chính plugin khi chạy `claude -p`.** Thư mục plugin
+  nằm ngoài thư mục làm việc, nên lệnh đọc các liên kết `references/` trong skill bị từ chối khi không
+  ai duyệt - lượt dùng thử lần hai gặp ở bước `scan`. Script chỉ đọc trong `references/`, `templates/`,
+  `docs/` của plugin, không ra ngoài được; mọi skill có liên kết tài liệu đều chỉ cách dùng nó. Không
+  khai `Read` trần vì đó là cho đọc mọi file trên máy. Thành file chép tay thứ bảy giữa ba repo.
+
+### Sửa sau lượt dùng thử lần 2 (cùng ngày, chạy mù bằng `claude -p`)
+
+- **`convert` không đánh `DONE` khi chưa chạy kiểm** (luật cứng thứ năm). Lượt thử: 20 bài kiểm tự
+  viết, bị từ chối quyền chạy cả 4 lần, vẫn đánh `DONE` 33 dòng, và một bài đỏ lọt qua tới cuối.
+  Không chạy được thì `BLOCKED` kèm đúng lệnh cần chạy. `review` cũng dặn chạy lệnh kiểm ở phiên chính.
+- **Dòng `| Người duyệt | … |`** trong bảng thông tin; `scan` sinh sẵn `(chưa duyệt)`; `check-parity
+  --require-review` ĐỎ khi chưa duyệt; `convert` dùng đúng phép kiểm đó làm điều kiện vào việc.
+  Trước đây `convert` đòi "đã duyệt" mà không chỗ nào định nghĩa cách ghi việc duyệt.
+- **Mã thoát `check-parity` đúng như tài liệu hứa**: 2 cho lỗi file hay định dạng (không mở được,
+  sai hợp đồng, không có bảng nào), 1 cho bảng còn hở. Trước đây mọi thứ là 1. Ba bài kiểm cũ từng
+  khoá mã 1 - tức khoá đúng hành vi trái tài liệu - đã sửa kỳ vọng, có ghi lý do tại chỗ.
+- **Hook chống nhắc lặp theo phiên** (`session_id` từ stdin): trong `-p` câu nhắc không tới người
+  dùng mà vẫn bị ghi là "đã nói". Câu báo bỏ qua bảng nêu tên file và version đọc được.
+- `scan` dặn: suy ra không phải đọc được - hàm khai mà không gọi là câu hỏi, không phải hành vi.
+  `review`: dòng thêm mới đánh số tiếp và không bao giờ là `DONE`. `convert`: gợi ý `scan` đúng đối số.
+- **Skill gọi script bằng Bash, MỘT lệnh đơn.** Quyền miễn hỏi chỉ khai được cho luật `Bash(...)`
+  (chỗ duy nhất tài liệu chính thức xác nhận `${CLAUDE_PLUGIN_ROOT}` được thay). Trên Windows model
+  từng gọi đúng script đó qua PowerShell và mất trắng bước kiểm ngược. Cả 10 skill dặn rõ; bộ kiểm
+  dùng chung v11 canh câu dặn đó.
+- **README, đoạn "chạy không tương tác"**: viết lại theo điều đã đo - ghi file bị từ chối, lệnh kiểm
+  của dự án bị từ chối (cấp bằng `--allowedTools "Bash(npm test *)"`), script của plugin được khai
+  sẵn. Câu cũ "mọi bước chỉ đọc chạy trong `-p` như tương tác" là sai.
+- `trio-hint.mjs`: chú thích còn ghi "một dòng" - sửa thành một lời hai dòng.
+
+### Sửa sau lượt dùng thử lần 4 (cùng ngày, chạy mù bằng `claude -p`)
+
+- **`--trace` đọc đủ mọi mã trong `// @parity: M5, M18, M19`.** Bản trước chỉ đọc mã đầu, nên báo
+  "M18, M19 không có mã nào trong code" trên chính chú thích `convert` tự viết.
+- **Bảng 0 `DONE`**: cổng mặc định vẫn qua (không chặn `BLOCKED` là quyết định có chủ ý) nhưng nay
+  in NHẮC, kể cả `--quiet`. Cờ mới `--require-done` cho cổng nghĩa là "màn đã xong";
+  `templates/parity-gate.yml` chỉ cách dùng.
+- `scan` khai quyền chạy `check-parity` mà nó bảo chạy, và ghi lệnh đó ra thành một dòng thật.
+- `convert`: gặp bất kỳ dòng `LỖI` nào ở phần chèn đầu skill thì dừng; số liệu trong báo cáo phải
+  đếm; không ghi số hiệu luật của skill vào code dự án.
+- `references/limitations.md`: chữ hiển thị nằm trong chuỗi HTML mà hàm vẽ trả về - bộ dò bỏ sót.
+- **Gọi agent ở TIỀN CẢNH.** Quyền miễn hỏi của skill chỉ có hiệu lực trong lượt đã gọi skill;
+  agent chạy nền trả kết quả ở lượt sau, và script ở bước cuối bị từ chối khi chạy `claude -p` -
+  lượt thử gặp ở `check-parity` cuối Pha 3 và `rule-lint` sau `rule-breaker`. Năm skill giao việc
+  cho agent đều dặn; bộ kiểm dùng chung v12 canh.
+- Gợi ý chéo: "(nếu chưa cài: …)" thay cho "(chưa cài: …)" - lệnh cài chỉ dành cho ai chưa cài.
+  Phần chèn "không có lời gợi ý nào" mới là đã tắt (Claude Code có thể nối thêm dòng hệ thống).
+
+### Sửa sau hội đồng soát trước phát hành (cùng ngày)
+
+- **`review` không còn ghi đè trạng thái người dùng đã ghi (lỗi NẶNG).** Lượt dùng thử 5: người dùng
+  chạy bộ kiểm 48/48 xanh, đổi 13 dòng sang `DONE`; `review` không chạy lại được nên hạ cả 13 về `TODO`
+  và ghi "chưa từng chạy kiểm". Nay `review` chỉ đổi trạng thái khi có bằng chứng (cặp dòng thiết kế ↔
+  code, hoặc bài kiểm đỏ chạy trong phiên), không bao giờ đổi thành `TODO`, không chạy được thì giữ
+  nguyên và báo; mọi lần đổi ghi `trước → sau, bằng chứng`.
+- **Dòng `| Chạy kiểm | <lệnh> · <kết quả> · <tên> - <ngày> |`** trong bảng thông tin (tuỳ chọn, không
+  đổi version hợp đồng; `scan` sinh sẵn `(chưa chạy)`). `check-parity`: có `DONE` mà dòng này trống thì
+  NHẮC, với `--require-done` thì LỖI - cổng "màn xong" không còn tin chữ `DONE` trần. `DONE` còn nằm ở
+  Danh sách lệch thì NHẮC. `convert` dặn ghi dòng này và xoá mục "chờ chạy kiểm".
+  Xem `docs/decisions/0002-done-can-dau-chay-kiem.md`.
+- **`--require-done` không tính `DIFF` là xong**, trừ khi có cờ mới `--allow-diff` (dự án nói rõ mọi
+  `DIFF` đã có người quyết). Người dựng tự đánh `DIFF` được, nên trước đó cổng mạnh nhất tin chính lời
+  khai của người cần qua cổng. `--allow-diff` đứng một mình là lỗi đối số.
+  Xem `docs/decisions/0003-diff-khong-tu-dong-la-xong.md`.
+- **`docs/interop.md` được khôi phục (file dùng chung).** Một lần đồng bộ bằng `String.replace` đã chèn
+  7909 ký tự đầu file vào giữa bảng khoá `rules.json v1`: 180 dòng lặp, một dòng bảng gãy, mất luật
+  "khoá `$` là ghi chú" - trong khi cả ba bộ kiểm vẫn xanh vì mã băm được khai lại theo bản hỏng.
+  Khôi phục bằng máy (bốn lần độc lập ra cùng một mã băm). Hai phép canh mới: `markdownIntegrity`
+  trong bộ kiểm dùng chung (đầu / đuôi file không lặp, bảng đủ ô - trên mọi `.md`), và luật đồng bộ
+  bằng chép nguyên file trong `AGENTS.md`. Xem `docs/decisions/0001-dong-bo-file-dung-chung.md`.
+- **Phép canh hook của bộ kiểm dùng chung dò toàn văn**, không gỡ chú thích trước - cùng lý do với
+  `rules-to-tests` (gỡ chú thích bằng regex có lúc nuốt nhầm code).
+- **`docs/known-issues.md`** (lỗi vừa / nhẹ còn mở, kèm cách tránh) và **`docs/decisions/`** (ADR:
+  bối cảnh, phương án, số đo, ý kiến bất đồng). README có mục trỏ tới cả hai.
+
+### Sửa sau lượt kiểm độc lập (cùng ngày)
+
+Một agent mới, không biết quá trình trước, thử phá phần vừa sửa. Xem
+`docs/decisions/0004-cong-require-done-sau-kiem-doc-lap.md`.
+
+- **Dòng `Chạy kiểm` phải đúng khuôn** - đủ `<lệnh> · <kết quả> · <tên> - <ngày>`, không còn `<…>`, kết
+  quả là chạy xanh. Trước đó `--require-done` thoát 0 với chính chuỗi mẫu, với `N/A`, và với
+  `npm test · 3/48 ĐỎ` (lỗi NẶNG). Câu báo nói rõ vì sao dòng chưa được tính.
+- Dòng thông tin chỉ đọc ở phần đầu file, không trong khối code hay `<!-- -->`.
+- **Dòng có mã + trạng thái mà không thuộc bảng nào có cột `Trạng thái` là LỖI** - trước đó một dòng
+  trống giữa bảng, hay một bảng đặt cột `Status`, làm một dòng `TODO` không được đếm và cổng xanh.
+  Nội dung khối code không còn đổi mục của bộ đọc.
+- `review` không tự đổi sang `DIFF`, và không đổi trạng thái dòng `DIFF` / `BLOCKED` đã có. Đo bằng hai
+  lượt `claude -p` trên trạng thái lượt dùng thử 5 (13 dòng `DONE`, không cấp quyền chạy bài kiểm):
+  không dòng có sẵn nào bị đổi, có hay không có dòng `Chạy kiểm`.
+- `convert`: danh sách "script đỏ khi" có thêm `MISSING`. Trợ giúp `--require-done` nói rõ cờ này
+  không kiểm state đã xem hay người duyệt.
+- Bảng ở `AGENTS.md` nói đúng phép canh `.md` bắt được gì: chèn nhầm ≥ 120 ký tự đầu / cuối file hoặc
+  làm gãy dòng bảng - **có**; `$&`, `$$`, đoạn ngắn giữa đoạn văn - **không**.
+
+### Sửa sau lượt kiểm độc lập lần 2 (cùng ngày)
+
+Một agent kiểm mới khác phá được phần vừa sửa; hai lỗ do chính lần sửa trước sinh ra. Xem phần bổ sung
+của `docs/decisions/0004-cong-require-done-sau-kiem-doc-lap.md`.
+
+- **Khối code nhận theo luật CommonMark** (lỗi NẶNG, mới ở lần sửa trước): một `~~~` trong khối ```,
+  khối 4 backtick, hay ```` ```npm test``` ```` đầu dòng từng làm lệch nhịp và giấu dòng `TODO` phía
+  sau. Hook `parity-reminder` dùng bản chép y hệt, nên hook và script đếm như nhau.
+- **Lời ghi `Chạy kiểm` theo khuôn xác định** thay cho đoán chữ: soát mọi phần giữa; phải có dấu xanh
+  (chữ xanh / đạt / pass / ok / success, hoặc số lỗi bằng 0); không có số đếm lỗi nào > 0. Trước đó nhận
+  `45 qua, 3 hỏng` và `exit 1`, lại từ chối `pass 48, fail 0` của chính `node --test`. Đo lại: 0/29 lời
+  ghi xanh thật bị từ chối.
+- Dòng không còn bị bỏ qua không đếm: dòng bảng thiếu `|` ở đầu, tiêu đề chỉ nhắc tới "Danh sách lệch",
+  tiêu đề trong `<!-- -->`; bảng có hai cột "Trạng thái…" là LỖI; `\|` trong ô không làm lệch cột.
+- `review` không nâng dòng nào lên `DONE` - chỉ đề xuất ba việc cho người dùng, như `convert`.
+
+### Sửa sau lượt so sánh với bản cũ (cùng ngày)
+
+Một agent kiểm mới so bản mới với bản trước loạt sửa trên 88 ca × 7 bộ cờ. Xem bổ sung 2 của
+`docs/decisions/0004-cong-require-done-sau-kiem-doc-lap.md`.
+
+- **Chú thích HTML nội dòng không còn làm mất dòng** (lỗi NẶNG, do lần sửa trước): chỉ `<!--` đứng đầu
+  dòng mới mở khối chú thích (`commentStep`, theo CommonMark); hook dùng bản chép y hệt.
+- **Khối code hoặc khối `<!--` mở mà không đóng tới hết file là LỖI**; dòng giống dòng bảng nằm trong
+  khối thì NHẮC.
+- Tiêu đề `## **Danh sách lệch**`, `## Phụ lục: Danh sách lệch` được nhận lại.
+
+### Sửa sau lượt kiểm cuối trước phát hành (2026-12-04)
+
+Một agent kiểm mới so cả khoảng sửa với bản đầu khoảng (190 ca × 7 bộ cờ). Xem bổ sung 3 của
+`docs/decisions/0004-cong-require-done-sau-kiem-doc-lap.md`.
+
+- **Bảng có cột "Trạng thái" dưới mục Danh sách lệch được đếm** (lỗi NẶNG, có từ trước): dòng TODO /
+  MISSING ở đó từng bị coi là "mục lệch" và cổng thoát 0.
+- **Lời ghi `Chạy kiểm`** (lỗi NẶNG): bỏ "qua" khỏi dấu xanh (`bỏ qua` từng được nhận); "0 bài chạy" là
+  hỏng; thêm phủ định tiếng Việt / Anh, `a of b`, "trượt", "crash"; `pass` / `ok` phải đứng thành từ.
+
+### Đã biết, dự kiến sửa ở 0.3.1
+
+Không lỗi nặng nào còn mở. Lỗi vừa / nhẹ còn mở (vai soát đọc được Danh sách lệch nhưng không vì thế
+mà cho qua dòng thiếu - đã đo 14 lượt; "khớp hai chiều" trên bảng 0 `DONE`; mã `@parity` dưới `-p`;
+năm chỗ nhẹ): `docs/known-issues.md`.
+
 ## [0.2.0] - 2026-12-02
 
 Đóng gói lại thành **plugin Claude Code**. Mỗi chức năng thành một lệnh riêng, thay cho một file

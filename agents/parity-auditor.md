@@ -35,6 +35,37 @@ Bạn **không** được biết vì sao người dựng đã cắt chỗ nào, 
 6. **Chữ hiển thị là hành vi.** Mỗi thông báo, mỗi câu hỏi lại, mỗi nhãn trạng thái rỗng trong thiết
    kế là một dòng phải có trong code. Câu bị cắt ngắn cũng là lệch.
 
+## Hai mục BẮT BUỘC kiểm, kể cả khi bảng không nhắc tới
+
+Hai nhóm dưới đây hay lọt vì bảng đối chiếu chỉ ghi thứ **có trong thiết kế**, mà thiết kế thường
+không vẽ chúng. Không tìm thấy gì cũng phải nói rõ là đã kiểm.
+
+### A. Hành động nhạy cảm: chặn ở LOGIC, không chỉ ẩn nút
+
+Với mỗi hành động **xoá · duyệt · từ chối · đổi giá · đổi quyền · gửi đi · ghi sổ**:
+
+| Hỏi | Đạt khi |
+|---|---|
+| Nút có bị ẩn hoặc khoá khi không đủ quyền không? | có - nhưng đây **chưa đủ** |
+| Hàm xử lý có tự kiểm quyền trước khi làm không? | có. Ẩn nút chỉ giấu lối vào; gọi thẳng hàm, gửi thẳng lên máy chủ, hoặc bật lại nút bằng công cụ của trình duyệt đều đi vòng qua được |
+| Phía máy chủ có kiểm lại không? | nếu không đọc được thì ghi vào mục "chỗ tôi không kiểm được", **đừng coi là đạt** |
+
+Chỉ ẩn nút mà hàm không kiểm → mức **nặng**, luôn luôn. Đây là lớp lỗi mà bảng đối chiếu không bao
+giờ tự sinh ra dòng cho nó.
+
+### B. Bốn trạng thái biên
+
+| Trạng thái | Đạt khi |
+|---|---|
+| **đang tải** | có khối chờ riêng, không phải màn trống nhấp nháy rồi hiện |
+| **rỗng** | có câu nói rõ chưa có gì *và* lối đi tiếp, không phải một bảng không có dòng nào |
+| **lỗi** | hỏng khi gọi dữ liệu thì có câu lỗi đọc được và cách thử lại - không nuốt lỗi, không màn trắng |
+| **chữ dài** | tên dài nhất thực tế gặp không làm vỡ bố cục, không bị cắt mất phần phân biệt |
+
+Thiết kế không vẽ bốn trạng thái này là chuyện thường. Nó **không** có nghĩa là code được phép
+không có. Thiếu cái nào thì báo mức **vừa**, và ghi rõ là thiết kế cũng không vẽ - đó là việc cần
+mang về hỏi người thiết kế, không phải việc người dựng tự bịa.
+
 ## Trả về
 
 Một bảng, sắp theo mức rồi theo thứ tự xuất hiện:

@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { scanDesign, toMarkdown, hasFilledBehaviour } from '../scripts/scan-design.mjs'
+import { scanDesign, toMarkdown, hasFilledBehaviour, sourceLabel } from '../scripts/scan-design.mjs'
+import { parseParity, checkContract, CONTRACT, readTestRun } from '../scripts/check-parity.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const DESIGN = join(ROOT, 'examples', 'expense-claim', 'design', 'expense-claim.html')
@@ -90,6 +91,15 @@ test('bảng xuất ra có đủ khung bắt buộc', () => {
   assert.ok(md.includes('## Danh sách lệch'), 'phải có mục Danh sách lệch')
   assert.ok(md.includes('## State đã chạy và xem tận mắt'), 'phải có danh sách state phải chạy')
   assert.ok(md.includes('| TODO |'), 'mọi dòng mới sinh phải ở trạng thái TODO')
+})
+
+test('bảng xuất ra có sẵn hai dòng chờ người ghi: Người duyệt và Chạy kiểm, ĐÚNG chỗ bộ đọc tìm', () => {
+  /* Thiếu dòng `Chạy kiểm` thì người dùng không biết ghi bằng chứng ở đâu, và `--require-done` đỏ mà
+     không có chỗ nào chỉ cách sửa. Bộ đọc chỉ nhận dòng ở phần ĐẦU file - nên đọc lại bằng chính nó. */
+  const md = toMarkdown(scanDesign(html), 'expense-claim.html')
+  assert.ok(md.includes('| Người duyệt | (chưa duyệt) |'))
+  assert.ok(md.includes('| Chạy kiểm | (chưa chạy) |'))
+  assert.equal(readTestRun(md), '(chưa chạy)', 'bộ đọc phải tìm thấy dòng Chạy kiểm do scan sinh ra')
 })
 
 test('ký tự gạch đứng trong nhãn không làm vỡ bảng markdown', () => {
@@ -192,4 +202,43 @@ test('HỒI QUY: một dòng trạng thái thật là đã có công người, k
 test('HỒI QUY: dấu gạch trang trí KHÔNG tính là đã điền', () => {
   const md = toMarkdown(scanDesign(html), 'x.html').replace('|  | TODO |', '| - | TODO |')
   assert.equal(hasFilledBehaviour(md), false)
+})
+
+/* ------------------------------------------------------------------ HỒI QUY (v0.3.0)
+ * Bộ sinh KHÔNG ghi dòng khai hợp đồng, trong khi bộ đọc đòi nó. Hệ quả: mọi bảng vừa sinh ra
+ * đã bị chính công cụ của gói nhắc "thiếu khai hợp đồng" - công cụ tự mắng sản phẩm của mình.
+ * Tìm ra bằng cách CHẠY THẬT một vòng trên một dự án mẫu, không bằng đọc code.
+ */
+test('HỒI QUY: bảng vừa sinh tự khai hợp đồng, bộ đọc không nhắc gì', () => {
+  const md = toMarkdown(scanDesign(html), 'x.html')
+  const found = parseParity(md).contract
+
+  assert.equal(found, CONTRACT, 'bảng sinh ra phải có dòng | Hợp đồng | ' + CONTRACT + ' |')
+  assert.equal(
+    checkContract(found).level,
+    null,
+    'bộ đọc không được nhắc gì về hợp đồng trên bảng do chính bộ sinh tạo ra'
+  )
+})
+
+test('HỒI QUY: bảng thông tin đầu file KHÔNG bị đọc nhầm thành bảng dòng', () => {
+  /* Bảng thông tin cũng là bảng markdown hai cột. Đọc nhầm nó thành dòng kiểm kê thì số dòng
+     sai, và mọi con số in ra sau đó đều lệch. */
+  const md = toMarkdown(scanDesign(html), 'x.html')
+  const ids = parseParity(md).rows.map((r) => r.id)
+  assert.ok(ids.length > 0, 'phải đọc được dòng kiểm kê')
+  assert.ok(
+    ids.every((id) => /^M\d+$/.test(id)),
+    'chỉ dòng M<n> mới là dòng kiểm kê, bảng thông tin không được lọt vào: ' + ids.join(', ')
+  )
+})
+
+test('Nguồn thiết kế ghi ĐƯỜNG DẪN tương đối, không chỉ tên file', () => {
+  /* Hai màn trùng tên ở hai thư mục cho ra hai bảng khai cùng một nguồn - không phân biệt được.
+     Một người dùng thử độc lập chỉ ra. Dùng cwd giả để bài kiểm chạy như nhau trên mọi máy. */
+  const cwd = join(ROOT, 'examples')
+  assert.equal(sourceLabel('admin/danh-sach.html', cwd), 'admin/danh-sach.html')
+  assert.equal(sourceLabel(join(cwd, 'kho', 'danh-sach.html'), cwd), 'kho/danh-sach.html', 'đường dẫn tuyệt đối trong cwd -> tương đối, gạch xuôi')
+  assert.notEqual(sourceLabel('admin/danh-sach.html', cwd), sourceLabel('kho/danh-sach.html', cwd))
+  assert.equal(sourceLabel('../ngoai/x.html', cwd), '../ngoai/x.html', 'ngoài cwd thì giữ nguyên như người dùng gõ')
 })

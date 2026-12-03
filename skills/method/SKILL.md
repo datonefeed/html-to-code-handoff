@@ -3,6 +3,7 @@ name: method
 description: Phương pháp chuyển bản thiết kế giao diện (HTML, bản xuất từ công cụ thiết kế, ảnh chụp màn) thành code frontend ĐÚNG và ĐỦ hành vi, không bỏ sót âm thầm. Bốn pha - kiểm kê, dựng, chấm bằng một vai khác, chạy và xem tận mắt - cùng năm trạng thái phân biệt "phải sửa" với "chờ người quyết". Dùng khi nhận handoff thiết kế, convert mockup hay prototype sang React/Vue/Svelte/HTML, dựng lại một màn theo bản thiết kế mới, hoặc rà một màn đã code xem có thiếu gì so với thiết kế.
 when_to_use: Khi người dùng nhắc design handoff, bàn giao thiết kế, convert thiết kế, mockup sang code, bản thiết kế HTML, prototype sang code, parity, kiểm kê màn, thiếu hành vi, đối chiếu thiết kế với code - hoặc khi người dùng đưa một file .html/ảnh chụp màn và bảo dựng lại thành code.
 effort: medium
+allowed-tools: Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/read-doc.mjs" *)
 ---
 
 # Chuyển thiết kế thành code - đúng và đủ
@@ -60,6 +61,7 @@ Thiết kế ở dạng nào thì luật nằm ở chỗ khác nhau:
 
 | Thiết kế của bạn | Đọc |
 |---|---|
+| Bản bàn giao từ một công cụ thiết kế bằng AI | [source-claude-design.md](../../references/source-claude-design.md) |
 | HTML có mã hành vi nhúng (bản mẫu sống) | [source-embedded-behaviour.md](../../references/source-embedded-behaviour.md) |
 | HTML tĩnh, không có mã hành vi | [source-static-mockup.md](../../references/source-static-mockup.md) |
 | Ảnh chụp màn, file công cụ thiết kế, không có mã | [source-image-only.md](../../references/source-image-only.md) |
@@ -114,3 +116,21 @@ ra khi đọc. Làm theo `examples/expense-claim/README.md` (nhớ làm trên m�
 - Đang **thiết kế lại** giao diện, không phải chuyển thiết kế sẵn có thành code.
 - Chỉ sửa chữ, đổi màu, chỉnh khoảng cách một chỗ. Lập bảng cho việc đó là phí.
 - Dựng trang tĩnh thuần không có trạng thái, không có biến thể, không có quyền.
+
+---
+
+## Khi chạy không tương tác (`claude -p`, CI)
+
+**Gọi mọi script của plugin bằng công cụ Bash, mỗi lần MỘT lệnh đơn** - không ghép bằng `&&`, `;`,
+`|`, không `cd` trước, không gọi qua PowerShell. Quyền miễn hỏi của skill này chỉ khai cho lệnh Bash
+đơn dạng `node "${CLAUDE_PLUGIN_ROOT}/scripts/…"`; dạng khác bị từ chối khi không ai duyệt. Một người
+dùng thử trên Windows mất trắng bước kiểm ngược vì model gọi đúng script đó qua PowerShell.
+
+Thư mục plugin nằm ngoài thư mục làm việc, nên lệnh đọc các liên kết `references/`, `templates/`,
+`docs/` ở trên cũng bị từ chối. Khi đó in file ra bằng:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/read-doc.mjs" references/<tên-file>.md
+```
+
+Không bỏ qua hướng dẫn rồi đoán - một bước làm thiếu hướng dẫn trông y hệt một bước làm đúng.

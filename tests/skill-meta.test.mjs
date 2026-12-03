@@ -11,17 +11,18 @@ import { registerSkillMetaTests } from './lib/skill-suite.mjs'
 registerSkillMetaTests({
   root: fileURLToPath(new URL('..', import.meta.url)),
   // Bump SUITE_VERSION trong skill-suite.mjs rồi khai lại sha ở đây - xem AGENTS.md.
-  // Bump SUITE_VERSION trong skill-suite.mjs rồi khai lại sha ở đây - xem AGENTS.md.
-  // Bump SUITE_VERSION trong skill-suite.mjs rồi khai lại sha ở đây - xem AGENTS.md.
-  // Bump SUITE_VERSION trong skill-suite.mjs rồi khai lại sha ở đây - xem AGENTS.md.
-  // Bump SUITE_VERSION trong skill-suite.mjs rồi khai lại sha ở đây - xem AGENTS.md.
-  // Bump SUITE_VERSION trong skill-suite.mjs rồi khai lại sha ở đây - xem AGENTS.md.
-  // Bump SUITE_VERSION trong skill-suite.mjs rồi khai lại sha ở đây - xem AGENTS.md.
-  // Bump SUITE_VERSION trong skill-suite.mjs rồi khai lại sha ở đây - xem AGENTS.md.
-  // Bump SUITE_VERSION trong skill-suite.mjs rồi khai lại sha ở đây - xem AGENTS.md.
-  // Bump SUITE_VERSION trong skill-suite.mjs rồi khai lại sha ở đây - xem AGENTS.md.
-  suiteVersion: '2',
-  suiteSha: 'c9c8513a0635259a',
+  suiteVersion: '13',
+  suiteSha: '44667dd34f8aefc6',
+  sharedSha: {
+    'tests/lib/skill-suite.mjs': '44667dd34f8aefc6',
+    'tests/lib/feature-usage.mjs': '688af047aafbed8e',
+    'tests/trio-hint.test.mjs': 'c3ec49dd8ef581e6',
+    'docs/interop.md': 'c07ef2ee01ffd59d',
+    'docs/roadmap.md': 'dd19777fe6623eeb',
+    'scripts/trio-hint.mjs': '73c68845d0293c84',
+    'scripts/read-doc.mjs': '6b3e4513be9683f9',
+    'docs/decisions/0001-dong-bo-file-dung-chung.md': 'b73ab123631b6605',
+  },
   pluginName: 'html-to-code-handoff',
   marketplace: 'handoff-marketplace',
   skills: ['method', 'scan', 'convert', 'review'],
@@ -43,5 +44,13 @@ registerSkillMetaTests({
       files: { 'parity-man.md': '| Trạng thái |\n| --- |\n| |\n|||\n' },
     },
   ],
-  scripts: ['scan-design.mjs', 'check-parity.mjs'],
+  scripts: ['read-doc.mjs', 'scan-design.mjs', 'check-parity.mjs'],
+  // trio-hint.mjs in RỖNG với --exit-zero (đó là cách nó im khi người dùng tắt gợi ý),
+  // nên phép kiểm "mọi script in gì đó" không áp được. Nó có bài kiểm riêng:
+  // tests/trio-hint.test.mjs.
+  scriptsNotChecked: {
+    'trio-hint.mjs':
+      'in RỖNG với --exit-zero (đó là cách nó im khi người dùng tắt gợi ý) nên phép kiểm ' +
+      '"mọi script in gì đó" không áp được; có bài kiểm riêng tests/trio-hint.test.mjs - 2026-12-03',
+  },
 })

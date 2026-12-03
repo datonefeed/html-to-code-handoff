@@ -4,7 +4,7 @@ description: Chuyển bản thiết kế giao diện (HTML, bản xuất từ c�
 license: SEE LICENSE IN LICENSE
 compatibility: Bản rút gọn, một file, không cần công cụ gì. Bản đầy đủ (hai script Node, 12 trang tham khảo, 5 mẫu, một bài tập có bẫy cài sẵn) cần Node 18 trở lên và nằm trong repo gốc.
 metadata:
-  package-version: "0.2.0"
+  package-version: "0.3.0"
   full-package: html-to-code-handoff (repo gốc có scripts/, references/, templates/, examples/)
   phases: "4"
 ---
@@ -44,9 +44,8 @@ Bảng có năm cột, và **cột trạng thái phải là cột CUỐI CÙNG**
 | mã | mục | nơi trong thiết kế | hành vi đúng phải là gì | trạng thái |
 ```
 
-Thêm cột "ghi chú" sau cột trạng thái thì công cụ kiểm bảng của bản đầy đủ sẽ đọc nhầm ô cuối làm
-trạng thái và báo sai ở mọi dòng. Cần ghi chú thì viết vào ô "hành vi đúng", hoặc để một mục riêng
-ở cuối bảng.
+Thêm cột (ví dụ "ghi chú") ở đâu cũng được: công cụ kiểm bảng của bản đầy đủ đọc cột theo **tên**
+ở hàng tiêu đề. Chỉ đừng đổi tên hai cột "hành vi đúng phải là gì" và "trạng thái".
 
 **Năm trạng thái:**
 

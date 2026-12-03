@@ -26,7 +26,12 @@
  */
 
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
-import { basename } from 'node:path'
+import { basename, relative, resolve, isAbsolute } from 'node:path'
+
+/* Lấy từ check-parity.mjs, KHÔNG chép lại chuỗi. Hai bản chép tay của cùng một hằng số là đúng
+   thứ gói này viết ra để chống: bên sinh và bên đọc lệch nhau thì không có gì hỏng ngay, nó chỉ
+   lặng lẽ cảnh báo sai mãi. */
+import { CONTRACT as PARITY_CONTRACT } from './check-parity.mjs'
 
 /*
  * `--exit-zero` phải được tôn trọng KỂ CẢ ở nhánh lỗi đối số.
@@ -606,6 +611,21 @@ export function toMarkdown(result, sourceName) {
   )
   L.push(`> Dòng do máy dò nhầm thì xoá và ghi một dòng lý do ở cuối - đừng để trống.`)
   L.push('')
+  /* Bảng thông tin đầu file. Dòng "Hợp đồng" là dấu version của định dạng - xem docs/interop.md.
+     KHÔNG có nó thì mọi bảng vừa sinh ra đã bị chính check-parity nhắc là "thiếu khai hợp đồng",
+     tức công cụ tự mắng sản phẩm của mình. Bảng này không có cột "Trạng thái" nên bộ đọc không
+     nhầm nó với một bảng dòng. */
+  L.push('| | |')
+  L.push('|---|---|')
+  L.push(`| Nguồn thiết kế | \`${sourceName}\` |`)
+  L.push(`| Hợp đồng | ${PARITY_CONTRACT} |`)
+  /* Người duyệt: điều kiện vào Pha 2. Sinh sẵn "(chưa duyệt)" để người duyệt chỉ việc ghi tên + ngày,
+     và để `check-parity --require-review` kiểm được bằng script thay vì để model đoán. */
+  L.push('| Người duyệt | (chưa duyệt) |')
+  /* Chạy kiểm: chỗ ghi bằng chứng đã chạy bộ kiểm, để DONE không còn là chữ tự khai trần. Thiếu nó
+     thì `check-parity --require-done` đỏ khi có dòng DONE - xem docs/interop.md mục 1. */
+  L.push('| Chạy kiểm | (chưa chạy) |')
+  L.push('')
   if (!result.hasBehaviourSource) {
     L.push(
       '> ⚠ Không thấy mã hành vi nhúng trong file này. Nghiệp vụ KHÔNG nằm trong bản thiết kế: lấy từ đặc tả hoặc hỏi người ra yêu cầu, đừng đoán theo markup. Xem references/source-static-mockup.md'
@@ -677,6 +697,20 @@ export function autoOutName(file) {
   return `parity-${slug}.md`
 }
 
+/**
+ * Tên nguồn ghi vào bảng: ĐƯỜNG DẪN tương đối với thư mục làm việc, không chỉ tên file.
+ *
+ * Bản trước ghi `basename`, nên `admin/danh-sach.html` và `kho/danh-sach.html` cho ra hai bảng
+ * cùng khai "Nguồn thiết kế: danh-sach.html" - không phân biệt được bảng nào đối chiếu màn nào.
+ * Một người dùng thử độc lập chỉ ra. File nằm ngoài thư mục làm việc thì giữ nguyên như người dùng
+ * gõ, vì một đường dẫn bắt đầu bằng `../../` không giúp ai nhận ra màn nào.
+ */
+export function sourceLabel(file, cwd = process.cwd()) {
+  const rel = relative(cwd, resolve(cwd, file))
+  const shown = rel === '' || rel.startsWith('..') || isAbsolute(rel) ? file : rel
+  return shown.split('\\').join('/')
+}
+
 function main() {
   const args = parseArgs(process.argv.slice(2))
   // --exit-zero: lượt gọi skill không được hỏng vì script, và stderr có thể không tới được agent.
@@ -704,7 +738,7 @@ function main() {
 
   const text = args.json
     ? JSON.stringify(result, null, 2) + '\n'
-    : toMarkdown(result, basename(args.file))
+    : toMarkdown(result, sourceLabel(args.file))
 
   const outPath = args.out ?? (args.outAuto ? autoOutName(args.file) : null)
 

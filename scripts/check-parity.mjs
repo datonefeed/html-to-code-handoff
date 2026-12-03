@@ -14,10 +14,12 @@
  *   node scripts/check-parity.mjs parity-screen.md --allow-todo     # đang làm dở, chỉ muốn xem số
  *   node scripts/check-parity.mjs parity-*.md                       # nhiều file một lượt
  *
- * MÃ THOÁT: 0 khi bảng dùng được · 1 khi còn chỗ hở · 2 khi không đọc được file.
+ * MÃ THOÁT: 0 khi bảng dùng được · 1 khi còn chỗ hở · 2 khi không đọc được file hay định dạng
+ * (không mở được, sai hợp đồng, không có bảng nào). Nhiều file thì lấy mã nặng nhất.
  */
 
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
+import { join, extname } from 'node:path'
 
 /*
  * `--exit-zero` phải được tôn trọng KỂ CẢ ở nhánh lỗi đối số.
@@ -50,11 +52,32 @@ function parseArgs(argv) {
   let allowTodo = false
   let quiet = false
   let exitZero = false
-  for (const a of argv) {
+  let trace = null
+  let traceStrict = false
+  let allowMissing = false
+  let requireReview = false
+  let requireDone = false
+  let allowDiff = false
+  for (let n = 0; n < argv.length; n += 1) {
+    const a = argv[n]
     if (a === '--allow-todo') allowTodo = true
+    else if (a === '--allow-missing') allowMissing = true
+    else if (a === '--require-review') requireReview = true
+    else if (a === '--require-done') requireDone = true
+    else if (a === '--allow-diff') allowDiff = true
     else if (a === '--quiet') quiet = true
     else if (a === '--exit-zero') exitZero = true
-    else if (a === '--help' || a === '-h') return { help: true, files, allowTodo, quiet, exitZero }
+    else if (a === '--trace') {
+      /* Thiếu đối số thì `argv[++n]` là undefined, và bản đầu vẫn chạy tiếp như thể có thư mục -
+         rồi báo "khớp hai chiều". Một cờ thiếu đối số phải DỪNG, không được đoán. */
+      trace = argv[++n]
+      if (trace === undefined || trace.startsWith('--')) {
+        console.log('--trace cần một thư mục code đi kèm, ví dụ: --trace src')
+        failExit(2)
+      }
+    } else if (a === '--trace-strict') traceStrict = true
+    else if (a === '--help' || a === '-h')
+      return { help: true, files, allowTodo, allowMissing, quiet, exitZero, trace, traceStrict, requireReview, requireDone, allowDiff }
     else if (a.startsWith('--')) {
       // Cờ gõ sai KHÔNG được bỏ qua im lặng: hai công cụ anh em đã từ chối cờ lạ,
       // và hai script cùng gói mà hai chuẩn xử lý đối số chính là "hai bản lệch nhau".
@@ -63,18 +86,81 @@ function parseArgs(argv) {
     }
     else if (!a.startsWith('--')) files.push(a)
   }
-  return { files, allowTodo, quiet, exitZero }
+  if (traceStrict && trace === null) {
+    console.log('--trace-strict cần đi kèm --trace <thư mục code>.')
+    failExit(2)
+  }
+  if (allowDiff && !requireDone) {
+    console.log('--allow-diff chỉ có nghĩa khi đi kèm --require-done.')
+    failExit(2)
+  }
+  return { files, allowTodo, allowMissing, quiet, exitZero, trace, traceStrict, requireReview, requireDone, allowDiff }
 }
 
 const HELP = `check-parity.mjs - kiểm bảng đối chiếu đã điền
 
-  node scripts/check-parity.mjs <parity.md> [...] [--allow-todo] [--quiet]
+  node scripts/check-parity.mjs <parity.md> [...] [--allow-todo] [--allow-missing]
+                                [--quiet] [--exit-zero] [--trace <thư mục>] [--trace-strict]
+                                [--require-review] [--require-done [--allow-diff]]
 
   --allow-todo   không coi dòng TODO là lỗi (dùng khi đang làm dở)
+  --allow-missing  không coi dòng MISSING là lỗi. MẶC ĐỊNH MISSING LÀM ĐỎ: nó nghĩa là
+                 code thiếu so với thiết kế và KHÔNG cố ý, tức việc phải sửa. Chỉ dùng
+                 cờ này khi đang làm dở - đừng để nó trong CI.
   --quiet        chỉ in khi có lỗi
   --exit-zero    luôn thoát 0 (kết quả vẫn in đủ). Dùng khi kết quả được chèn vào
                  một skill: mã thoát khác 0 có thể làm hỏng lượt gọi.
-                 KHÔNG dùng trong CI - ở CI bạn CẦN nó đỏ.`
+                 KHÔNG dùng trong CI - ở CI bạn CẦN nó đỏ.
+  --trace <thư mục>   đối chiếu bảng với mã truy vết "@parity: <ID>" trong code.
+                 LỖI khi code mang mã mà bảng không có dòng đó (ai đó xoá dòng khỏi
+                 bảng, code vẫn trỏ vào). NHẮC khi dòng DONE không có mã nào trong code.
+  --trace-strict nâng phần NHẮC ở trên thành LỖI. Dùng khi dự án đã quyết gắn mã cho
+                 mọi dòng - trước đó thì nó chỉ phạt người chưa kịp gắn.
+  --require-review  LỖI khi bảng chưa có người duyệt (dòng | Người duyệt | <tên> - <ngày> |
+                 trong bảng thông tin). Đây là điều kiện vào Pha 2 (skill convert).
+  --require-done LỖI khi còn dòng không phải DONE, hoặc có dòng DONE mà bảng thông tin
+                 chưa ghi | Chạy kiểm | <lệnh> · <kết quả> · <tên> - <ngày> |. Dùng khi cổng
+                 phải nghĩa là MÀN XONG, không chỉ "bảng không có lỗ". KHÔNG kiểm state đã
+                 xem tận mắt hay người duyệt - hai thứ đó chỉ được NHẮC.
+  --allow-diff   đi kèm --require-done: tính cả dòng DIFF là xong. DIFF là lệch do NGƯỜI
+                 DỰNG tự đánh, nên mặc định nó KHÔNG qua cổng - bật cờ này là dự án nhận
+                 rằng mọi dòng DIFF ở Danh sách lệch đã có người quyết.
+
+  MÃ THOÁT: 0 bảng dùng được · 1 còn chỗ hở · 2 không đọc được file hay định dạng.`
+
+/**
+ * Một bước của bộ nhận khối code theo CommonMark. `state` là null (ngoài khối) hoặc `{ ch, len }`
+ * (đang trong khối mở bằng `len` ký tự `ch`). Trả `{ state, skip }` - `skip` = dòng này thuộc khối
+ * code (kể cả dòng mở / đóng), không được đọc như nội dung.
+ *
+ * Luật: mở bằng ≥ 3 backtick hoặc ≥ 3 dấu ngã, thụt ≤ 3 dấu cách; dòng mở bằng backtick mà phần sau
+ * còn backtick thì KHÔNG phải fence (```` ```npm test``` ```` là code nội dòng); đóng bằng CÙNG ký tự,
+ * độ dài ≥ dòng mở, không có gì phía sau.
+ *
+ * Hook `parity-reminder.mjs` giữ một bản chép Y HỆT hàm này (hook không được import - lỗi lúc import
+ * không `try` nào bắt được); có bài kiểm đòi hai bản giống nhau, để script và hook đếm như nhau.
+ */
+export function fenceStep(state, line) {
+  const m = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/)
+  if (state === null) {
+    if (!m || (m[1][0] === '`' && m[2].includes('`'))) return { state: null, skip: false }
+    return { state: { ch: m[1][0], len: m[1].length }, skip: true }
+  }
+  if (m && m[1][0] === state.ch && m[1].length >= state.len && m[2].trim() === '') {
+    return { state: null, skip: true }
+  }
+  return { state, skip: true }
+}
+
+/**
+ * Một bước của bộ nhận khối chú thích HTML theo CommonMark (khối HTML loại 2): mở khi `<!--` ĐỨNG ĐẦU
+ * dòng (thụt ≤ 3 dấu cách), đóng ở dòng có `-->`. `<!--` nằm giữa dòng là chú thích NỘI DÒNG - dòng
+ * đó vẫn là nội dung (một ô bảng có ghi chú vẫn hiện ra). Trả `{ open, skip }`. Hook giữ bản chép Y HỆT.
+ */
+export function commentStep(open, line) {
+  if (!open && !/^ {0,3}<!--/.test(line)) return { open: false, skip: false }
+  return { open: !line.includes('-->'), skip: true }
+}
 
 /** Tách các dòng bảng dạng | M1 | ... | TRANGTHAI | */
 export function parseParity(text) {
@@ -87,14 +173,55 @@ export function parseParity(text) {
      xoá khỏi bảng và vì sao"; không phân biệt thì script đọc cột cuối của bảng đó thành trạng thái
      và báo lỗi oan - làm đúng tài liệu lại bị script chặn là cách nhanh nhất để người ta bỏ script. */
   let inParityTable = false
+  let statusCol = -1
+  let behaviourCol = -1
   const diffMentions = new Set()
+  const badIds = []
+  const strayRows = []
   const checklist = { total: 0, ticked: 0 }
+  let fence = null
+  let comment = false
+  let fenceOpenedAt = -1
+  let commentOpenedAt = -1
+  const fencedRows = []
 
   for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i]
+    let line = lines[i]
+
+    /* Nội dung khối code là VÍ DỤ, không phải bảng: một dòng `## Danh sách lệch` hay một dòng bảng
+       trong khối ví dụ từng đổi trạng thái mục của bộ đọc. Nhận khối theo đúng luật CommonMark
+       (fenceStep) - bản đầu bật / tắt ở MỌI dòng bắt đầu bằng ``` hay ~~~, nên một `~~~` nằm trong
+       khối ``` làm lệch nhịp và giấu dòng TODO phía sau (người kiểm độc lập chỉ ra). */
+    const f = fenceStep(fence, line)
+    fence = f.state
+    if (fence !== null && fenceOpenedAt === -1) fenceOpenedAt = i + 1
+    if (fence === null) fenceOpenedAt = -1
+    if (f.skip) {
+      /* Dòng giống dòng bảng (mã + ô trạng thái) nằm trong khối code: không đếm - nhưng NÓI RA. */
+      if (fence !== null && /^\s*\|?\s*[A-Za-z]+-?\d+\s*\|/.test(line) && STATUSES.some((s) => line.includes(s))) {
+        fencedRows.push(i + 1)
+      }
+      inParityTable = false
+      continue
+    }
+    /* Khối chú thích HTML: chỉ khi `<!--` ĐỨNG ĐẦU DÒNG (commentStep, theo CommonMark). Bản trước bỏ
+       mọi dòng có `<!--` ở bất kỳ đâu - một chú thích nội dòng trong một ô, hay `<!--` trong mô tả
+       HTML của bản thiết kế, làm cả dòng TODO biến mất (người kiểm so với bản cũ chỉ ra). */
+    const c = commentStep(comment, line)
+    comment = c.open
+    if (comment && commentOpenedAt === -1) commentOpenedAt = i + 1
+    if (!comment) commentOpenedAt = -1
+    if (c.skip) {
+      if (/^\s*\|?\s*[A-Za-z]+-?\d+\s*\|/.test(line) && STATUSES.some((s) => line.includes(s))) fencedRows.push(i + 1)
+      continue
+    }
 
     if (/^#{1,6}\s/.test(line)) {
-      inDiffSection = /danh\s*s[áa]ch\s*l[eệ]ch/i.test(line)
+      /* Mục Danh sách lệch là tiêu đề BẮT ĐẦU bằng chữ đó (cho phép in đậm, đánh số, hay một tiền tố có
+         dấu hai chấm như "Phụ lục: ") - không phải tiêu đề nào có nhắc tới nó, như "## (b) Nút - lệch
+         thì ghi vào Danh sách lệch", mà bảng dòng dưới đó bị bỏ qua. */
+      const heading = line.replace(/[*_`]/g, '')
+      inDiffSection = /^#{1,6}\s+(?:[^:#]{0,40}:\s*)?(?:\d+[.)]\s*)?danh\s*s[áa]ch\s*l[eệ]ch/i.test(heading)
       inParityTable = false
       continue
     }
@@ -110,30 +237,139 @@ export function parseParity(text) {
       continue
     }
 
+    /* GFM cho dòng bảng bỏ `|` ở đầu: `M9 | x | … | TODO |` vẫn hiện là một dòng của bảng. */
+    if (!line.trim().startsWith('|') && /^\s*[A-Za-z]+-?\d+\s*\|/.test(line)) {
+      line = '| ' + line.trim() + (line.trim().endsWith('|') ? '' : ' |')
+    }
     if (!line.trim().startsWith('|')) continue
-    const cells = line.split('|').slice(1, -1).map((c) => c.trim())
+    /* `\|` là dấu gạch đứng trong ô, không phải ranh giới ô - như hook đọc. */
+    const cells = line
+      .replaceAll('\\|', '\u0000')
+      .split('|')
+      .slice(1, -1)
+      .map((c) => c.trim().replaceAll('\u0000', '|'))
     if (cells.length < 2) continue
     if (/^-{2,}$/.test(cells[0].replace(/[: ]/g, '-'))) continue // dòng kẻ
 
-    if (/tr[aạ]ng\s*th[aá]i/i.test(cells[cells.length - 1])) {
-      inParityTable = true
-      continue // hàng tiêu đề
+    /*
+     * ĐỌC CỘT THEO TÊN, KHÔNG THEO VỊ TRÍ.
+     *
+     * Bản trước chỉ nhận một bảng khi ô CUỐI của hàng tiêu đề là "Trạng thái", rồi lấy ô cuối làm
+     * trạng thái và ô áp chót làm hành vi. Thêm một cột "Ghi chú" vào cuối thì cả bảng bị bỏ qua -
+     * trong khi hook `parity-reminder.mjs` đọc theo TÊN và vẫn đếm bảng đó. Hai bên đọc cùng một
+     * file mà hiểu khác nhau: đúng lớp lỗi mà `readContractLine` dùng chung sinh ra để chặn. Tài
+     * liệu thì đã biết ("thêm cột vào cuối thì script đọc nhầm và hỏng trong im lặng") mà không ai
+     * chặn. Một người dùng thử độc lập chỉ ra.
+     *
+     * Hàng tiêu đề KHÔNG bắt đầu bằng một mã dòng - nếu không, một dòng dữ liệu có ô "Trạng thái"
+     * ở cột Mục sẽ bị đọc nhầm thành tiêu đề.
+     */
+    if (!/^[A-Za-z]+-?\d+$/.test(cells[0])) {
+      const s = cells.findIndex((c) => /tr[aạ]ng\s*th[aá]i/i.test(c))
+      if (cells.filter((c) => /tr[aạ]ng\s*th[aá]i/i.test(c)).length > 1) {
+        issues.push({
+          level: 'error',
+          id: '(tiêu đề)',
+          line: i + 1,
+          message: 'bảng có HAI cột tên "Trạng thái…" - không biết cột nào là trạng thái; đổi tên một cột',
+        })
+      }
+      if (s >= 0) {
+        inParityTable = true
+        statusCol = s
+        const b = cells.findIndex((c) => /h[aà]nh\s*vi/i.test(c))
+        behaviourCol = b >= 0 ? b : s - 1
+        continue // hàng tiêu đề
+      }
     }
 
     const id = cells[0]
-    if (!/^[A-Za-z]+\d+$/.test(id)) continue
-    if (!inParityTable && !inDiffSection) continue
-
-    if (inDiffSection) {
-      diffMentions.add(id)
+    /* Chấp nhận cả `M12` (bảng do script sinh) lẫn `BEH-12` (dự án tự đặt mã). Mã truy vết trong
+       code phải khớp mã ở cột này, không phải một không gian mã thứ hai - hai không gian mã thì
+       phải có bảng ánh xạ, và bảng ánh xạ là chỗ sinh lỗi. */
+    if (!/^[A-Za-z]+-?\d+$/.test(id)) {
+      /*
+       * Ngoài bảng dòng thì bỏ qua là đúng (bảng phụ, Danh sách lệch có hàng tiêu đề riêng).
+       * Nhưng TRONG bảng dòng, một dòng có cột Trạng thái mà mã sai khuôn thì trước đây bị bỏ qua
+       * IM LẶNG: không đếm, không báo - trong khi hook đếm nó. Một người dùng thử chèn `M4b` giữa
+       * M4 và M5 (cách rất tự nhiên để thêm một dòng bộ dò sót) và bảng 34 dòng thành 33 dòng
+       * trong mắt script. Dòng bị nuốt là dòng không ai canh nữa.
+       */
+      if (inParityTable && !inDiffSection) badIds.push({ id, line: i + 1 })
+      continue
+    }
+    if (!inParityTable && !inDiffSection) {
+      /* Dòng mang mã dòng VÀ một ô trạng thái, mà không thuộc bảng nào có cột "Trạng thái": bị bỏ qua
+         thì cổng xanh trên một dòng TODO / MISSING không ai đếm. Hai cách thường gặp: một dòng trống
+         giữa bảng (Markdown cắt bảng ở đó), hoặc bảng thứ hai đặt tên cột là "Status". */
+      if (cells.some((c) => STATUSES.includes(c.toUpperCase()))) strayRows.push({ id, line: i + 1 })
       continue
     }
 
-    const status = (cells[cells.length - 1] || '').toUpperCase()
-    const behaviour = cells.length >= 3 ? cells[cells.length - 2] : ''
+    if (inDiffSection) {
+      diffMentions.add(id)
+      /* Bảng có cột "Trạng thái" nằm DƯỚI mục Danh sách lệch vẫn là bảng dòng: dòng TODO / MISSING trong
+         đó phải được đếm. Bản trước coi mọi dòng ở mục đó là "mục lệch" - không đếm, không báo - trong
+         khi hook vẫn đếm (người kiểm độc lập chỉ ra). */
+      if (!inParityTable) continue
+      /* Chỉ khi ô trạng thái là một trong năm giá trị và mã chưa có ở bảng chính - bảng lệch có cột
+         "Trạng thái" ghi chữ tự do ("chờ khách") vẫn chỉ là mục lệch, không thành lỗi oan. */
+      const st = (cells[statusCol] || '').toUpperCase()
+      if (!STATUSES.includes(st) || rows.some((r) => r.id === id)) continue
+    }
+
+    const status = (cells[statusCol] || '').toUpperCase()
+    const behaviour = behaviourCol >= 0 ? cells[behaviourCol] || '' : ''
     rows.push({ id, status, behaviour, line: i + 1, cells })
   }
 
+  /* Mã dòng sai khuôn trong bảng dòng: LỖI, không bỏ qua im lặng. Gợi ý số tiếp theo, vì cách sửa
+     đúng là đánh số tiếp chứ không phải chèn hậu tố - mã truy vết `@parity` trong code cũng phải
+     khớp đúng khuôn này. */
+  if (badIds.length > 0) {
+    const nums = rows.map((r) => Number((r.id.match(/(\d+)$/) || [])[1])).filter((n) => !Number.isNaN(n))
+    let next = nums.length ? Math.max(...nums) : 0
+    for (const b of badIds) {
+      next += 1
+      const shown = b.id || '(trống)'
+      issues.push({
+        level: 'error',
+        id: shown,
+        line: b.line,
+        message:
+          `mã dòng "${shown}" không đúng khuôn M<số> hoặc BEH-<số> - dòng này KHÔNG được đếm. ` +
+          `Thêm dòng mới thì đánh số tiếp (ví dụ M${next}), đừng chèn hậu tố kiểu M4b.`,
+      })
+    }
+  }
+  /* Khối code / chú thích HTML mở mà không đóng tới hết file: mọi dòng sau nó không được đọc. Đúng
+     CommonMark, nhưng im lặng thì một dòng gạch `~~~~` hay một ``` quên đóng giấu cả nửa bảng. */
+  if (fence !== null) {
+    issues.push({
+      level: 'error',
+      id: '(khối code)',
+      line: fenceOpenedAt,
+      message: 'khối code mở ở đây mà không đóng tới hết file - mọi dòng sau nó KHÔNG được đọc',
+    })
+  }
+  if (comment) {
+    issues.push({
+      level: 'error',
+      id: '(chú thích)',
+      line: commentOpenedAt,
+      message: 'khối <!-- mở ở đây mà không có --> tới hết file - mọi dòng sau nó KHÔNG được đọc',
+    })
+  }
+  for (const r of strayRows) {
+    issues.push({
+      level: 'error',
+      id: r.id,
+      line: r.line,
+      message:
+        'dòng có mã và trạng thái nhưng không thuộc bảng nào có cột "Trạng thái" - dòng này KHÔNG được ' +
+        'đếm. Thường do một dòng trống giữa bảng, hoặc bảng đặt tên cột khác "Trạng thái".',
+    })
+  }
   for (const r of rows) {
     if (!STATUSES.includes(r.status)) {
       issues.push({
@@ -171,14 +407,366 @@ export function parseParity(text) {
   const missing = rows.filter((r) => r.status === 'MISSING')
   const counts = Object.fromEntries(STATUSES.map((s) => [s, rows.filter((r) => r.status === s).length]))
 
-  return { rows, issues, todo, missing, counts, checklist, diffMentions: [...diffMentions] }
+  return { rows, issues, todo, missing, counts, checklist, contract: readContractLine(text), reviewer: readReviewer(text), testRun: readTestRun(text), diffMentions: [...diffMentions], fencedRows }
 }
 
-function report(file, result, { allowTodo, quiet }) {
+/* ------------------------------------------------------------------ hợp đồng file */
+
+export const CONTRACT = 'parity-table v1'
+
+/**
+ * Đọc dòng khai hợp đồng ra khỏi một bảng. Trả về chuỗi đã khai, hoặc null khi không có.
+ *
+ * MỘT cách đọc duy nhất, và cả hai bên đọc phải dùng đúng nó. Bản v0.3.0 đầu có hai cách khác
+ * nhau - script tách ô rồi so chuỗi con, hook dùng một regex neo đầu dòng - nên
+ * `| **Hợp đồng** | parity-table v9 |` (một cách viết hoàn toàn bình thường) làm script DỪNG
+ * đúng như thiết kế, còn hook vẫn đọc bảng đó bằng luật v1. Hai bộ phân tích cho cùng một định
+ * dạng là hai bản sẽ lệch, và lệch lúc nào cũng không có gì báo.
+ *
+ * Hook KHÔNG import hàm này (lỗi lúc import thì không `try` nào bắt được, mà hook phải không bao
+ * giờ chết) - nó giữ một bản chép y hệt, và có bài kiểm chạy CẢ HAI trên cùng bộ ca rồi đòi hai
+ * bên cho ra cùng một giá trị.
+ */
+export function readContractLine(text) {
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim()
+    if (!line.startsWith('|')) continue
+    const cells = line.split('|').slice(1, -1).map((c) => c.trim())
+    if (cells.length !== 2) continue
+    const label = cells[0].replace(/[*_`]/g, '').trim()
+    if (!/^h[oợ]p\s*đ[oồ]ng$/i.test(label)) continue
+    return cells[1].replace(/[*_`]/g, '').trim()
+  }
+  return null
+}
+
+/**
+ * Giá trị coi là "chưa ai duyệt" ở dòng `| Người duyệt | … |`: trống, gạch, TODO, hoặc BẮT ĐẦU bằng
+ * "chưa" / "(chưa" - kể cả khi kèm lời dặn phía sau, như mẫu bảng ghi
+ * "(chưa duyệt) - ghi <tên> - <ngày> khi đã duyệt". Bản đầu so khớp TUYỆT ĐỐI, nên đúng câu
+ * trong mẫu bị đọc thành "đã duyệt" - lộ ra lúc soát lại bản vừa viết.
+ */
+export const NOT_REVIEWED = /^(?:\(?\s*ch[uư]a(?![\p{L}]).*|-+|—|todo|)$/iu
+
+/**
+ * Đọc dòng `| Người duyệt | <tên> - <ngày> |` trong bảng thông tin. Trả về chuỗi đã gỡ `*_\``, hoặc
+ * null nếu không có dòng đó.
+ *
+ * VÌ SAO CÓ: skill `convert` chỉ cho dựng khi bảng "đã được người duyệt", nhưng trước đây không
+ * công cụ, mẫu hay hợp đồng nào định nghĩa chỗ ghi việc duyệt - một người dùng thử độc lập bị chặn
+ * ở `convert`, phải TỰ ĐẶT RA một dòng cho nó đi qua. Người khác sẽ đặt khác, model khác sẽ chấm
+ * khác. Điều kiện vào một bước phải là thứ một script kiểm được, không phải thứ model phải đoán.
+ */
+export function readReviewer(text) {
+  return readInfoRow(text, /^ng[uư][oờ]i\s*duy[eệ]t$/i)
+}
+
+/**
+ * Đọc dòng `| Chạy kiểm | <lệnh> · <kết quả> · <tên> - <ngày> |` trong bảng thông tin.
+ *
+ * VÌ SAO CÓ: trước đây bằng chứng DUY NHẤT rằng một dòng đã được chạy kiểm là chữ DONE. Một người
+ * dùng thử làm đúng lời `convert` dặn - chạy bộ kiểm, 48/48 xanh, đổi 13 dòng sang DONE - rồi lệnh
+ * kế tiếp (`review`, không chạy lại được bộ kiểm) hạ cả 13 dòng xuống TODO và ghi "chưa từng chạy
+ * kiểm". Không có chỗ ghi thì không ai phân biệt được "đã chạy" với "tự khai" - kể cả công cụ.
+ * Trường tự khai vẫn có thể sai; nhưng nó ghi lệnh và ngày, nên người đọc kiểm lại được, và cổng
+ * `--require-done` không còn tin chữ DONE trần.
+ */
+export function readTestRun(text) {
+  return readInfoRow(text, /^ch[aạ]y\s*ki[eể]m$/i)
+}
+
+/**
+ * Dòng hai ô trong BẢNG THÔNG TIN có nhãn khớp `label`; trả về ô thứ hai đã gỡ `*_\``, hoặc null.
+ *
+ * Chỉ đọc phần ĐẦU file - trước mục `##` đầu tiên - và bỏ qua khối code lẫn `<!-- -->`. Bản đầu đọc
+ * ở bất cứ đâu: một dòng `| Chạy kiểm | … |` nằm trong khối ví dụ, trong chú thích HTML hay trong
+ * Danh sách lệch cũng được nhận (một người kiểm độc lập chỉ ra).
+ */
+function readInfoRow(text, label) {
+  let fence = null
+  let comment = false
+  for (const raw of text.split(/\r?\n/)) {
+    const f = fenceStep(fence, raw)
+    fence = f.state
+    if (f.skip) continue
+    const c = commentStep(comment, raw)
+    comment = c.open
+    if (c.skip) continue
+    if (/^##\s/.test(raw)) break
+    const line = raw.trim()
+    if (!line.startsWith('|')) continue
+    const cells = line.split('|').slice(1, -1).map((c) => c.trim())
+    if (cells.length !== 2) continue
+    if (!label.test(cells[0].replace(/[*_`]/g, '').trim())) continue
+    return cells[1].replace(/[*_`]/g, '').trim()
+  }
+  return null
+}
+
+/** true khi ô có giá trị thật, không phải "(chưa …)", "-", "TODO" hay để trống. */
+export function isFilled(value) {
+  return typeof value === 'string' && !NOT_REVIEWED.test(value.trim())
+}
+
+/** true khi dòng Người duyệt có tên thật. */
+export const isReviewed = isFilled
+
+/**
+ * Vì sao dòng `| Chạy kiểm |` CHƯA là dấu đã chạy kiểm - hoặc null khi nó đúng khuôn
+ * `<lệnh> · <kết quả> · <tên> - <YYYY-MM-DD>` với kết quả là chạy xanh.
+ *
+ * Bản đầu nhận mọi chuỗi không phải chỗ giữ chỗ. Một người kiểm độc lập cho `--require-done` thoát 0
+ * với chính chuỗi mẫu `<lệnh> · <kết quả> · <tên> - <YYYY-MM-DD>`, với `N/A`, `...`, `TBD`, và với
+ * lời ghi tự nói là hỏng - `npm test · 3/48 ĐỎ`, `không chạy được (bị từ chối quyền)`. Dòng này vẫn là
+ * lời khai; nhưng một lời khai tự nói "đỏ" thì công cụ không được đọc thành "đã chạy xanh".
+ */
+export function testRunProblem(value) {
+  if (!isFilled(value)) return 'chưa ghi'
+  const v = value.trim()
+  if (/[<>]/.test(v)) return 'còn chỗ giữ chỗ <…> của mẫu'
+  const parts = v.split('·').map((x) => x.trim()).filter(Boolean)
+  if (parts.length < 3) return 'phải đủ ba phần <lệnh> · <kết quả> · <tên> - <YYYY-MM-DD>'
+  if (!/\d{4}-\d{2}-\d{2}/.test(parts[parts.length - 1])) return 'phần cuối thiếu ngày YYYY-MM-DD'
+  /* Kết quả = mọi phần giữa lệnh và người ghi - bản đầu chỉ soát phần thứ hai, nên
+     `npm test · xanh · 3/48 ĐỎ · …` lọt. */
+  const result = parts.slice(1, -1).join(' · ')
+  /* Khuôn XÁC ĐỊNH thay cho đoán chữ: phải có chữ báo xanh, và không có số đếm lỗi nào > 0. Bản đầu
+     đoán theo danh sách chữ cấm và hỏng cả hai chiều - nhận `45 qua, 3 hỏng`, từ chối `pass 48, fail 0`
+     (đúng dạng `node --test` in ra). */
+  const FAIL = '(?:failed|failures?|fails?|errors?|lỗi|hỏng|broken|đỏ|trượt|crash(?:ed|es)?|cancell?ed|timed out|timeouts?)'
+  /* Không bài nào chạy thì không phải "xanh": `pass 0, fail 0` (đúng dạng node --test in khi không có
+     bài kiểm), `0 passed`, `0/0 xanh`, `Tests run: 0`. */
+  if (
+    /(?<!\d)0\s*(?:passed|passing|pass|xanh|đạt)(?![\p{L}])/iu.test(result) ||
+    /(?<![\p{L}])(?:pass(?:ed)?|tests run)\s*[:=]?\s*0(?!\d)/iu.test(result) ||
+    /(?<!\d)0\s*(?:\/|of|trên)\s*0(?!\d)/iu.test(result)
+  ) {
+    return `kết quả "${result}" cho thấy không có bài kiểm nào chạy`
+  }
+  /* Bỏ các số đếm lỗi BẰNG 0 và lời phủ định: `fail 0`, `Failures: 0`, `0 tests failed`,
+     `no failures`, `không có test nào đỏ`. */
+  const rest = result
+    .replace(new RegExp(`(^|[^\\d])0(?:\\s+[\\p{L}]+)?\\s*${FAIL}(?![\\p{L}])`, 'giu'), (m, before) => before)
+    .replace(new RegExp(`(?<![\\p{L}])${FAIL}\\s*[:=]?\\s*0(?!\\d)`, 'giu'), '')
+    .replace(new RegExp(`(?<![\\p{L}])no\\s+${FAIL}`, 'giu'), '')
+    .replace(new RegExp(`không\\s+(?:có\\s+)?(?:[\\p{L}\\s]{0,20}?\\s)?${FAIL}`, 'giu'), '')
+  /* Phải có dấu xanh: chữ báo xanh, HOẶC một số đếm lỗi bằng 0 (Maven, RSpec không in chữ "pass"). */
+  /* Chữ báo xanh phải đứng thành TỪ: `bypass`, `hook` không phải `pass`, `ok`. Không nhận "qua" - "bỏ
+     qua" là bỏ, không phải đạt (người kiểm độc lập chỉ ra). */
+  if (!/(?<![\p{L}])(?:xanh|đạt|pass(?:ed|es|ing)?|ok|green|success(?:ful)?)(?![\p{L}])/iu.test(result) && rest === result) {
+    return `kết quả "${result}" phải có chữ xanh / đạt / pass, hoặc số lỗi bằng 0`
+  }
+  if (
+    new RegExp(`(?<![\\p{L}])${FAIL}`, 'iu').test(rest) ||
+    /không chạy|chưa chạy|từ chối|denied|exit(?:\s*code)?\s*[1-9]/iu.test(rest) ||
+    /(?:không|chưa|chẳng|chả)\s+(?:hề\s+|hết\s+|có\s+)?(?:pass|xanh|đạt|qua)/iu.test(rest) ||
+    /(?:\bnot|n't|\bnever)\s+(?:all\s+|been\s+|yet\s+)?(?:pass|ok|green|run)/iu.test(rest)
+  ) {
+    return `kết quả "${result}" có lỗi / đỏ / không chạy - không phải chạy xanh`
+  }
+  const ratio = result.match(/(\d+)\s*(?:\/|\bof\b|trên)\s*(\d+)/iu)
+  if (ratio && ratio[1] !== ratio[2]) return `kết quả "${result}" chưa đạt hết`
+  return null
+}
+
+/**
+ * Ba trường hợp, theo docs/interop.md. Điều quan trọng nhất là trường hợp thứ ba: đọc một định
+ * dạng MỚI bằng luật CŨ cho ra kết quả trông hợp lý mà sai, và đó là loại sai không ai kiểm.
+ */
+export function checkContract(found) {
+  if (found === null || found === undefined) {
+    return {
+      ok: true,
+      level: 'nhac',
+      message:
+        `bảng không khai hợp đồng - đang ĐOÁN là "${CONTRACT}". Bảng sinh trước v0.3.0 không có ` +
+        'dòng này; thêm `| Hợp đồng | ' + CONTRACT + ' |` vào bảng thông tin ở đầu file',
+    }
+  }
+  if (found === CONTRACT) return { ok: true, level: null, message: null }
+  return {
+    ok: false,
+    level: 'error',
+    message:
+      `bảng khai hợp đồng "${found}", công cụ này chỉ đọc được "${CONTRACT}". ` +
+      'KHÔNG đọc tiếp - đọc định dạng lạ bằng luật cũ cho ra kết quả trông đúng mà sai. ' +
+      'Nâng công cụ, hoặc sửa dòng khai nếu bảng thật sự là ' + CONTRACT,
+  }
+}
+
+/* ------------------------------------------------------------------ mã truy vết @parity */
+
+const CODE_EXT = new Set([
+  '.js', '.mjs', '.cjs', '.jsx', '.ts', '.tsx', '.vue', '.svelte', '.html', '.css', '.scss',
+])
+const SKIP_DIR = new Set(['node_modules', '.git', 'dist', 'build', 'coverage', '.next', 'out'])
+
+/**
+ * Mọi mã trong MỘT dòng: `@parity: M5` hoặc `@parity: M5, M18, M19`.
+ *
+ * Bản trước chỉ đọc mã ĐẦU. `convert` tự viết `// @parity: M5, M18, M19` khi một đoạn code phục vụ
+ * nhiều dòng bảng - một người dùng thử thấy `--trace` báo "M18, M19 không có mã nào trong code"
+ * trong khi chúng nằm ngay đó. Một công cụ truy vết đọc sai chú thích do chính bộ của nó sinh ra.
+ */
+export function parseTraceIds(line) {
+  const m = line.match(/@parity:\s*([A-Za-z]+-?\d+(?:\s*,\s*[A-Za-z]+-?\d+)*)/)
+  if (!m) return []
+  return m[1].split(',').map((s) => s.trim())
+}
+
+/** Quét một thư mục code, trả về mọi mã `@parity: <ID>` kèm chỗ tìm thấy. */
+export function scanTraceCodes(dir) {
+  const found = new Map() // ID -> [{ file, line }]
+  /*
+   * PHÂN BIỆT "thư mục không có" với "thư mục không có mã nào".
+   *
+   * Bản đầu nuốt lỗi `readdirSync` và trả về Map rỗng, nên gõ nhầm tên thư mục cho ra câu
+   * "Mã truy vết: khớp hai chiều." kèm mã thoát 0 - một khẳng định DƯƠNG dựng trên 0 file quét
+   * được. Đây đúng là lớp "xanh vì không còn quét được gì" mà cả bộ gói viết ra để chống.
+   */
+  let rootError = null
+  let filesRead = 0
+  try {
+    readdirSync(dir)
+  } catch (err) {
+    rootError = `không đọc được thư mục code "${dir}": ${err.code ?? err.message}`
+    return { codes: found, scanError: rootError }
+  }
+  const walk = (d) => {
+    let entries
+    try {
+      entries = readdirSync(d, { withFileTypes: true })
+    } catch {
+      return
+    }
+    for (const e of entries) {
+      if (SKIP_DIR.has(e.name)) continue
+      const p = join(d, e.name)
+      if (e.isDirectory()) {
+        walk(p)
+        continue
+      }
+      if (!CODE_EXT.has(extname(e.name))) continue
+      filesRead += 1
+      let text
+      try {
+        text = readFileSync(p, 'utf8')
+      } catch {
+        continue
+      }
+      text.split(/\r?\n/).forEach((line, i) => {
+        for (const id of parseTraceIds(line)) {
+          if (!found.has(id)) found.set(id, [])
+          found.get(id).push({ file: p, line: i + 1 })
+        }
+      })
+    }
+  }
+  walk(dir)
+  /* Thư mục CÓ THẬT nhưng không có file code nào cũng là "quét 0 file". Trỏ nhầm vào `build/`
+     hay một thư mục cha sai là chuyện thường, và câu "khớp hai chiều" trên 0 file vẫn là một
+     khẳng định dựng trên không có gì - đúng câu chú thích ở đầu hàm này đã viết. */
+  return { codes: found, scanError: null, filesRead }
+}
+
+/**
+ * So hai chiều.
+ *
+ * Chiều NẶNG: code mang mã mà bảng không có dòng nào - gần như luôn là ai đó xoá một dòng khỏi
+ * bảng trong khi code vẫn trỏ vào nó. Đây là LỖI.
+ *
+ * Chiều NHẸ: dòng DONE mà không chỗ nào trong code mang mã - có thể chỉ là chưa gắn chú thích
+ * (rất thường), cũng có thể là code đã bị xoá. Không phân biệt được hai thứ đó, nên mặc định là
+ * NHẮC. `--trace-strict` nâng lên thành lỗi khi dự án đã quyết gắn mã cho mọi dòng.
+ */
+export function compareTrace(rows, scan) {
+  /* Nhận thẳng kết quả của scanTraceCodes: { codes, scanError }. Quét hỏng thì KHÔNG so gì cả -
+     so một bảng với một tập rỗng luôn cho ra "không có mã mồ côi", và đó là câu trả lời sai. */
+  const { codes: traces, scanError } = scan
+  if (scanError) return { orphanCodes: [], untracedRows: [], scanError, filesRead: 0 }
+
+  const ids = new Set(rows.map((r) => r.id))
+  const orphanCodes = []
+  for (const [id, places] of traces) {
+    if (!ids.has(id)) orphanCodes.push({ id, places })
+  }
+  const untracedRows = rows.filter((r) => r.status === 'DONE' && !traces.has(r.id))
+  return { orphanCodes, untracedRows, scanError: null, filesRead: scan.filesRead ?? 0 }
+}
+
+function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStrict, requireReview, requireDone, allowDiff }) {
   const hard = result.issues.filter((i) => i.level === 'error')
   const todoBlocks = !allowTodo && result.todo.length > 0
   const checklistOpen = result.checklist.total - result.checklist.ticked
-  const ok = hard.length === 0 && !todoBlocks
+
+  /* Hợp đồng file: sai version thì DỪNG, không đọc tiếp. Xem docs/interop.md. */
+  const contract = checkContract(result.contract)
+
+  /*
+   * MISSING PHẢI CHẶN.
+   *
+   * Tới v0.3.0 nó chỉ sinh một dòng NHẮC. Hệ quả: `templates/parity-gate.yml` khai "cổng đỏ khi
+   * còn MISSING", người dùng chép cổng đó về CI của họ, cổng xanh - trên một bảng đang ghi rõ
+   * "code thiếu so với thiết kế". Một người duyệt độc lập tìm ra chỗ này bằng cách CHẠY, không
+   * bằng cách đọc bài kiểm.
+   *
+   * `MISSING` theo đúng định nghĩa ở mọi trang tài liệu là "việc PHẢI SỬA, không cố ý". Thứ phải
+   * sửa mà không chặn gì thì nó chỉ là một dòng chữ. Ai đang làm dở dùng `--allow-missing`, giống
+   * như `--allow-todo`.
+   */
+  const missingBlocks = !allowMissing && result.missing.length > 0
+
+  let traceReport = null
+  if (trace !== null && contract.ok) {
+    traceReport = compareTrace(result.rows, scanTraceCodes(trace))
+  }
+  const traceBlocks =
+    traceReport !== null &&
+    (traceReport.scanError !== null ||
+      traceReport.orphanCodes.length > 0 ||
+      (traceStrict && traceReport.filesRead === 0) ||
+      (traceStrict && traceReport.untracedRows.length > 0))
+
+  /* `--require-review`: điều kiện vào Pha 2 (skill `convert`). Không có cờ thì chỉ in ra, không chặn -
+     bảng đang soạn ở Pha 1 chưa duyệt là chuyện bình thường. */
+  const reviewed = isReviewed(result.reviewer)
+  const reviewBlocks = Boolean(requireReview) && !reviewed
+
+  /*
+   * `--require-done`: cổng nghĩa là MÀN XONG. Mặc định cổng KHÔNG chặn BLOCKED (chặn người ta vì thứ
+   * họ đang chờ người khác trả lời là cổng sẽ bị gỡ); cờ này dành cho ai muốn cổng khẳng định nhiều
+   * hơn "bảng không có lỗ".
+   *
+   * DIFF KHÔNG TỰ ĐỘNG LÀ XONG. Bản đầu tính DIFF là xong, trong khi chính người dựng là người đánh
+   * DIFF (`convert` cho phép) - hội đồng soát dựng được một màn bỏ hẳn bước hỏi lại trước khi xoá,
+   * đánh DIFF kèm lý do ngụy biện, và cổng mạnh nhất vẫn thoát 0. `--allow-diff` là dự án nói rõ
+   * trong cấu hình CI rằng mọi DIFF đã có người quyết - một dòng ai cũng đọc được khi duyệt CI.
+   *
+   * DONE PHẢI CÓ DẤU ĐÃ CHẠY KIỂM. Chữ DONE trần là tự khai; cổng đòi thêm dòng `Chạy kiểm`.
+   */
+  const notDone = result.rows.filter((r) => r.status !== 'DONE' && !(allowDiff && r.status === 'DIFF'))
+  const testRunIssue = testRunProblem(result.testRun)
+  const doneUnverified = result.counts.DONE > 0 && testRunIssue !== null
+  const doneBlocks = Boolean(requireDone) && (notDone.length > 0 || doneUnverified)
+  /* Dòng DONE mà vẫn có mặt ở Danh sách lệch: danh sách đã cũ (thường là mục "chờ chạy kiểm" quên
+     xoá sau khi chạy). Người đọc sau - kể cả `review` - đọc danh sách đó như sự thật. */
+  const staleDeviation = result.rows.filter((r) => r.status === 'DONE' && result.diffMentions.includes(r.id))
+
+  const ok =
+    hard.length === 0 && !todoBlocks && !missingBlocks && contract.ok && !traceBlocks && !reviewBlocks &&
+    !doneBlocks
+
+  /*
+   * Sai hợp đồng thì DỪNG TRƯỚC KHI in bất kỳ con số nào. Bản trước in "57 dòng: DONE 0 · …" rồi
+   * mới báo LỖI hợp đồng - tức là đưa ra màn hình đúng thứ con số mà câu báo lỗi ngay dưới nói là
+   * "trông đúng mà sai". Một người dùng thử độc lập chỉ ra chỗ này. Con số đọc bằng luật cũ không
+   * được tồn tại, kể cả trong log.
+   */
+  if (contract.level === 'error') {
+    console.log(`\n${file}`)
+    console.log(`  LỖI  hợp đồng file: ${contract.message}`)
+    return 2
+  }
 
   if (!ok || !quiet) {
     console.log(`\n${file}`)
@@ -189,6 +777,61 @@ function report(file, result, { allowTodo, quiet }) {
     if (result.checklist.total > 0) {
       console.log(`  State đã xem tận mắt: ${result.checklist.ticked}/${result.checklist.total}`)
     }
+  }
+
+  if (contract.level === 'nhac') console.log(`  NHẮC ${contract.message}`)
+
+  if (requireDone && notDone.length > 0) {
+    const diffPart = allowDiff ? '' : ` · DIFF ${result.counts.DIFF}`
+    console.log(
+      `  LỖI  --require-done: còn ${notDone.length} dòng chưa DONE ` +
+        `(BLOCKED ${result.counts.BLOCKED} · TODO ${result.counts.TODO} · MISSING ${result.counts.MISSING}${diffPart})` +
+        (!allowDiff && result.counts.DIFF > 0
+          ? ' - DIFF do người dựng tự đánh; khi mọi dòng DIFF đã có người quyết thì thêm --allow-diff'
+          : '')
+    )
+  }
+  if (doneUnverified) {
+    const head = requireDone ? 'LỖI ' : 'NHẮC'
+    console.log(
+      `  ${head} ${result.counts.DONE} dòng DONE nhưng bảng thông tin chưa ghi đã chạy kiểm ` +
+        `(| Chạy kiểm | <lệnh> · <kết quả> · <tên> - <ngày> |${result.testRun === null ? '' : `, đang là "${result.testRun}": ${testRunIssue}`}) ` +
+        '- chữ DONE trần là tự khai'
+    )
+  }
+  if (staleDeviation.length > 0) {
+    console.log(
+      `  NHẮC ${staleDeviation.length} dòng DONE vẫn còn ở Danh sách lệch: ` +
+        staleDeviation.map((r) => r.id).join(', ') +
+        ' - danh sách đã cũ; xoá mục đó, hoặc trạng thái DONE là sai'
+    )
+  }
+  if (result.fencedRows.length > 0) {
+    console.log(
+      `  NHẮC ${result.fencedRows.length} dòng giống dòng bảng nằm trong khối code hoặc <!-- --> ` +
+        `(dòng ${result.fencedRows.join(', ')}) - KHÔNG được đếm. Ví dụ thì không sao; nếu là bảng thật ` +
+        'thì khối đó đóng sai chỗ'
+    )
+  }
+
+  /* 0 dòng DONE: in RA, kể cả --quiet. Một bảng hợp lệ mà chưa có dòng nào được đối chiếu vẫn đi qua
+     cổng mặc định - một người dùng thử thấy bảng 0 DONE / 33 BLOCKED cho ra "Bảng dùng được", thoát 0.
+     Không chặn (đó là quyết định của cổng mặc định), nhưng không được im. */
+  if (result.rows.length > 0 && result.counts.DONE === 0 && !doneBlocks) {
+    console.log(
+      `  NHẮC chưa có dòng nào DONE (${result.rows.length} dòng) - bảng không có lỗ, nhưng màn chưa có gì ` +
+        'được đối chiếu. Muốn cổng nghĩa là màn đã xong thì thêm --require-done'
+    )
+  }
+
+  if (reviewBlocks) {
+    console.log(
+      result.reviewer === null
+        ? '  LỖI  bảng chưa có dòng | Người duyệt | <tên> - <ngày> | trong bảng thông tin - chưa được vào Pha 2'
+        : `  LỖI  bảng chưa được duyệt (Người duyệt: "${result.reviewer}") - chưa được vào Pha 2`
+    )
+  } else if (!quiet) {
+    console.log(reviewed ? `  Người duyệt: ${result.reviewer}` : '  Người duyệt: (chưa duyệt)')
   }
 
   for (const i of hard) console.log(`  LỖI  ${i.id} (dòng ${i.line}): ${i.message}`)
@@ -205,10 +848,52 @@ function report(file, result, { allowTodo, quiet }) {
     )
   }
   if (result.missing.length > 0) {
+    const head = missingBlocks ? 'LỖI ' : 'NHẮC'
     console.log(
-      `  NHẮC ${result.missing.length} dòng MISSING là việc PHẢI SỬA (không phải việc chờ người quyết): ` +
-        result.missing.map((m) => m.id).join(', ')
+      `  ${head} ${result.missing.length} dòng MISSING là việc PHẢI SỬA (không phải việc chờ người quyết): ` +
+        result.missing.map((m) => m.id).join(', ') +
+        (missingBlocks ? '' : ' - đang bỏ qua vì có --allow-missing')
     )
+  }
+
+  if (traceReport !== null) {
+    if (traceReport.scanError) {
+      console.log(
+        `  LỖI  ${traceReport.scanError} - KHÔNG kết luận gì về mã truy vết. ` +
+          'Quét 0 file mà báo "khớp" là một khẳng định dựng trên không có gì.'
+      )
+    }
+    for (const o of traceReport.orphanCodes) {
+      const where = o.places.map((p) => `${p.file}:${p.line}`).join(', ')
+      console.log(
+        `  LỖI  code mang mã ${o.id} mà bảng không có dòng nào: ${where}` +
+          ' - dòng đó đã bị xoá khỏi bảng trong khi code vẫn trỏ vào nó'
+      )
+    }
+    if (traceReport.untracedRows.length > 0) {
+      const ids = traceReport.untracedRows.map((r) => r.id).join(', ')
+      const head = traceStrict ? 'LỖI ' : 'NHẮC'
+      console.log(
+        `  ${head} ${traceReport.untracedRows.length} dòng DONE không có mã nào trong code: ${ids}` +
+          ' - hoặc chưa gắn `// @parity: <ID>`, hoặc code đã bị xoá'
+      )
+    }
+    if (traceReport.scanError === null && traceReport.filesRead === 0) {
+      /* Đầu dòng phải theo `--trace-strict`, như mọi dòng khác ở trên. Với `--trace-strict` thì
+         dòng này LÀ lý do thoát 1, và một job CI đỏ mà trong log không có lấy một chữ "LỖI" thì
+         người đọc không tìm được chỗ hỏng - họ đi tìm ở nơi khác, rồi kết luận CI bị chập. */
+      const head = traceStrict ? 'LỖI ' : 'NHẮC'
+      console.log(
+        `  ${head} quét 0 file code trong thư mục đó - KHÔNG kết luận gì về mã truy vết.` +
+          ' Trỏ nhầm thư mục (build/, dist/, thư mục cha sai) là chuyện thường.'
+      )
+    } else if (
+      traceReport.scanError === null &&
+      traceReport.orphanCodes.length === 0 &&
+      traceReport.untracedRows.length === 0
+    ) {
+      console.log('  Mã truy vết: khớp hai chiều.')
+    }
   }
 
   if (ok && !quiet) {
@@ -216,13 +901,13 @@ function report(file, result, { allowTodo, quiet }) {
        lệ - nhưng màn thì chưa xong, và hai câu đó rất dễ bị đọc nhầm thành một. */
     const parts = []
     if (result.counts.DIFF + result.counts.BLOCKED > 0) {
-      parts.push(`còn ${result.counts.DIFF + result.counts.BLOCKED} dòng chờ người quyết`)
+      parts.push(`còn ${result.counts.DIFF} dòng lệch có chủ ý, ${result.counts.BLOCKED} dòng BLOCKED đang chờ`)
     }
     if (result.missing.length > 0) parts.push(`${result.missing.length} dòng phải sửa`)
     if (checklistOpen > 0) parts.push(`${checklistOpen} state chưa xem`)
     console.log(`  Bảng dùng được${parts.length > 0 ? ' - ' + parts.join(', ') : ''}.`)
   }
-  return ok
+  return ok ? 0 : 1
 }
 
 function main() {
@@ -233,24 +918,32 @@ function main() {
     if (args.help) process.exit(0)
     return bye(2)
   }
-  let allOk = true
+  /* Mã thoát lấy theo file NẶNG nhất: 2 = không đọc được file hay định dạng (không mở được, sai
+     hợp đồng, không có bảng nào) · 1 = bảng còn chỗ hở. Bản trước trả 1 cho mọi thứ, trong khi
+     tài liệu hứa 2 cho lỗi file - một CI không phân biệt được "không đọc nổi định dạng" với "còn
+     dòng TODO". Một người dùng thử độc lập chỉ ra. */
+  let worst = 0
   for (const file of args.files) {
     let text
     try {
       text = readFileSync(file, 'utf8')
     } catch (err) {
-      console.log(`Không đọc được file: ${file}\n${err.message}`)
-      return bye(2)
+      /* KHÔNG dừng cả lượt. `parity-*.md` thường khớp nhiều file (đúng cách templates/parity-gate.yml
+         dùng nó), và dừng ở file đầu tiên đọc không được nghĩa là mọi bảng còn lại không ai kiểm -
+         trong khi lượt chạy vẫn kết thúc, chỉ với mã thoát khác. */
+      console.log(`\n${file}\n  LỖI  không đọc được: ${err.message}`)
+      worst = 2
+      continue
     }
     const result = parseParity(text)
     if (result.rows.length === 0) {
       console.log(`\n${file}\n  LỖI  không thấy dòng bảng nào dạng | M1 | ... | TRẠNG THÁI |`)
-      allOk = false
+      worst = 2
       continue
     }
-    if (!report(file, result, args)) allOk = false
+    worst = Math.max(worst, report(file, result, args))
   }
-  return bye(allOk ? 0 : 1)
+  return bye(worst)
 }
 
 if (process.argv[1]?.endsWith('check-parity.mjs')) main()
