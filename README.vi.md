@@ -179,6 +179,8 @@ chỗ hở **không trốn được**; nó không tự tìm ra chỗ hở.
 function onRemoveRow(id) { … }
 ```
 
+Một đoạn phục vụ nhiều dòng thì ghi đủ mọi mã: `// @parity: M5, M18, M19`.
+
 Rồi đối chiếu được **hai chiều**:
 
 ```bash

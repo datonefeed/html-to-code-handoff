@@ -846,3 +846,35 @@ test('bảng scan vừa sinh có sẵn dòng Người duyệt "(chưa duyệt)",
   const file = writeTemp('fresh.md', md)
   assert.equal(runCliFull(file, '--allow-todo', '--require-review').code, 1)
 })
+
+test('mã truy vết: một chú thích mang NHIỀU mã thì đọc đủ mọi mã', async () => {
+  /* `convert` tự viết `// @parity: M5, M18, M19`. Bản trước chỉ đọc mã đầu, nên `--trace` báo
+     M18, M19 "không có mã nào trong code" dù chúng nằm ngay đó - một người dùng thử tìm ra. */
+  const { parseTraceIds } = await import('../scripts/check-parity.mjs')
+  assert.deepEqual(parseTraceIds('// @parity: M5, M18,M19'), ['M5', 'M18', 'M19'])
+  assert.deepEqual(parseTraceIds('{/* @parity: BEH-7 */}'), ['BEH-7'])
+  assert.deepEqual(parseTraceIds('không có mã'), [])
+
+  const dir = codeDir({ 'src/c.js': '// @parity: M5, M18, M19\nexport const c = 1\n' })
+  const { codes } = scanTraceCodes(dir)
+  assert.deepEqual([...codes.keys()].sort(), ['M18', 'M19', 'M5'])
+})
+
+test('bảng 0 DONE: cổng mặc định vẫn qua nhưng NÓI RA (kể cả --quiet); --require-done thì ĐỎ', () => {
+  /* Một người dùng thử: bảng 0 DONE / 33 BLOCKED cho ra "Bảng dùng được", thoát 0, không một lời -
+     người chép parity-gate.yml vào CI thấy xanh trên một màn chưa có dòng nào được đối chiếu. */
+  const BLOCKED_ROW = '| M3 | c | | 3 | làm việc thứ ba rõ ràng | BLOCKED |'
+  const deviations = '| Mã | Lý do | Xử lý |\n|---|---|---|\n| M3 | chờ chạy kiểm | npm test |'
+  const file = writeTemp('blocked.md', table([BLOCKED_ROW], { deviations }))
+  const plain = runCliFull(file, '--quiet')
+  assert.equal(plain.code, 0, 'cổng mặc định không chặn BLOCKED - quyết định có chủ ý, ghi trong parity-gate.yml')
+  assert.match(plain.out, /chưa có dòng nào DONE/, '--quiet là đường CI: không được nuốt lời nhắc này')
+
+  const strict = runCliFull(file, '--require-done')
+  assert.equal(strict.code, 1)
+  assert.match(strict.out, /--require-done: còn 1 dòng chưa DONE/)
+
+  const done = writeTemp('done.md', table([DONE_ROW]))
+  assert.equal(runCliFull(done, '--require-done').code, 0)
+  assert.doesNotMatch(runCliFull(done).out, /chưa có dòng nào DONE/, 'có dòng DONE thì không nhắc')
+})

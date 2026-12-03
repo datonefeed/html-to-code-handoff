@@ -9,7 +9,7 @@ effort: high
 
 # Pha 3 - Chấm bằng một vai khác
 
-<!-- Gợi ý bước tiếp theo, tính sẵn lúc nạp skill. Rỗng = người dùng đã tắt. -->
+<!-- Gợi ý bước tiếp theo, tính sẵn lúc nạp skill. Không có lời gợi ý nào = người dùng đã tắt. -->
 !`node "${CLAUDE_PLUGIN_ROOT}/scripts/trio-hint.mjs" --next rules-to-tests --why "một lỗi lặp lại" --exit-zero`
 
 Agent tự chấm bài mình **luôn** nói đủ. Không phải vì nó nói dối - mà vì nó đang đọc lại ý định của
@@ -24,6 +24,11 @@ chính nó, không đọc code. Vì sao khoảng cách này là bắt buộc:
 > vừa đọc) chính đoạn code đang cần chấm. Không có khoá nào của Claude Code ép pha này đi qua vai
 > soát - chỉ có luật này. Một Pha 3 giả còn tệ hơn không có Pha 3, vì sau đó người ta tin là đã
 > soát rồi.
+
+**Gọi agent ở TIỀN CẢNH** - chờ nó trả lời ngay trong lượt này, đừng cho chạy nền. Quyền miễn hỏi của
+skill chỉ có hiệu lực trong lượt đã gọi skill; agent chạy nền trả kết quả ở lượt SAU, và lúc đó
+lệnh script ở bước cuối bị từ chối khi không ai duyệt (`claude -p`, CI). Một người dùng thử gặp
+đúng chuyện đó: bước `check-parity` cuối Pha 3 và lần `rule-lint` chạy lại đều không chạy được.
 
 ---
 
@@ -150,7 +155,8 @@ Dòng gợi ý đã được tính sẵn ở đầu skill này. **Chỉ in nó r
 hoặc khi đây là lần thứ ba bạn ghi nó vào cùng một bảng** - rồi dừng, đừng tự làm tiếp.
 
 Lỗi chỉ xảy ra một lần thì **đừng in**: một luật dựng từ một lần là một luật chưa đủ bằng chứng.
-Phần chèn ở đầu rỗng cũng **đừng in** - rỗng nghĩa là người dùng đã tắt gợi ý.
+Phần chèn ở đầu không có lời gợi ý nào (có khi chỉ còn một dòng hệ thống kiểu `Shell cwd was reset`)
+thì người dùng đã tắt gợi ý: **đừng in**, và cũng đừng nói là đã tắt.
 
 ---
 

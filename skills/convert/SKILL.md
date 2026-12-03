@@ -17,7 +17,10 @@ bạn đoán:
 
 !`node "${CLAUDE_PLUGIN_ROOT}/scripts/check-parity.mjs" "parity-$0.md" --allow-todo --allow-missing --require-review --exit-zero`
 
-- Có dòng **`LỖI … chưa được duyệt`** hoặc **`chưa có dòng | Người duyệt`**: DỪNG. Nhờ người duyệt
+- Có **bất kỳ dòng `LỖI` nào** ở phần chèn trên - chưa duyệt, sai hợp đồng, bảng hỏng: DỪNG, đừng
+  dựng trên một bảng mà công cụ đã nói là không đọc được. Phần chèn dùng `--exit-zero` nên nó luôn
+  "thoát 0" - đọc chữ `LỖI`, đừng nhìn mã thoát.
+- Riêng **`LỖI … chưa được duyệt`** hoặc **`chưa có dòng | Người duyệt`**: Nhờ người duyệt
   bảng ghi `<tên> - <YYYY-MM-DD>` vào dòng đó, rồi gọi lại lệnh này. Đừng tự ghi tên thay họ.
 - Không đọc được file: chưa có bảng. Quay lại `/html-to-code-handoff:scan <đường-dẫn-file-thiết-kế>`
   (ví dụ `design/$0.html`) - `scan` nhận **đường dẫn file**, không nhận tên màn.
@@ -47,13 +50,18 @@ Cách dựng dữ liệu mẫu đủ: [mock-coverage.md](../../references/mock-c
 Không viết bản thứ hai của một thành phần đã có; không gán màu, khoảng cách, cỡ chữ thẳng vào code.
 [code-quality.md](../../references/code-quality.md) · [design-tokens.md](../../references/design-tokens.md).
 
+Chú thích trong code và bài kiểm của dự án trỏ về **mã dòng của bảng** (`M12`), không trỏ về số hiệu
+luật của skill này ("luật 3", "luật 5") - người đọc dự án không có chỗ nào để tra các số đó.
+
 **5. Chưa CHẠY kiểm thì chưa được đánh `DONE`.**
 `DONE` nghĩa là "đã dựng **và đã đối chiếu**". Bài kiểm bạn viết, chưa chạy, chưa chứng minh gì - và
 một bài kiểm đỏ mà không ai chạy sẽ đi qua cả Pha 2 lẫn Pha 3, vì người chấm ở Pha 3 chỉ có quyền
 đọc. Một người dùng thử độc lập gặp đúng chuyện đó: 20 bài kiểm tự viết, bị từ chối quyền chạy cả
 4 lần, vẫn đánh `DONE` 33 dòng, và một bài đỏ lọt qua tới cuối.
 
-- Chạy lệnh kiểm của dự án sau khi dựng, **ghi nguyên văn lệnh và kết quả** vào báo cáo cuối.
+- Chạy lệnh kiểm của dự án sau khi dựng, **ghi nguyên văn lệnh và kết quả** vào báo cáo cuối. Số
+  liệu trong báo cáo (bao nhiêu file, bao nhiêu bài kiểm) phải **đếm**, không ước: một người dùng
+  thử thấy báo cáo ghi "6 file kiểm" trong khi có 8.
   Lệnh phải chạy được thật trên máy này - lệnh bạn ghi vào `package.json` cũng phải được chạy thử.
 - **Không chạy được** (bị từ chối quyền, thiếu môi trường): KHÔNG đánh `DONE` cho dòng mà bằng
   chứng duy nhất là bài kiểm đó. Đánh `BLOCKED`, ghi vào Danh sách lệch: mã dòng → "chờ chạy kiểm"

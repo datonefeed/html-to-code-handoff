@@ -13,6 +13,7 @@ không ai phải liệt kê bằng mắt nữa, và không đủ tốt để tha
 | Hành vi nằm trong file ngoài | `<script src="...">` | mở file đó và quét riêng |
 | Trạng thái chỉ có trong kiểu dáng | lớp css điều khiển ẩn hiện | đọc phần kiểu dáng |
 | Luật nằm trong chú thích bằng lời | "nhớ chặn nếu quá hạn" | đọc chú thích, đừng lướt |
+| Chữ hiển thị nằm trong chuỗi HTML mà hàm vẽ trả về | `render()` trả `'<p>Chỉ xem - bạn không có quyền…</p>'` | bộ dò chỉ bắt câu thông báo khi nó đi qua lời gọi `toast` / `notify` / `alert` / `confirm` / `message(`; đọc tay hàm vẽ và thêm dòng |
 
 ## Số dòng - tin tới đâu
 

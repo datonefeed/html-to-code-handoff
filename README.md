@@ -122,6 +122,8 @@ findable by running — that one is the point.
 function onRemoveRow(id) { … }
 ```
 
+One block serving several rows lists them all: `// @parity: M5, M18, M19`.
+
 Then both directions can be checked:
 
 ```bash

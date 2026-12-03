@@ -56,11 +56,13 @@ function parseArgs(argv) {
   let traceStrict = false
   let allowMissing = false
   let requireReview = false
+  let requireDone = false
   for (let n = 0; n < argv.length; n += 1) {
     const a = argv[n]
     if (a === '--allow-todo') allowTodo = true
     else if (a === '--allow-missing') allowMissing = true
     else if (a === '--require-review') requireReview = true
+    else if (a === '--require-done') requireDone = true
     else if (a === '--quiet') quiet = true
     else if (a === '--exit-zero') exitZero = true
     else if (a === '--trace') {
@@ -73,7 +75,7 @@ function parseArgs(argv) {
       }
     } else if (a === '--trace-strict') traceStrict = true
     else if (a === '--help' || a === '-h')
-      return { help: true, files, allowTodo, allowMissing, quiet, exitZero, trace, traceStrict, requireReview }
+      return { help: true, files, allowTodo, allowMissing, quiet, exitZero, trace, traceStrict, requireReview, requireDone }
     else if (a.startsWith('--')) {
       // Cờ gõ sai KHÔNG được bỏ qua im lặng: hai công cụ anh em đã từ chối cờ lạ,
       // và hai script cùng gói mà hai chuẩn xử lý đối số chính là "hai bản lệch nhau".
@@ -86,14 +88,14 @@ function parseArgs(argv) {
     console.log('--trace-strict cần đi kèm --trace <thư mục code>.')
     failExit(2)
   }
-  return { files, allowTodo, allowMissing, quiet, exitZero, trace, traceStrict, requireReview }
+  return { files, allowTodo, allowMissing, quiet, exitZero, trace, traceStrict, requireReview, requireDone }
 }
 
 const HELP = `check-parity.mjs - kiểm bảng đối chiếu đã điền
 
   node scripts/check-parity.mjs <parity.md> [...] [--allow-todo] [--allow-missing]
                                 [--quiet] [--exit-zero] [--trace <thư mục>] [--trace-strict]
-                                [--require-review]
+                                [--require-review] [--require-done]
 
   --allow-todo   không coi dòng TODO là lỗi (dùng khi đang làm dở)
   --allow-missing  không coi dòng MISSING là lỗi. MẶC ĐỊNH MISSING LÀM ĐỎ: nó nghĩa là
@@ -110,6 +112,8 @@ const HELP = `check-parity.mjs - kiểm bảng đối chiếu đã điền
                  mọi dòng - trước đó thì nó chỉ phạt người chưa kịp gắn.
   --require-review  LỖI khi bảng chưa có người duyệt (dòng | Người duyệt | <tên> - <ngày> |
                  trong bảng thông tin). Đây là điều kiện vào Pha 2 (skill convert).
+  --require-done LỖI khi còn dòng không phải DONE hay DIFF. Dùng khi cổng phải nghĩa là
+                 MÀN XONG, không chỉ "bảng không có lỗ".
 
   MÃ THOÁT: 0 bảng dùng được · 1 còn chỗ hở · 2 không đọc được file hay định dạng.`
 
@@ -362,6 +366,19 @@ const CODE_EXT = new Set([
 ])
 const SKIP_DIR = new Set(['node_modules', '.git', 'dist', 'build', 'coverage', '.next', 'out'])
 
+/**
+ * Mọi mã trong MỘT dòng: `@parity: M5` hoặc `@parity: M5, M18, M19`.
+ *
+ * Bản trước chỉ đọc mã ĐẦU. `convert` tự viết `// @parity: M5, M18, M19` khi một đoạn code phục vụ
+ * nhiều dòng bảng - một người dùng thử thấy `--trace` báo "M18, M19 không có mã nào trong code"
+ * trong khi chúng nằm ngay đó. Một công cụ truy vết đọc sai chú thích do chính bộ của nó sinh ra.
+ */
+export function parseTraceIds(line) {
+  const m = line.match(/@parity:\s*([A-Za-z]+-?\d+(?:\s*,\s*[A-Za-z]+-?\d+)*)/)
+  if (!m) return []
+  return m[1].split(',').map((s) => s.trim())
+}
+
 /** Quét một thư mục code, trả về mọi mã `@parity: <ID>` kèm chỗ tìm thấy. */
 export function scanTraceCodes(dir) {
   const found = new Map() // ID -> [{ file, line }]
@@ -403,11 +420,10 @@ export function scanTraceCodes(dir) {
         continue
       }
       text.split(/\r?\n/).forEach((line, i) => {
-        const m = line.match(/@parity:\s*([A-Za-z]+-?\d+)/)
-        if (!m) return
-        const id = m[1]
-        if (!found.has(id)) found.set(id, [])
-        found.get(id).push({ file: p, line: i + 1 })
+        for (const id of parseTraceIds(line)) {
+          if (!found.has(id)) found.set(id, [])
+          found.get(id).push({ file: p, line: i + 1 })
+        }
       })
     }
   }
@@ -443,7 +459,7 @@ export function compareTrace(rows, scan) {
   return { orphanCodes, untracedRows, scanError: null, filesRead: scan.filesRead ?? 0 }
 }
 
-function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStrict, requireReview }) {
+function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStrict, requireReview, requireDone }) {
   const hard = result.issues.filter((i) => i.level === 'error')
   const todoBlocks = !allowTodo && result.todo.length > 0
   const checklistOpen = result.checklist.total - result.checklist.ticked
@@ -481,8 +497,15 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
   const reviewed = isReviewed(result.reviewer)
   const reviewBlocks = Boolean(requireReview) && !reviewed
 
+  /* `--require-done`: cổng nghĩa là MÀN XONG - mọi dòng phải DONE hoặc DIFF (lệch đã được duyệt).
+     Mặc định cổng KHÔNG chặn BLOCKED (chặn người ta vì thứ họ đang chờ người khác trả lời là cổng sẽ
+     bị gỡ); cờ này dành cho ai muốn cổng khẳng định nhiều hơn "bảng không có lỗ". */
+  const notDone = result.rows.filter((r) => r.status !== 'DONE' && r.status !== 'DIFF')
+  const doneBlocks = Boolean(requireDone) && notDone.length > 0
+
   const ok =
-    hard.length === 0 && !todoBlocks && !missingBlocks && contract.ok && !traceBlocks && !reviewBlocks
+    hard.length === 0 && !todoBlocks && !missingBlocks && contract.ok && !traceBlocks && !reviewBlocks &&
+    !doneBlocks
 
   /*
    * Sai hợp đồng thì DỪNG TRƯỚC KHI in bất kỳ con số nào. Bản trước in "57 dòng: DONE 0 · …" rồi
@@ -508,6 +531,23 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
   }
 
   if (contract.level === 'nhac') console.log(`  NHẮC ${contract.message}`)
+
+  if (doneBlocks) {
+    console.log(
+      `  LỖI  --require-done: còn ${notDone.length} dòng chưa DONE ` +
+        `(BLOCKED ${result.counts.BLOCKED} · TODO ${result.counts.TODO} · MISSING ${result.counts.MISSING})`
+    )
+  }
+
+  /* 0 dòng DONE: in RA, kể cả --quiet. Một bảng hợp lệ mà chưa có dòng nào được đối chiếu vẫn đi qua
+     cổng mặc định - một người dùng thử thấy bảng 0 DONE / 33 BLOCKED cho ra "Bảng dùng được", thoát 0.
+     Không chặn (đó là quyết định của cổng mặc định), nhưng không được im. */
+  if (result.rows.length > 0 && result.counts.DONE === 0 && !doneBlocks) {
+    console.log(
+      `  NHẮC chưa có dòng nào DONE (${result.rows.length} dòng) - bảng không có lỗ, nhưng màn chưa có gì ` +
+        'được đối chiếu. Muốn cổng nghĩa là màn đã xong thì thêm --require-done'
+    )
+  }
 
   if (reviewBlocks) {
     console.log(
@@ -586,7 +626,7 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
        lệ - nhưng màn thì chưa xong, và hai câu đó rất dễ bị đọc nhầm thành một. */
     const parts = []
     if (result.counts.DIFF + result.counts.BLOCKED > 0) {
-      parts.push(`còn ${result.counts.DIFF + result.counts.BLOCKED} dòng chờ người quyết`)
+      parts.push(`còn ${result.counts.DIFF} dòng lệch có chủ ý, ${result.counts.BLOCKED} dòng BLOCKED đang chờ`)
     }
     if (result.missing.length > 0) parts.push(`${result.missing.length} dòng phải sửa`)
     if (checklistOpen > 0) parts.push(`${checklistOpen} state chưa xem`)

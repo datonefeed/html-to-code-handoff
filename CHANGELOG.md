@@ -186,6 +186,24 @@ phần dưới đây là những lỗi kiểm lại trên code hiện tại thì
   sẵn. Câu cũ "mọi bước chỉ đọc chạy trong `-p` như tương tác" là sai.
 - `trio-hint.mjs`: chú thích còn ghi "một dòng" - sửa thành một lời hai dòng.
 
+### Sửa sau lượt dùng thử lần 4 (cùng ngày, chạy mù bằng `claude -p`)
+
+- **`--trace` đọc đủ mọi mã trong `// @parity: M5, M18, M19`.** Bản trước chỉ đọc mã đầu, nên báo
+  "M18, M19 không có mã nào trong code" trên chính chú thích `convert` tự viết.
+- **Bảng 0 `DONE`**: cổng mặc định vẫn qua (không chặn `BLOCKED` là quyết định có chủ ý) nhưng nay
+  in NHẮC, kể cả `--quiet`. Cờ mới `--require-done` cho cổng nghĩa là "màn đã xong";
+  `templates/parity-gate.yml` chỉ cách dùng.
+- `scan` khai quyền chạy `check-parity` mà nó bảo chạy, và ghi lệnh đó ra thành một dòng thật.
+- `convert`: gặp bất kỳ dòng `LỖI` nào ở phần chèn đầu skill thì dừng; số liệu trong báo cáo phải
+  đếm; không ghi số hiệu luật của skill vào code dự án.
+- `references/limitations.md`: chữ hiển thị nằm trong chuỗi HTML mà hàm vẽ trả về - bộ dò bỏ sót.
+- **Gọi agent ở TIỀN CẢNH.** Quyền miễn hỏi của skill chỉ có hiệu lực trong lượt đã gọi skill;
+  agent chạy nền trả kết quả ở lượt sau, và script ở bước cuối bị từ chối khi chạy `claude -p` -
+  lượt thử gặp ở `check-parity` cuối Pha 3 và `rule-lint` sau `rule-breaker`. Năm skill giao việc
+  cho agent đều dặn; bộ kiểm dùng chung v12 canh.
+- Gợi ý chéo: "(nếu chưa cài: …)" thay cho "(chưa cài: …)" - lệnh cài chỉ dành cho ai chưa cài.
+  Phần chèn "không có lời gợi ý nào" mới là đã tắt (Claude Code có thể nối thêm dòng hệ thống).
+
 ## [0.2.0] - 2026-12-02
 
 Đóng gói lại thành **plugin Claude Code**. Mỗi chức năng thành một lệnh riêng, thay cho một file

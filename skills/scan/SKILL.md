@@ -5,7 +5,7 @@ when_to_use: Gõ tay khi bắt đầu chuyển một màn. Skill này GHI FILE n
 argument-hint: "<file-thiết-kế.html>"
 arguments: design
 disable-model-invocation: true
-allowed-tools: Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/scan-design.mjs" *) Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/read-doc.mjs" *)
+allowed-tools: Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/scan-design.mjs" *) Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/check-parity.mjs" *) Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/read-doc.mjs" *)
 effort: low
 ---
 
@@ -59,6 +59,12 @@ Nhưng `TODO` là chỗ **đỗ tạm**, không phải chỗ đến:
 | đang ở Pha 1 | "đang chờ người trả lời câu hỏi tôi ghi ở đây" | chạy với `--allow-todo` |
 | trước khi coi màn là xong | **không được còn dòng nào** | `TODO` là đỏ |
 
+Điền xong thì kiểm khuôn bảng (TODO chưa tính là lỗi ở pha này):
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/check-parity.mjs" parity-<tên-file-thiết-kế>.md --allow-todo
+```
+
 Câu hỏi có câu trả lời rồi thì dòng đó đổi sang trạng thái thật. Câu hỏi **chưa có** câu trả lời mà
 vẫn phải dựng tiếp thì đổi sang `BLOCKED` và ghi vào Danh sách lệch - `BLOCKED` nói "đang chờ
 người khác", còn `TODO` chỉ nói "chưa ai đụng tới".
@@ -70,7 +76,8 @@ theo, và lúc đó sửa đắt gấp nhiều lần.
 
 Người duyệt xong thì **chính họ** ghi `<tên> - <YYYY-MM-DD>` vào dòng `| Người duyệt | (chưa duyệt) |`
 ở đầu bảng. Pha 2 kiểm dòng đó bằng script (`check-parity --require-review`) và không chạy khi nó
-còn `(chưa duyệt)`. Đừng tự ghi tên thay người duyệt - làm thế là tự chấm bài mình.
+còn `(chưa duyệt)`. Đừng tự ghi tên thay người duyệt - làm thế là tự chấm bài mình. Làm một mình thì **bạn** là người
+duyệt: đọc lại cả bảng như người khác viết, rồi mới ghi tên mình.
 
 ---
 

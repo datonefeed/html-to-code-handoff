@@ -52,7 +52,10 @@ jobs:
           fi
           echo "Tìm thấy ${#files[@]} bảng: ${files[*]}"
 
-      # Cổng chính. MISSING và TODO làm đỏ; DIFF / BLOCKED chỉ in ra.
+      # Cổng chính. MISSING và TODO làm đỏ; DIFF / BLOCKED chỉ in ra. Cổng này nghĩa là "bảng không
+      # có lỗ", KHÔNG nghĩa là "màn đã xong": một bảng chưa có dòng nào DONE vẫn qua (công cụ in NHẮC).
+      # Muốn cổng nghĩa là MÀN XONG - mọi dòng DONE hoặc DIFF đã duyệt - thì thêm --require-done:
+      #   run: node scripts/check-parity.mjs parity-*.md --require-done
       - name: Bảng đối chiếu không còn chỗ thiếu
         run: node scripts/check-parity.mjs parity-*.md
 
