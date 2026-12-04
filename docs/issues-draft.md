@@ -38,8 +38,9 @@ nhiều, bỏ chọn được, và trạng thái "chưa chọn gì" khác với 
 trong thư mục nguồn; lần sau bị từ chối với một câu lạc đề về `sources.json` (known-issues K16).
 
 **Đạt khi:**
-- `--to` trùng hoặc nằm trong `--from` (và ngược lại) → thoát 1, câu báo nói rõ hai thư mục phải rời nhau;
-- có bài kiểm cho cả hai chiều, và bài kiểm đỏ khi bỏ phần mới;
+- `--to` trùng với `--from`, `--to` nằm trong `--from`, hoặc `--from` nằm trong `--to` → thoát 1, câu báo có cụm
+  "phải rời nhau" và nêu hai đường dẫn;
+- có bài kiểm cho cả ba ca trên, và bài kiểm đỏ khi bỏ phần mới;
 - dòng K16 trong `docs/known-issues.md` được gỡ.
 
 ---
