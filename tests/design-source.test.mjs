@@ -349,6 +349,33 @@ test('sổ của gói bị hỏng khuôn (mất khoá v, sources không phải m
   rmSync(f.dir, { recursive: true, force: true })
 })
 
+test('sổ chỉ còn "v" / khoá sai hoa thường → vẫn là sổ của gói, bảng NHẮC; sổ có BOM vẫn đọc được', () => {
+  // Kiểm độc lập M1 lượt 2 (toàn nhánh): {"v":1}, {"v":1,"Sources":[]} bị coi là file khác của dự án - bảng không
+  // NHẮC, trong khi import / verify coi chính file đó là sổ hỏng.
+  const f = fixture()
+  runImport({ from: f.from, to: f.to, source: 's', expect: f.expect, force: false })
+  const good = readFileSync(join(f.to, SOURCES_FILE), 'utf8')
+  for (const broken of ['{"v":1}', '{"v":1,"Sources":[]}', '{"v":1,"source":[]}']) {
+    writeFileSync(join(f.to, SOURCES_FILE), broken, 'utf8')
+    assert.match(scanTo(join(f.to, 'project', 'A.html'), join(f.dir, 'b.md')).table, /sai khuôn/, broken)
+  }
+  // BOM (Notepad, PowerShell 5.1): sổ đúng thì không được NHẮC oan "sổ hỏng".
+  writeFileSync(join(f.to, SOURCES_FILE), String.fromCharCode(0xfeff) + good, 'utf8')
+  assert.doesNotMatch(scanTo(join(f.to, 'project', 'A.html'), join(f.dir, 'bom.md')).table, /nguồn thiết kế chưa chắc đủ/)
+  assert.equal(runVerify({ to: f.to }).code, 0, 'verify cũng đọc được sổ có BOM')
+  rmSync(f.dir, { recursive: true, force: true })
+})
+
+test('sources.json lồng HAI cấp trong nguồn cũng bị từ chối', () => {
+  const f = fixture()
+  mkdirSync(join(f.from, 'a', 'b'), { recursive: true })
+  writeFileSync(join(f.from, 'a', 'b', 'sources.json'), '{"v":1,"sources":[]}', 'utf8')
+  const r = runImport({ from: f.from, to: f.to, source: 's', expect: [], force: true })
+  assert.equal(r.code, 1)
+  assert.match(r.lines.join(' '), /a\/b\/sources\.json/)
+  rmSync(f.dir, { recursive: true, force: true })
+})
+
 /* Luật "không link artifact có id trong repo" nằm ở bộ kiểm dùng chung (tests/lib/skill-suite.mjs). */
 
 /*

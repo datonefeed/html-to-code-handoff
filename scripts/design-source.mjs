@@ -42,6 +42,11 @@ export function isArtifactLink(s) {
   return typeof s === 'string' && /^https?:\/\/claude\.ai\/(?:code\/)?artifact\/[A-Za-z0-9_-]+/.test(s.trim())
 }
 
+/** Đọc sổ nguồn: bỏ BOM (Notepad, PowerShell 5.1 ghi kèm) rồi mới parse - ba chỗ đọc dùng chung một cách. */
+function readBook(p) {
+  return JSON.parse(readFileSync(p, 'utf8').replace(/^\uFEFF/, ''))
+}
+
 export function sha256(buf) {
   return createHash('sha256').update(buf).digest('hex')
 }
@@ -197,7 +202,7 @@ export function runImport({ from, to, source, expect, force }) {
   let book = { v: SOURCES_VERSION, sources: [] }
   if (existsSync(sourcesPath)) {
     try {
-      book = JSON.parse(readFileSync(sourcesPath, 'utf8'))
+      book = readBook(sourcesPath)
       if (!Array.isArray(book.sources)) throw new Error('thiếu mảng "sources"')
     } catch (err) {
       return {
@@ -255,7 +260,7 @@ export function runVerify({ to }) {
   if (!existsSync(sourcesPath)) return { code: 1, lines: [`Chưa có ${sourcesPath} - chưa tải nguồn nào bằng lệnh import.`] }
   let book
   try {
-    book = JSON.parse(readFileSync(sourcesPath, 'utf8'))
+    book = readBook(sourcesPath)
     if (!Array.isArray(book.sources)) throw new Error('thiếu mảng "sources"')
   } catch (err) {
     return { code: 1, lines: [`${sourcesPath} hỏng: ${err.message}`] }
@@ -326,16 +331,16 @@ export function designProvenance(fileArg) {
       const rel = relative(dir, file).split(sep).join('/')
       let parsed
       try {
-        parsed = JSON.parse(readFileSync(book, 'utf8'))
+        parsed = readBook(book)
       } catch (err) {
         return { book, rel, problem: `sổ nguồn ${SOURCES_FILE} hỏng (${err.message}) - không biết file này đã đối chiếu chưa` }
       }
       /*
-       * Có khoá `sources` mà sai khuôn (thiếu `v`, `sources` không phải mảng): là sổ của gói đã HỎNG -
+       * Có khoá `v` hoặc `sources` mà sai khuôn (thiếu `v`, `sources` không phải mảng): là sổ của gói đã HỎNG -
        * phải NHẮC, không được coi là file khác rồi đi tiếp (kiểm độc lập M1 toàn nhánh: xoá `v` khỏi sổ
        * là bảng mất câu NHẮC). Không có khoá `sources`: một `sources.json` khác của dự án - bỏ qua, đi tiếp lên.
        */
-      const looksOurs = parsed && typeof parsed === 'object' && !Array.isArray(parsed) && 'sources' in parsed
+      const looksOurs = parsed && typeof parsed === 'object' && !Array.isArray(parsed) && ('v' in parsed || 'sources' in parsed)
       if (looksOurs && (typeof parsed.v !== 'number' || !Array.isArray(parsed.sources))) {
         return { book, rel, problem: `sổ nguồn ${SOURCES_FILE} sai khuôn (thiếu "v" hoặc "sources" không phải mảng) - không biết file này đã đối chiếu chưa` }
       }
