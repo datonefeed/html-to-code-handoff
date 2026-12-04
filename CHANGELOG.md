@@ -18,7 +18,8 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/), đánh số theo 
 - **Bảng đối chiếu không bao giờ dựng từ dữ liệu thiếu mà không báo:** `scan-design` tra sổ
   `design/sources.json` của file đang quét; file chưa đối chiếu mã băm, đã đổi sau khi tải, không có trong
   sổ, hay sổ hỏng → câu NHẮC nằm ngay ở đầu bảng sinh ra (bảng vẫn qua `check-parity`). `sources.json`
-  khác khuôn của gói (file khác của dự án) bị bỏ qua.
+  khác khuôn của gói (file khác của dự án) bị bỏ qua. Sổ được tìm từ đường dẫn tuyệt đối, đi lên tới gốc ổ đĩa (kiểm độc lập:
+  đường dẫn trần `A.html` gọi từ trong thư mục của file, hay sổ xa hơn 8 cấp, từng làm mất câu NHẮC).
 - **`scripts/design-source.mjs`**: `import` chép nguyên byte từ thư mục công cụ đã lưu vào `design/`,
   đối chiếu mã băm nguồn báo (`--expect`; lệch một file là không chép gì; thiếu mã băm thì nói rõ "chưa
   đối chiếu"), không ghi đè im lặng file đã sửa tay (cần `--force`), ghi `design/sources.json` -

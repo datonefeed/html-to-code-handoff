@@ -56,6 +56,10 @@ sau khi tự chạy bài kiểm thì `--trace` nhắc từng dòng chưa có mã
   lỗi thay vì báo "sổ hỏng"; `--to ""` ghi vào thư mục đang đứng; tên file khác dạng Unicode (NFC / NFD)
   đỏ nhưng câu báo in hai tên trông y hệt.
 
+- **K20 (nhẹ).** `scan-design` báo "không có trong sổ nguồn" khi đường dẫn khác hoa / thường trên Windows
+  (nhắc oan, không xanh giả). **Bộ kiểm của người đóng góp:**
+  bộ kiểm dùng chung "không link artifact có id" không bắt: file UTF-16, host viết hoa (`Claude.ai`), link
+  trong JSON có `/` thoát, link mã hoá phần trăm (`%2F`). Chỉ là lưới an toàn cho dán nhầm thông thường.
 - **K19 (thử nghiệm).** Đường `scan <link thiết kế>` dựa vào hành vi quan sát được, chưa có trong tài liệu
   chính thức (công cụ đọc artifact lưu file ra đĩa và báo mã băm) - có thể đổi mà không báo. Hỏng thì hỏng
   ồn: dừng, hoặc "chưa đối chiếu" ghi ngay trong bảng. *Đường bảo đảm:* tải file gốc. Xem

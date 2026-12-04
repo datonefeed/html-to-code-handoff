@@ -28,7 +28,7 @@
  */
 import { createHash } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
-import { dirname, join, relative, sep } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export const SOURCES_FILE = 'sources.json'
@@ -307,9 +307,15 @@ export function runVerify({ to }) {
  * Trả về null khi không có sổ nào phía trên (file người dùng tự đặt - không có gì để đối chiếu),
  * hoặc { book, rel, problem } với problem = null khi file đã đối chiếu và chưa đổi.
  */
-export function designProvenance(file, maxUp = 8) {
+export function designProvenance(fileArg) {
+  /*
+   * Đường dẫn TUYỆT ĐỐI, và đi lên tới gốc ổ đĩa - không giới hạn số cấp. Kiểm độc lập M1 (lượt 2):
+   * đường dẫn trần `A.html` cho dirname '.', vòng lặp dừng ngay; sổ xa hơn 8 cấp cũng bị bỏ qua - cả
+   * hai ca bảng sinh ra KHÔNG có câu NHẮC trong khi file chưa đối chiếu.
+   */
+  const file = resolve(fileArg)
   let dir = dirname(file)
-  for (let i = 0; i <= maxUp; i += 1) {
+  for (;;) {
     const book = join(dir, SOURCES_FILE)
     if (existsSync(book)) {
       const rel = relative(dir, file).split(sep).join('/')

@@ -294,6 +294,33 @@ test('scan-design: không có sổ, hoặc sources.json KHÁC khuôn của gói 
   rmSync(f.dir, { recursive: true, force: true })
 })
 
+test('scan-design gọi bằng đường dẫn TRẦN / ./ từ trong thư mục của file vẫn tìm ra sổ → có NHẮC', () => {
+  // Kiểm độc lập M1 lượt 2, lỗi nặng: dirname('A.html') = '.', vòng tìm sổ dừng ngay, bảng không có NHẮC.
+  const f = fixture()
+  runImport({ from: f.from, to: f.to, source: 's', expect: [], force: false })
+  const cwd = join(f.to, 'project')
+  for (const arg of ['A.html', './A.html']) {
+    const out = join(f.dir, 'bare.md')
+    const r = spawnSync(process.execPath, [SCAN, arg, '--out', out], { cwd, encoding: 'utf8' })
+    assert.equal(r.status, 0, r.stderr)
+    assert.match(readFileSync(out, 'utf8'), /nguồn thiết kế chưa chắc đủ/, arg)
+  }
+  const j = spawnSync(process.execPath, [SCAN, 'A.html', '--json'], { cwd, encoding: 'utf8' })
+  assert.match(JSON.parse(j.stdout).sourceWarning ?? '', /CHƯA đối chiếu/, '--json cũng phải mang cảnh báo')
+  rmSync(f.dir, { recursive: true, force: true })
+})
+
+test('sổ nguồn nằm xa nhiều cấp (hơn 8) vẫn được tìm ra', () => {
+  const f = fixture()
+  const deep = join(f.from, 'project', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i')
+  mkdirSync(deep, { recursive: true })
+  writeFileSync(join(deep, 'D.html'), '<title>D</title><button onclick="x()">Gửi</button>', 'utf8')
+  runImport({ from: f.from, to: f.to, source: 's', expect: [], force: false })
+  const file = join(f.to, 'project', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'D.html')
+  assert.match(scanTo(file, join(f.dir, 'deep.md')).table, /nguồn thiết kế chưa chắc đủ/)
+  rmSync(f.dir, { recursive: true, force: true })
+})
+
 /* Luật "không link artifact có id trong repo" nằm ở bộ kiểm dùng chung (tests/lib/skill-suite.mjs). */
 
 /*
