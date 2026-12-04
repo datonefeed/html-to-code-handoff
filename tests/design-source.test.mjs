@@ -244,6 +244,57 @@ test('scan-design nhận thư mục: liệt kê từng màn .html, không quét 
 })
 
 /*
+ * Ngoại lệ 3.7 (docs/decisions/0005): đường link là THỬ NGHIỆM, với điều kiện KHÔNG BAO GIỜ tạo bảng
+ * đối chiếu từ dữ liệu thiếu mà không báo. Chốt ở script: scan-design ghi câu NHẮC vào chính bảng.
+ */
+const CHECK = join(ROOT, 'scripts', 'check-parity.mjs')
+function scanTo(file, out) {
+  const r = spawnSync(process.execPath, [SCAN, file, '--out', out], { encoding: 'utf8' })
+  return { ...r, table: existsSync(out) ? readFileSync(out, 'utf8') : '' }
+}
+
+test('scan-design: file CHƯA đối chiếu mã băm → câu NHẮC nằm ngay trong bảng, bảng vẫn dùng được', () => {
+  const f = fixture()
+  // A.html có một nút → bảng có dòng; để A là file CHƯA đối chiếu.
+  const partial = f.expect.filter((e) => e.path !== 'project/A.html')
+  runImport({ from: f.from, to: f.to, source: 's', expect: partial, force: false })
+  const bad = scanTo(join(f.to, 'project', 'A.html'), join(f.dir, 'parity-A.md'))
+  assert.equal(bad.status, 0)
+  assert.match(bad.table, /NHẮC - nguồn thiết kế chưa chắc đủ:\*\* file lúc tải CHƯA đối chiếu/)
+  assert.match(bad.stderr, /Câu này đã ghi vào đầu bảng/)
+  const chk = spawnSync(process.execPath, [CHECK, join(f.dir, 'parity-A.md'), '--allow-todo'], { encoding: 'utf8' })
+  assert.equal(chk.status, 0, 'dòng NHẮC không được làm hỏng bảng: ' + chk.stdout + chk.stderr)
+  const good = scanTo(join(f.to, 'project', 'B.html'), join(f.dir, 'parity-B.md'))
+  assert.doesNotMatch(good.table, /nguồn thiết kế chưa chắc đủ/, 'file đã đối chiếu thì không nhắc')
+  rmSync(f.dir, { recursive: true, force: true })
+})
+
+test('scan-design: file đã đổi sau khi tải / không có trong sổ / sổ hỏng → NHẮC trong bảng', () => {
+  const f = fixture()
+  runImport({ from: f.from, to: f.to, source: 's', expect: f.expect, force: false })
+  writeFileSync(join(f.to, 'project', 'A.html'), '<title>A sửa dở</title>\n', 'utf8')
+  assert.match(scanTo(join(f.to, 'project', 'A.html'), join(f.dir, 'p1.md')).table, /đã ĐỔI so với lúc tải/)
+  writeFileSync(join(f.to, 'project', 'C.html'), '<title>C</title>\n', 'utf8')
+  assert.match(scanTo(join(f.to, 'project', 'C.html'), join(f.dir, 'p2.md')).table, /không có trong sổ nguồn/)
+  writeFileSync(join(f.to, SOURCES_FILE), '{ hỏng', 'utf8')
+  assert.match(scanTo(join(f.to, 'project', 'B.html'), join(f.dir, 'p3.md')).table, /sổ nguồn sources\.json hỏng/)
+  rmSync(f.dir, { recursive: true, force: true })
+})
+
+test('scan-design: không có sổ, hoặc sources.json KHÁC khuôn của gói → không nhắc nhầm', () => {
+  const f = fixture()
+  const plain = scanTo(join(f.from, 'project', 'A.html'), join(f.dir, 'p0.md'))
+  assert.doesNotMatch(plain.table, /nguồn thiết kế chưa chắc đủ/)
+  writeFileSync(join(f.from, SOURCES_FILE), '{"name":"cấu hình khác của dự án","items":[1,2]}', 'utf8')
+  const other = scanTo(join(f.from, 'project', 'A.html'), join(f.dir, 'p4.md'))
+  // Đòi CÓ bảng thật: "không có câu NHẮC" mà không có bảng (script văng lỗi) thì cũng qua - đột biến đã lọt.
+  assert.equal(other.status, 0, other.stderr)
+  assert.match(other.table, /^# Bảng đối chiếu/)
+  assert.doesNotMatch(other.table, /nguồn thiết kế chưa chắc đủ/)
+  rmSync(f.dir, { recursive: true, force: true })
+})
+
+/*
  * PLAN công khai: không link artifact nào trong repo, kể cả ví dụ, benchmark, bài kiểm. Mẫu dưới
  * bắt link CÓ id (đoạn đường dẫn sau `artifact/` dài từ 8 ký tự); chữ trơn "claude.ai/code/artifact"
  * để mô tả dạng link thì không bị bắt.

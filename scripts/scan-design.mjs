@@ -27,7 +27,7 @@
 
 import { readFileSync, writeFileSync, existsSync, readdirSync, statSync } from 'node:fs'
 import { basename, relative, resolve, isAbsolute, join, sep } from 'node:path'
-import { isArtifactLink } from './design-source.mjs'
+import { isArtifactLink, designProvenance } from './design-source.mjs'
 
 /* Lấy từ check-parity.mjs, KHÔNG chép lại chuỗi. Hai bản chép tay của cùng một hằng số là đúng
    thứ gói này viết ra để chống: bên sinh và bên đọc lệch nhau thì không có gì hỏng ngay, nó chỉ
@@ -608,10 +608,17 @@ function escapeCell(s) {
   return String(s ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ')
 }
 
-export function toMarkdown(result, sourceName) {
+export function toMarkdown(result, sourceName, { sourceWarning = null } = {}) {
   const L = []
   L.push(`# Bảng đối chiếu - ${sourceName}`)
   L.push('')
+  /* Nguồn thiết kế có vấn đề (chưa đối chiếu mã băm, đã đổi, không có trong sổ) thì câu NHẮC nằm
+     NGAY TRONG bảng - bảng không bao giờ được trông như dựng từ dữ liệu đủ khi dữ liệu chưa chắc đủ. */
+  if (sourceWarning) {
+    L.push(`> **NHẮC - nguồn thiết kế chưa chắc đủ:** ${sourceWarning}. Đối chiếu lại file thiết kế với nguồn`)
+    L.push(`> (\`design-source.mjs verify\`, hoặc tải file gốc) trước khi tin các dòng dưới.`)
+    L.push('')
+  }
   L.push(`> KHUNG do \`scan-design.mjs\` sinh. Mỗi dòng phải có Trạng thái trước khi coi màn là xong.`)
   L.push(
     `> Năm trạng thái: \`DONE\` đã dựng và đã đối chiếu · \`MISSING\` code thiếu hoặc làm khác thiết kế, ` +
@@ -777,10 +784,14 @@ function main() {
   }
 
   const result = scanDesign(html, { prefix: args.prefix })
+  const prov = designProvenance(args.file)
+  const sourceWarning = prov?.problem ?? null
+  if (sourceWarning) result.sourceWarning = sourceWarning
 
   const text = args.json
     ? JSON.stringify(result, null, 2) + '\n'
-    : toMarkdown(result, sourceLabel(args.file))
+    : toMarkdown(result, sourceLabel(args.file), { sourceWarning })
+  if (sourceWarning) say(`NHẮC - nguồn thiết kế chưa chắc đủ: ${sourceWarning}. Câu này đã ghi vào đầu bảng.`)
 
   const outPath = args.out ?? (args.outAuto ? autoOutName(args.file) : null)
 

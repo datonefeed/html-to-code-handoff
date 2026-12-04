@@ -17,10 +17,11 @@ Kết quả quét `$0`:
 
 ---
 
-## Nguồn là link thiết kế (nút bàn giao dán link vào lời nhắn)
+## Nguồn là link thiết kế (nút bàn giao dán link vào lời nhắn) - đường THỬ NGHIỆM
 
-Kết quả ở trên báo "Đây là link thiết kế" thì chưa có bảng nào - script không tải link. Làm đủ bốn
-bước, theo thứ tự:
+Kết quả ở trên báo "Đây là link thiết kế" thì chưa có bảng nào - script không tải link. Đường này là
+**thử nghiệm**: nó dựa vào việc công cụ đọc lưu file ra đĩa và báo mã băm - quan sát được, chưa có trong
+tài liệu chính thức. Đường **bảo đảm** vẫn là file gốc của thiết kế. Làm đủ bốn bước, theo thứ tự:
 
 1. **Đọc file của thiết kế từ link bằng Claude Code** - đưa đúng link đó cho công cụ đọc artifact
    mà phiên này có. Lấy **danh sách file** kèm **mã băm** từng file nếu công cụ báo. Một link là cả
@@ -41,7 +42,9 @@ bước, theo thứ tự:
    không được báo "đã tải đủ". Script ghi `design/sources.json` (nguồn + mã băm từng file) - lần sau
    chạy `design-source.mjs verify` để biết file nào đã đổi so với lúc tải, không cần dán lại link.
 4. **Quét từng màn** bằng các lệnh script in ra ở bước 3 (mỗi màn một bảng), rồi làm tiếp phần
-   "Việc của bạn bây giờ" dưới đây cho từng bảng.
+   "Việc của bạn bây giờ" dưới đây cho từng bảng. Script in "NHẮC - nguồn thiết kế chưa chắc đủ" thì
+   câu đó đã nằm ở đầu bảng: **giữ nguyên nó**, và nói lại với người dùng - bảng dựng từ file chưa đối
+   chiếu không được trình bày như bảng đủ.
 
 **Không đọc được link** (công cụ báo không tìm thấy / không có quyền): đừng đoán vì sao - câu trả
 lời giống hệt nhau cho id sai, người đọc khác tổ chức với người tạo, và thiết kế chưa được chia sẻ.

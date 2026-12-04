@@ -186,6 +186,19 @@ does not depend on any design tool's MCP server, and nothing in it calls the net
 a `claude.ai` artifact link to a public repo: it only opens for members of the organization it was
 shared with.
 
+**Two ways in - one guaranteed, one experimental.**
+
+- **Guaranteed: the original files.** Download the design's original files (or the project archive)
+  into your repo and run `/html-to-code-handoff:scan <file.html>` on each screen.
+- **Experimental: the design link.** `/html-to-code-handoff:scan <link>` asks Claude Code to read the
+  design from the link, save the files as they are, and import them into `design/` with
+  `scripts/design-source.mjs`, which checks each file against the hash the source reports and records
+  `design/sources.json`. The official docs say Claude can read a shared artifact from its URL; that the
+  reading tool **saves files to disk and reports hashes** is observed behaviour, not documented - see
+  [decision 0005](docs/decisions/0005-ngoai-le-duong-link-thiet-ke.md). When it cannot save files, the
+  skill stops and points you to the original files. When there is no hash, the import says
+  "not checked", and every parity table built from such a file carries that warning at the top.
+
 ## What the hook does, and how to turn it off
 
 One hook, on `Stop`. It checks whether a parity table in the working directory still has unfinished

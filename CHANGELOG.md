@@ -13,6 +13,12 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/), đánh số theo 
   Tài liệu chính thức chỉ nói "đưa link cho Claude đọc" (F57). Việc công cụ đọc **lưu được file ra đĩa
   và báo mã băm** là quan sát trên bản Claude Code đã thử, chưa có trong tài liệu: công cụ không báo
   mã băm thì script nói rõ "chưa đối chiếu"; không lưu được ra đĩa thì skill dừng, hướng dẫn tải file gốc.
+  Vì vậy đường link là **thử nghiệm** ([quyết định 0005](docs/decisions/0005-ngoai-le-duong-link-thiet-ke.md),
+  known-issues K19); đường **bảo đảm** là file gốc - README ghi rõ cả hai.
+- **Bảng đối chiếu không bao giờ dựng từ dữ liệu thiếu mà không báo:** `scan-design` tra sổ
+  `design/sources.json` của file đang quét; file chưa đối chiếu mã băm, đã đổi sau khi tải, không có trong
+  sổ, hay sổ hỏng → câu NHẮC nằm ngay ở đầu bảng sinh ra (bảng vẫn qua `check-parity`). `sources.json`
+  khác khuôn của gói (file khác của dự án) bị bỏ qua.
 - **`scripts/design-source.mjs`**: `import` chép nguyên byte từ thư mục công cụ đã lưu vào `design/`,
   đối chiếu mã băm nguồn báo (`--expect`; lệch một file là không chép gì; thiếu mã băm thì nói rõ "chưa
   đối chiếu"), không ghi đè im lặng file đã sửa tay (cần `--force`), ghi `design/sources.json` -

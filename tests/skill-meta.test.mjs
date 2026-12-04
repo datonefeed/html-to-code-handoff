@@ -29,7 +29,7 @@ registerSkillMetaTests({
   writesFiles: ['scan', 'convert'],
   agents: ['parity-auditor'],
   readOnlyAgents: ['parity-auditor'],
-  sharedVocabulary: [['scripts/scan-design.mjs', ['DONE', 'MISSING', 'DIFF', 'BLOCKED', 'TODO']], ['skills/method/SKILL.md', ['DONE', 'MISSING', 'DIFF', 'BLOCKED', 'TODO']], ['skills/review/SKILL.md', ['đã có thì KHÔNG chép đè mẫu lên']]],
+  sharedVocabulary: [['scripts/scan-design.mjs', ['DONE', 'MISSING', 'DIFF', 'BLOCKED', 'TODO']], ['skills/method/SKILL.md', ['DONE', 'MISSING', 'DIFF', 'BLOCKED', 'TODO']], ['skills/review/SKILL.md', ['đã có thì KHÔNG chép đè mẫu lên']], ['skills/scan/SKILL.md', ['đường THỬ NGHIỆM', 'KHÔNG lưu được ra đĩa thì dừng', 'bạn phải nói lại câu đó với người dùng', 'giữ nguyên nó']]],
   hookFixtures: [
     { name: 'thư mục trống - hook phải IM', files: { 'README.md': '# trống\n' }, mustBeQuiet: true },
     {

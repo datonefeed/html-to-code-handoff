@@ -123,6 +123,18 @@ Tôi vừa nhận thiết kế màn danh sách đơn hàng, dựng sang React sa
 
 Câu cuối mở **ba** agent soát chạy song song, mỗi màn một agent, rồi gom về một bảng.
 
+**Hai đường đưa thiết kế vào - một đường bảo đảm, một đường thử nghiệm.**
+
+- **Bảo đảm: file gốc.** Tải file gốc của thiết kế (hoặc bản xuất cả dự án) vào repo, rồi chạy
+  `/html-to-code-handoff:scan <file.html>` cho từng màn.
+- **Thử nghiệm: link thiết kế.** `/html-to-code-handoff:scan <link>` để Claude Code đọc thiết kế từ link,
+  lưu nguyên file, rồi `scripts/design-source.mjs` đưa vào `design/` - đối chiếu mã băm từng file và ghi
+  `design/sources.json`. Tài liệu chính thức nói Claude đọc được artifact được chia sẻ qua URL; còn việc
+  công cụ đọc **lưu file ra đĩa và báo mã băm** là hành vi quan sát được, chưa có trong tài liệu - xem
+  [quyết định 0005](docs/decisions/0005-ngoai-le-duong-link-thiet-ke.md). Không lưu được file thì skill
+  dừng và chỉ sang đường file gốc. Không có mã băm thì lệnh nhập ghi "chưa đối chiếu", và mọi bảng đối
+  chiếu dựng từ file đó mang câu NHẮC ngay ở đầu bảng.
+
 ---
 
 ## Luồng

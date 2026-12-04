@@ -56,6 +56,11 @@ sau khi tự chạy bài kiểm thì `--trace` nhắc từng dòng chưa có mã
   lỗi thay vì báo "sổ hỏng"; `--to ""` ghi vào thư mục đang đứng; tên file khác dạng Unicode (NFC / NFD)
   đỏ nhưng câu báo in hai tên trông y hệt.
 
+- **K19 (thử nghiệm).** Đường `scan <link thiết kế>` dựa vào hành vi quan sát được, chưa có trong tài liệu
+  chính thức (công cụ đọc artifact lưu file ra đĩa và báo mã băm) - có thể đổi mà không báo. Hỏng thì hỏng
+  ồn: dừng, hoặc "chưa đối chiếu" ghi ngay trong bảng. *Đường bảo đảm:* tải file gốc. Xem
+  [decisions/0005](decisions/0005-ngoai-le-duong-link-thiet-ke.md).
+
 K15-K18 tìm ra ở lượt kiểm độc lập của bản nhận link thiết kế; hai lỗi nặng cùng lượt (sổ ghi "đã đối
 chiếu" cho cả nguồn khi `--expect` chỉ phủ một phần; `SOURCES.JSON` khác hoa / thường chép đè sổ nguồn)
 đã sửa trước khi gộp.

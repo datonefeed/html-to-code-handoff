@@ -295,6 +295,55 @@ export function runVerify({ to }) {
   }
 }
 
+/* ------------------------------------------------------- nguồn của một file */
+
+/**
+ * File thiết kế sắp được quét có nằm dưới một `sources.json` không, và sổ nói gì về nó.
+ *
+ * Vì sao: điều kiện của ngoại lệ 3.7 (đường link là thử nghiệm) - **không bao giờ tạo bảng đối
+ * chiếu từ dữ liệu thiếu mà không báo**. `scan-design` gọi hàm này và ghi câu NHẮC vào CHÍNH bảng
+ * sinh ra, để lời nhắc đi theo bảng chứ không chỉ trôi qua màn hình một lần.
+ *
+ * Trả về null khi không có sổ nào phía trên (file người dùng tự đặt - không có gì để đối chiếu),
+ * hoặc { book, rel, problem } với problem = null khi file đã đối chiếu và chưa đổi.
+ */
+export function designProvenance(file, maxUp = 8) {
+  let dir = dirname(file)
+  for (let i = 0; i <= maxUp; i += 1) {
+    const book = join(dir, SOURCES_FILE)
+    if (existsSync(book)) {
+      const rel = relative(dir, file).split(sep).join('/')
+      let parsed
+      try {
+        parsed = JSON.parse(readFileSync(book, 'utf8'))
+      } catch (err) {
+        return { book, rel, problem: `sổ nguồn ${SOURCES_FILE} hỏng (${err.message}) - không biết file này đã đối chiếu chưa` }
+      }
+      // JSON hợp lệ mà không đúng khuôn sổ của gói: một `sources.json` khác của dự án - bỏ qua, đi tiếp lên.
+      if (!parsed || typeof parsed !== 'object' || typeof parsed.v !== 'number' || !Array.isArray(parsed.sources)) {
+        const up = dirname(dir)
+        if (up === dir) break
+        dir = up
+        continue
+      }
+      const entries = parsed.sources.flatMap((s) => (Array.isArray(s?.files) ? s.files : []))
+      const rec = entries.find((f) => f && f.path === rel)
+      if (!rec) return { book, rel, problem: `file không có trong sổ nguồn ${SOURCES_FILE} - không biết lấy từ đâu, đã đủ chưa` }
+      if (sha256(readFileSync(file)) !== rec.sha256) {
+        return { book, rel, problem: 'file đã ĐỔI so với lúc tải - có thể đã bị sửa hoặc ghi dở' }
+      }
+      if (rec.verified !== true) {
+        return { book, rel, problem: 'file lúc tải CHƯA đối chiếu mã băm với nguồn - có thể thiếu hoặc cụt mà không ai biết' }
+      }
+      return { book, rel, problem: null }
+    }
+    const up = dirname(dir)
+    if (up === dir) break
+    dir = up
+  }
+  return null
+}
+
 /* ---------------------------------------------------------------------- CLI */
 
 function main() {
