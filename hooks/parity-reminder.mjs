@@ -80,15 +80,39 @@ function commentStep(open, line) {
   return { open: !line.includes('-->'), skip: true }
 }
 
+/** Bản chép Y HỆT `quoteStep` của scripts/check-parity.mjs - bảng trong trích dẫn `>` vẫn là bảng,
+    và khối mở trong trích dẫn đóng khi trích dẫn hết. Cách gọi cũng phải như script (xem dưới). */
+function quoteStep(line, limit = Infinity) {
+  let text = line
+  let depth = 0
+  while (depth < limit) {
+    const m = text.match(/^ {0,3}>[ ]?/)
+    if (!m) break
+    text = text.slice(m[0].length)
+    depth += 1
+  }
+  return { text, depth }
+}
+
 /** Đếm dòng chưa xong trong một bảng markdown có cột "Trạng thái" ở hàng tiêu đề. Bỏ qua khối code
-    và `<!-- -->`, và nhận dòng bảng thiếu `|` ở đầu - như check-parity. */
+    và `<!-- -->`, và nhận dòng bảng thiếu `|` ở đầu - như check-parity. Trả `{ count, unclosed }`:
+    `unclosed` khi hết file mà khối code / `<!--` vẫn mở - mọi dòng sau chỗ mở bị bỏ qua, nên con số
+    không đáng tin (check-parity báo LỖI ở đây; bản v0.3.0 của hook im). */
 function countUnfinished(text) {
   const lines = text.replaceAll('\r\n', '\n').split('\n')
   let statusCol = -1
   let count = 0
   let fence = null
   let comment = false
-  for (let line of lines) {
+  let fenceDepth = 0
+  let commentDepth = 0
+  for (const raw of lines) {
+    const q = quoteStep(raw, fence !== null ? fenceDepth : comment ? commentDepth : Infinity)
+    let line = q.text
+    if (fence !== null && q.depth < fenceDepth) fence = null
+    if (comment && q.depth < commentDepth) comment = false
+    if (fence === null) fenceDepth = q.depth
+    if (!comment) commentDepth = q.depth
     const f = fenceStep(fence, line)
     fence = f.state
     if (f.skip) {
@@ -119,7 +143,7 @@ function countUnfinished(text) {
     if (cells.every((c) => /^:?-{2,}:?$/.test(c))) continue
     if (UNFINISHED.test(cells[statusCol] ?? '')) count++
   }
-  return count
+  return { count, unclosed: fence !== null || comment }
 }
 
 /**
@@ -156,6 +180,7 @@ try {
   const counts = {}
   let skippedVersion = 0
   const skipped = []
+  const unclosed = []
   for (const name of files) {
     const text = readFileSync(join(cwd, name), 'utf8')
 
@@ -177,11 +202,12 @@ try {
       continue
     }
 
-    const n = countUnfinished(text)
+    const { count: n, unclosed: open } = countUnfinished(text)
     if (n > 0) counts[name] = n
+    if (open) unclosed.push(name)
   }
   const names = Object.keys(counts)
-  if (names.length === 0 && skippedVersion === 0) quiet()
+  if (names.length === 0 && skippedVersion === 0 && unclosed.length === 0) quiet()
 
   /*
    * Không nhắc lại y nguyên một câu: chỉ nói khi con số đổi.
@@ -192,7 +218,7 @@ try {
    */
   /* `skippedVersion` PHẢI nằm trong chữ ký. Thiếu nó thì số bảng bị bỏ qua đổi từ 1 lên 3 mà
      hook vẫn im - trong khi chú thích ngay dưới đây nói "chỉ nói khi tập vi phạm ĐỔI". */
-  const signature = JSON.stringify({ counts, skippedVersion })
+  const signature = JSON.stringify({ counts, skippedVersion, unclosed })
   const store = join(dataDir(), 'parity-reminder.json')
   let seen = {}
   try {
@@ -230,10 +256,16 @@ try {
         'Công cụ này chưa đọc được định dạng đó - nâng plugin, hoặc sửa dòng khai nếu bảng thật sự là ' +
         `"${CONTRACT}".`
       : ''
+  const unclosedNote =
+    unclosed.length > 0
+      ? ` ${unclosed.join(', ')}: có khối code (\`\`\`) hoặc \`<!--\` mở mà không đóng - mọi dòng sau chỗ mở ` +
+        'không được đếm, nên con số có thể THIẾU. Đóng khối đó, hoặc chạy check-parity để thấy dòng mở.'
+      : ''
 
   if (names.length === 0) {
-    /* Chỉ có bảng version lạ: vẫn phải nói, vì im ở đây nghĩa là người dùng tưởng mọi bảng đều sạch. */
-    speak(`[html-to-code-handoff]${skipNote}`)
+    /* Chỉ có bảng version lạ / khối không đóng: vẫn phải nói, vì im ở đây nghĩa là người dùng tưởng
+       mọi bảng đều sạch. */
+    speak(`[html-to-code-handoff]${skipNote}${unclosedNote}`)
   }
 
   const total = names.reduce((s, n) => s + counts[n], 0)
@@ -245,7 +277,8 @@ try {
     `[html-to-code-handoff] Còn ${total} dòng chưa xong trong bảng đối chiếu: ${detail}. ` +
       `Dòng TODO = chưa làm, MISSING = code thiếu so với thiết kế. ` +
       `Soát bằng: node "${script}" <file>` +
-      skipNote
+      skipNote +
+      unclosedNote
   )
 } catch {
   quiet()

@@ -164,6 +164,10 @@ Còn ít nhất một dòng `DIFF` hoặc `BLOCKED`, hoặc có ô nào trong b�
 không nói gì: chép [templates/DIFF.template.md](../../templates/DIFF.template.md) ra
 `DIFF-<tên-màn>.md` và điền.
 
+**`DIFF-<tên-màn>.md` đã có thì KHÔNG chép đè mẫu lên.** File đó có thể đã mang câu trả lời của
+người thiết kế, hoặc ghi chú họp - chép mẫu lên là mất. Đọc file đang có, thêm mục cho dòng mới,
+cập nhật mục đã đổi, và giữ nguyên mọi chữ người khác đã viết.
+
 Hai mục của file đó:
 
 1. **Chỗ làm khác** - một mục cho mỗi dòng `DIFF` / `BLOCKED`, kèm cặp dòng thiết kế ↔ code, vì

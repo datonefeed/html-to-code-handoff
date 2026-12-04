@@ -17,6 +17,7 @@ import {
   fenceStep,
   commentStep,
   testRunProblem,
+  quoteStep,
 } from '../scripts/check-parity.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
@@ -449,6 +450,22 @@ test('CLI: --trace thấy mã mồ côi trong code -> ĐỎ', () => {
   const r = runCliFull(file, '--trace', join(dir, 'src'))
   assert.equal(r.code, 1)
   assert.match(r.out, /M404/)
+})
+
+test('CLI: --trace với bảng 0 DONE và code 0 mã -> "chưa có gì để đối chiếu", không nói "khớp"', () => {
+  /* v0.3.0 in "khớp hai chiều" ở đây - đúng lô-gíc, nhưng đọc như đã đối chiếu xong. */
+  const dir = mkdtempSync(join(tmpdir(), 'parity-trace-rong-'))
+  mkdirSync(join(dir, 'src'), { recursive: true })
+  writeFileSync(join(dir, 'src', 'a.js'), 'export const a = 1\n', 'utf8')
+  const file = join(dir, 'p.md')
+  writeFileSync(file, table([MISSING_ROW]), 'utf8')
+  const empty = runCliFull(file, '--trace', join(dir, 'src'))
+  assert.ok(!/khớp hai chiều/.test(empty.out), empty.out)
+  assert.match(empty.out, /chưa có gì để đối chiếu/)
+  /* Có DONE và có mã khớp: vẫn nói khớp, kèm số đếm. */
+  writeFileSync(join(dir, 'src', 'a.js'), '// @parity: M2\n', 'utf8')
+  writeFileSync(file, table([DONE_ROW]), 'utf8')
+  assert.match(runCliFull(file, '--trace', join(dir, 'src')).out, /khớp hai chiều \(1 dòng DONE · 1 mã trong code\)/)
 })
 
 /* ============================================ hook cũng là một bên ĐỌC parity-table (v0.3.0)
@@ -1152,4 +1169,81 @@ test('N3: lời ghi tự nói không xanh / không chạy bài nào đều bị 
   for (const r of ['48 passed, 2 bỏ qua', 'BUILD SUCCESSFUL', 'OK (48 tests, 120 assertions)']) {
     assert.equal(testRunProblem(at(r)), null, `lời ghi xanh bị từ chối oan: ${r}`)
   }
+})
+
+test('dòng Chạy kiểm: phải có tên, ngày có thật, và chỉ MỘT dòng (v0.3.0 nhận cả ba)', () => {
+  const bad = {
+    'npm test · 12/12 xanh · - 2026-12-03': 'thiếu tên',
+    'npm test · 12/12 xanh · 2026-12-03': 'chỉ có ngày',
+    'npm test · 12/12 xanh · An - 2026-99-99': 'tháng 99',
+    'npm test · 12/12 xanh · An - 2026-02-30': '30 tháng 2',
+    'npm test · 12/12 xanh · An - 2026-12-03 (sửa lại)': 'đuôi lạ sau ngày',
+  }
+  for (const [v, why] of Object.entries(bad)) assert.notEqual(testRunProblem(v), null, `${why}: ${v}`)
+  for (const v of ['npm test · 12/12 xanh · Bình An - 2028-02-29', 'npm test · 12/12 xanh · ci-bot – 2026-12-03']) {
+    assert.equal(testRunProblem(v), null, `lời ghi đúng bị từ chối oan: ${v}`)
+  }
+  /* Hai dòng: dòng cũ xanh đứng trên, dòng mới đỏ đứng dưới - bản cũ lấy dòng đầu và cho qua cổng. */
+  const two = table([DONE_ROW], { info: [TEST_RUN, '| Chạy kiểm | npm test · 3/12 ĐỎ · An - 2026-12-04 |'] })
+  const r = runCliFull(writeTemp('two-runs.md', two), '--require-done')
+  assert.notEqual(r.code, 0, 'hai dòng Chạy kiểm phải chặn cổng')
+  assert.match(r.out, /có 2 dòng \| Chạy kiểm \|/)
+  assert.equal(runCliFull(writeTemp('one-run.md', table([DONE_ROW], { info: [TEST_RUN] })), '--require-done').code, 0)
+})
+
+function hookIn(files) {
+  const dir = mkdtempSync(join(tmpdir(), 'hook-031-'))
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text, 'utf8')
+  return spawnSync(process.execPath, [join(ROOT, 'hooks', 'parity-reminder.mjs')], {
+    cwd: dir,
+    encoding: 'utf8',
+    env: { ...process.env, CLAUDE_PLUGIN_DATA: join(dir, 'data') },
+  })
+}
+
+test('bảng trong trích dẫn `>` vẫn là bảng - script và hook đều đếm dòng TODO (v0.3.0 bỏ qua)', () => {
+  const quoted = ['# Bảng', '', '> ' + HEAD.split('\n')[0], '> ' + HEAD.split('\n')[1], '> | M1 | a | | 1 | x | TODO |', '>> | M2 | b | | 2 | y | TODO |'].join('\n')
+  assert.deepEqual(parseParity(quoted).rows.map((r) => `${r.id}:${r.status}`), ['M1:TODO', 'M2:TODO'])
+  const r = hookIn({ 'parity-q.md': quoted })
+  assert.equal(r.status, 0)
+  assert.match(r.stdout, /Còn 2 dòng chưa xong/)
+  const hook = readFileSync(join(ROOT, 'hooks', 'parity-reminder.mjs'), 'utf8').replaceAll('\r\n', '\n')
+  assert.ok(hook.includes(quoteStep.toString()), 'hook và check-parity gỡ trích dẫn khác nhau')
+})
+
+test('khối code mở TRONG trích dẫn đóng khi trích dẫn hết; khối mở NGOÀI thì `> ```` bên trong là nội dung', () => {
+  /* Bản đầu của v0.3.1 gỡ `>` ở mọi dòng trước khi nhận khối code: `> ```` không đóng nuốt hết M2, M3 -
+     cổng --require-done thoát 0, hook im, trong khi v0.3.0 đỏ đúng (người kiểm độc lập chỉ ra). */
+  const caseC = [
+    '# Bảng', '', '## (a) Form', '', HEAD, '| M1 | a | | 1 | x | DONE |', '',
+    '> Người thiết kế dặn:', '> ```', '> btn.disabled = !canSubmit', '',
+    '## (b) Danh sách', '', HEAD, '| M2 | b | | 2 | y | TODO |', '| M3 | c | | 3 | z | MISSING |', '',
+    '```js', 'list.reload()', '```', '',
+  ].join('\n')
+  assert.deepEqual(parseParity(caseC).rows.map((r) => `${r.id}:${r.status}`), ['M1:DONE', 'M2:TODO', 'M3:MISSING'])
+  assert.notEqual(runCliFull(writeTemp('parity-c.md', caseC), '--require-done').code, 0, 'cổng phải đỏ như v0.3.0')
+  assert.match(hookIn({ 'parity-c.md': caseC }).stdout, /Còn 2 dòng chưa xong/)
+
+  /* Chiều ngược: khối mở ngoài trích dẫn, bên trong có `> ```` - đó là chữ trong ví dụ, không đóng khối.
+     Gỡ `>` ở đây thì khối đóng sớm, dấu ``` thật mở một khối mới nuốt M5. */
+  const caseD = [
+    '# Bảng', '', HEAD, '| M4 | a | | 1 | x | TODO |', '', '```md', '> ```', '| M9 | ví dụ | | 9 | x | TODO |', '```', '',
+    HEAD, '| M5 | b | | 2 | y | TODO |', '',
+  ].join('\n')
+  assert.deepEqual(parseParity(caseD).rows.map((r) => `${r.id}:${r.status}`), ['M4:TODO', 'M5:TODO'])
+  assert.match(hookIn({ 'parity-d.md': caseD }).stdout, /Còn 2 dòng chưa xong/)
+})
+
+test('hook NÓI khi khối code / `<!--` mở mà không đóng (v0.3.0 im, trong khi script báo LỖI)', () => {
+  for (const opener of ['```', '<!--']) {
+    /* Dòng TODO nằm SAU chỗ mở: không được đếm - im ở đây là người dùng tưởng bảng sạch. */
+    const text = ['# Bảng', '', opener, 'ví dụ', '', HEAD, '| M1 | a | | 1 | x | TODO |'].join('\n')
+    const r = hookIn({ 'parity-mo.md': text })
+    assert.equal(r.status, 0, 'hook không bao giờ được thoát khác 0')
+    assert.match(r.stdout, /parity-mo\.md: có khối code/, `${opener}: ${r.stdout}`)
+  }
+  /* Khối đóng đủ: không nói gì về khối mở. */
+  const closed = hookIn({ 'parity-dong.md': ['# Bảng', '', '```', 'ví dụ', '```', '', HEAD, '| M1 | a | | 1 | x | TODO |'].join('\n') })
+  assert.ok(!/mở mà không đóng/.test(closed.stdout), closed.stdout)
+  assert.match(closed.stdout, /Còn 1 dòng chưa xong/)
 })

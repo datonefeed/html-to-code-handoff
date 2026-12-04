@@ -11,14 +11,14 @@ import { registerSkillMetaTests } from './lib/skill-suite.mjs'
 registerSkillMetaTests({
   root: fileURLToPath(new URL('..', import.meta.url)),
   // Bump SUITE_VERSION trong skill-suite.mjs rồi khai lại sha ở đây - xem AGENTS.md.
-  suiteVersion: '13',
-  suiteSha: '44667dd34f8aefc6',
+  suiteVersion: '15',
+  suiteSha: '005cf40f5d1ac61b',
   sharedSha: {
-    'tests/lib/skill-suite.mjs': '44667dd34f8aefc6',
+    'tests/lib/skill-suite.mjs': '005cf40f5d1ac61b',
     'tests/lib/feature-usage.mjs': '688af047aafbed8e',
     'tests/trio-hint.test.mjs': 'c3ec49dd8ef581e6',
-    'docs/interop.md': 'c07ef2ee01ffd59d',
-    'docs/roadmap.md': 'dd19777fe6623eeb',
+    'docs/interop.md': 'd1525bfb5e86528d',
+    'docs/roadmap.md': 'cdb4a81eca024b4b',
     'scripts/trio-hint.mjs': '73c68845d0293c84',
     'scripts/read-doc.mjs': '6b3e4513be9683f9',
     'docs/decisions/0001-dong-bo-file-dung-chung.md': 'b73ab123631b6605',
@@ -29,7 +29,7 @@ registerSkillMetaTests({
   writesFiles: ['scan', 'convert'],
   agents: ['parity-auditor'],
   readOnlyAgents: ['parity-auditor'],
-  sharedVocabulary: [['scripts/scan-design.mjs', ['DONE', 'MISSING', 'DIFF', 'BLOCKED', 'TODO']], ['skills/method/SKILL.md', ['DONE', 'MISSING', 'DIFF', 'BLOCKED', 'TODO']]],
+  sharedVocabulary: [['scripts/scan-design.mjs', ['DONE', 'MISSING', 'DIFF', 'BLOCKED', 'TODO']], ['skills/method/SKILL.md', ['DONE', 'MISSING', 'DIFF', 'BLOCKED', 'TODO']], ['skills/review/SKILL.md', ['đã có thì KHÔNG chép đè mẫu lên']]],
   hookFixtures: [
     { name: 'thư mục trống - hook phải IM', files: { 'README.md': '# trống\n' }, mustBeQuiet: true },
     {
