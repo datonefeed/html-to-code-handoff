@@ -1,18 +1,49 @@
 # Benchmark - plugin có giúp màn dựng ra ĐỦ hành vi hơn không?
 
-> Trạng thái: **bộ đo đã dựng, mới chạy thử (pilot)**. Chưa có kết quả đủ n - xem mục "Kết quả".
-> Không câu nào trong README của gói được dựa trên thư mục này cho tới khi bảng kết quả đủ n.
+> Trạng thái: **đã dừng đo** (2026-12-05) sau ba phép đo nhỏ - xem "Kết luận". Mỗi phép n = 1-2: đủ để thấy tín hiệu,
+> không đủ để nói tỷ lệ. README của gói chỉ được dựa trên đúng những gì mục "Kết luận" nói.
 
-## Kết quả tới giờ - đọc trước
+## Kết luận - ba phép đo (2026-12-04 / 05)
 
-**Trên màn nhỏ, hai lượt chạy thử chưa thấy plugin bắt được nhiều chỗ thiếu hơn, và quy trình có plugin tốn khoảng
-8 lần token.** Không dùng plugin, agent làm đủ 4/4 bẫy ở cả hai màn (kể cả bẫy chỉ nằm trong ghi chú người thiết
-kế); có plugin, một màn đủ 4/4, màn kia sót 1 bẫy. Khác biệt lặp lại duy nhất: có plugin thì agent không tuyên bố
-"xong" mà liệt kê việc còn lại (đọc từ bản ghi, không mù). n = 1 mỗi màn - không kết luận được tỷ lệ. Số liệu:
-`results/pilot.md`.
+| Phép đo | Lượt | Kết quả | Token |
+|---|---|---|---|
+| Màn nhỏ (2 màn, 4 bẫy mỗi màn) | A, B, C × n = 1 mỗi màn | A và B đủ 4/4 cả hai màn; C 4/4 rồi 3/4 | C ≈ 8 lần A |
+| Bảo trì (sửa màn đã dựng: thêm bộ lọc + refactor) | không / có `@parity` × n = 2 | 4/4 hành vi cũ còn đủ ở CẢ 4 lượt - không mất gì, `check-parity` không có gì để bắt | như nhau |
+| Màn lớn (~32 hành vi, 8 bẫy) | A, C × n = 1 | A 8/8; C 5/8 | C ≈ 7 lần A |
 
-Vì vậy bước đo tiếp theo KHÔNG phải lặp lại màn nhỏ với n lớn, mà đo hai chỗ màn nhỏ không đo được: **bảo trì** (agent
-khác sửa màn đã dựng - có / không có `@parity` + `check-parity`) và **màn lớn** (30-40 hành vi, so A / C).
+Chi tiết: `results/pilot.md`, `results/maintenance.md`, `results/large-screen.md`.
+
+**1. Plugin KHÔNG giúp agent bắt nhiều chỗ thiếu hơn.** Một model đủ mạnh được giao "dựng màn này" đã đọc cả mã hành vi
+lẫn ghi chú và làm đủ mọi bẫy ở cả ba màn. Có plugin, điểm theo đáp án còn thấp hơn (C 3/4 và 5/8), và tốn 7-8 lần token,
+gấp 5-6 lần thời gian.
+
+**2. Mọi bẫy C "thiếu" đều là chỗ GHI CHÚ và MÃ NHÚNG của bản thiết kế nói khác nhau - và C không bỏ sót chúng im lặng.**
+C ghi từng chỗ vào bảng đối chiếu ở trạng thái BLOCKED / TODO và vào `DIFF-<màn>.md`, kèm cặp dòng "ghi chú ↔ mã" và câu
+hỏi cụ thể cho người thiết kế (vd gộp lịch trước hay sau khi lọc, gộp theo tên hay id), rồi dựng theo mã nhúng. A tự chọn
+làm theo ghi chú (ở màn lớn có nói trong câu cuối). Đáp án của bộ đo mặc định "ghi chú thắng", nên C bị chấm THIẾU - nhưng
+ở đó thật sự có một quyết định thiết kế, và C đưa nó cho người, A thì tự quyết.
+
+**3. Khác biệt lặp lại ở mọi lượt: có plugin thì agent KHÔNG tuyên bố "xong".** C luôn kết thúc bằng danh sách việc còn lại
+(dòng chưa đối chiếu, bài kiểm chưa chạy, Pha 4 chưa xem tận mắt) và để lại hai file: bảng đối chiếu có người duyệt, và
+`DIFF-<màn>.md` mang về cho người thiết kế. A / B kết thúc bằng "đã dựng xong". (Phần "tuyên bố xong" đọc từ bản ghi -
+không mù.)
+
+**4. Bảo trì: chưa đo được giá trị của `@parity`.** Việc bảo trì đã thử không làm mất hành vi nào ở cả hai nhánh.
+
+**Giới hạn của các con số trên:** n = 1-2; một mô hình (mặc định của Claude Code 2.1.334); người chấm là mô hình, đã hiệu
+chuẩn một lần trên bài sai cài sẵn; bẫy do chính người bảo trì gói viết; màn tự dựng, không nằm trong một kho mã thật lớn.
+
+### Đề xuất định vị cho `html-to-code-handoff` - đúng theo số đo
+
+- **Không** nói "bắt nhiều lỗi hơn", "đủ hơn", "ít sót hơn" - số đo nói ngược lại.
+- **Nói:** gói biến một bàn giao thiết kế thành **một bảng đối chiếu có người duyệt** và **một danh sách chỗ thiết kế tự mâu
+  thuẫn mang về cho người thiết kế** - agent không tự nhận "xong", và không tự chọn khi bản thiết kế nói hai điều khác nhau.
+- **Dành cho:** đội cần người (người thiết kế, chủ sản phẩm) quyết những chỗ mơ hồ và cần một bản ghi vì sao màn làm như
+  thế. **Không dành cho:** màn nhỏ, rõ ràng, cần dựng nhanh - ở đó quy trình đủ tốn 7-8 lần token mà không thêm gì; xem
+  roadmap mục 12 (chế độ nhẹ).
+- Câu gợi ý cho đầu README: *"Turns a design handoff into a reviewed parity table and a list of the design's own
+  contradictions for the designer - the agent never calls a screen done, and never silently picks a side."* Kèm một dòng
+  chi phí: quy trình đủ tốn ~7-8 lần token so với dựng thẳng (benchmarks/).
 
 ## Câu hỏi
 
@@ -69,14 +100,6 @@ Mỗi bẫy: `DU` / `THIEU` / `SAI`, kèm dòng code làm bằng chứng.
 
 ## n và chi phí
 
-Mục tiêu PLAN: ≥ 4 màn, n ≥ 5 mỗi kịch bản mỗi màn = 60 lượt dựng + 60 lượt chấm + đo bảo trì. Chi phí đo thật ở
-`results/pilot.md`. **Bộ đầy đủ chỉ chạy khi ước lượng nằm trong trần được duyệt.**
-
-## Còn thiếu
-
-- Script đo bảo trì (kịch bản 4).
-- Đếm token: `run.mjs` lấy tổng `modelUsage` của phiên (gồm agent con) khi có; chưa đối chiếu với hoá đơn.
-
-## Kết quả
-
-Chưa có - xem `results/pilot.md` (n = 1, không đủ để kết luận gì).
+Mục tiêu ban đầu (≥ 4 màn, n ≥ 5 mỗi kịch bản mỗi màn) cần ~13M token / ~155 USD - chủ dự án không duyệt, và chọn ba phép
+đo nhỏ ở mục "Kết luận" (trần 2,5M). Đo đã dừng ở đó. Muốn đo tiếp: dùng `run.mjs` (A / B / C), `maintain.mjs` (bảo trì),
+`judge.mjs --calibrate` trước mỗi đợt; đếm token theo `modelUsage` (gồm agent con).
