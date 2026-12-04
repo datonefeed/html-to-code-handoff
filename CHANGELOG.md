@@ -12,8 +12,10 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/), đánh số theo 
   sẻ - ba ca trả lời giống nhau) thì nói đúng ba khả năng đó và hướng dẫn tải file gốc.
 - **`scripts/design-source.mjs`**: `import` chép nguyên byte từ thư mục công cụ đã lưu vào `design/`,
   đối chiếu mã băm nguồn báo (`--expect`; lệch một file là không chép gì; thiếu mã băm thì nói rõ "chưa
-  đối chiếu"), không ghi đè im lặng file đã sửa tay (cần `--force`), ghi `design/sources.json`.
-  `verify` báo file nào đã đổi / mất so với lúc tải.
+  đối chiếu"), không ghi đè im lặng file đã sửa tay (cần `--force`), ghi `design/sources.json` -
+  `verified` ghi theo TỪNG file, nên file không có `--expect` không bao giờ mang nhãn "đã đối chiếu".
+  `verify` báo file nào đã đổi / mất so với lúc tải, và nhắc file nào lúc tải chưa đối chiếu. Giới hạn
+  còn biết: K15-K18 ở `docs/known-issues.md`.
 - `scan-design.mjs` gặp link thì chỉ đường tiếp thay vì báo "không đọc được file"; gặp thư mục thì liệt
   kê từng màn `.html`.
 - `docs/claude-code-features.md`: F57 (đưa link artifact được chia sẻ cho Claude đọc - có trong tài

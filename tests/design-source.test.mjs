@@ -45,7 +45,8 @@ test('import: chép nguyên byte, đối chiếu đủ mã băm, ghi sổ nguồ
   assert.equal(book.sources[0].source, src)
   assert.equal(book.sources[0].verified, true)
   assert.deepEqual(book.sources[0].files.map((x) => x.path), Object.keys(f.files).sort())
-  assert.match(r.lines.join('\n'), /3\/3 file khớp/)
+  assert.match(r.lines.join('\n'), /3\/3 file đối chiếu với nguồn báo - khớp cả 3/)
+  assert.ok(book.sources[0].files.every((x) => x.verified === true))
   rmSync(f.dir, { recursive: true, force: true })
 })
 
@@ -76,6 +77,49 @@ test('import không --expect: vẫn chép nhưng NÓI RÕ chưa đối chiếu, 
   assert.match(r.lines.join('\n'), /NHẮC: chưa đối chiếu với mã băm/)
   const book = JSON.parse(readFileSync(join(f.to, SOURCES_FILE), 'utf8'))
   assert.equal(book.sources[0].verified, false)
+  rmSync(f.dir, { recursive: true, force: true })
+})
+
+test('--expect chỉ phủ MỘT PHẦN: file thừa ghi verified: false, nguồn không được nhãn "đã đối chiếu"', () => {
+  // Kiểm độc lập M1, lỗi nặng A: bản đầu ghi verified: true cho cả nguồn, `verify` về sau báo
+  // "Khớp" không một lời nhắc - trong khi file thừa có thể là bản cụt chưa ai đối chiếu.
+  const f = fixture()
+  const partial = f.expect.filter((e) => e.path !== 'project/B.html')
+  const r = runImport({ from: f.from, to: f.to, source: 's', expect: partial, force: false })
+  assert.equal(r.code, 0)
+  assert.match(r.lines.join('\n'), /2\/3 file đối chiếu/)
+  assert.match(r.lines.join('\n'), /CHƯA đối chiếu/)
+  const book = JSON.parse(readFileSync(join(f.to, SOURCES_FILE), 'utf8'))
+  assert.equal(book.sources[0].verified, false)
+  assert.deepEqual(book.sources[0].files.filter((x) => !x.verified).map((x) => x.path), ['project/B.html'])
+  const v = runVerify({ to: f.to })
+  assert.equal(v.code, 0, 'file chưa đổi từ lúc tải')
+  assert.match(v.lines.join('\n'), /NHẮC: 1\/3 file lúc tải CHƯA đối chiếu/)
+  rmSync(f.dir, { recursive: true, force: true })
+})
+
+test('--expect lặp cùng đường dẫn không thổi phồng số file đã đối chiếu', () => {
+  const f = fixture()
+  const r = runImport({ from: f.from, to: f.to, source: 's', expect: [...f.expect, f.expect[0]], force: false })
+  assert.match(r.lines.join('\n'), /3\/3 file đối chiếu/)
+  rmSync(f.dir, { recursive: true, force: true })
+})
+
+test('nguồn có SOURCES.JSON (khác hoa / thường) ở gốc → từ chối, kể cả --force: sổ nguồn không bị chép đè', () => {
+  // Kiểm độc lập M1, lỗi nặng B: chặn chỉ so chữ thường; trên Windows `SOURCES.JSON` chép đè sổ
+  // thật, mất mục của nguồn cũ, lệnh vẫn thoát 0.
+  const f = fixture()
+  runImport({ from: f.from, to: f.to, source: 'nguon-cu', expect: f.expect, force: false })
+  const before = readFileSync(join(f.to, SOURCES_FILE), 'utf8')
+  for (const [i, name] of ['sources.json', 'SOURCES.JSON', 'Sources.Json'].entries()) {
+    const other = join(f.dir, `o${i}`)
+    mkdirSync(other)
+    writeFileSync(join(other, name), '{"v":1,"sources":[]}', 'utf8')
+    const r = runImport({ from: other, to: f.to, source: 'nguon-moi', expect: [], force: true })
+    assert.equal(r.code, 1, name)
+    assert.match(r.lines.join('\n'), /trùng tên file sổ nguồn/)
+  }
+  assert.equal(readFileSync(join(f.to, SOURCES_FILE), 'utf8'), before, 'sổ nguồn phải còn nguyên')
   rmSync(f.dir, { recursive: true, force: true })
 })
 

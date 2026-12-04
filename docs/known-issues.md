@@ -42,6 +42,23 @@ sau khi tự chạy bài kiểm thì `--trace` nhắc từng dòng chưa có mã
   chứa fence 3 backtick. Chỉ ảnh hưởng người sửa tài liệu của ba repo; viết bảng có `|` hai đầu.
 - **K14 (nhẹ).** Luật đổi trạng thái của `review` (không TODO, không đụng DIFF / BLOCKED) chưa có bài kiểm
   tự động - chỉ đo bằng hai lượt `claude -p`.
+- **K15 (vừa, `design-source.mjs`).** Lỗi giữa chừng để lại trạng thái nửa vời - **đỏ, không xanh**,
+  nhưng không khôi phục: (a) `import --force` khi `design/sources.json` hỏng thay file trước rồi mới báo
+  sổ hỏng; (b) một file đích chỉ-đọc làm lệnh văng lỗi (thoát 1 cả khi có `--exit-zero`), file trước nó
+  đã bị thay, sổ không cập nhật. *Cách tránh:* chạy `verify` sau mỗi `import`; giữ `design/` trong git.
+- **K16 (vừa, `design-source.mjs`).** `--to` nằm trong `--from` (hay trùng nó) không bị từ chối: lần chạy
+  thứ hai chép lại chính bản đã chép vào `design/design/…` và báo đã đưa file. *Cách tránh:* để `--from`
+  là thư mục công cụ đã lưu, `--to` là `design` của dự án - hai thư mục rời nhau.
+- **K17 (vừa, `design-source.mjs`).** Liên kết (symlink / junction): trong `--from` thì bị bỏ qua im lặng
+  (có `--expect` cho file đó thì đỏ); trong `design/` trỏ ra ngoài thì file được ghi theo liên kết, ra
+  ngoài `design/`. *Cách tránh:* không đặt liên kết trong `design/`.
+- **K18 (nhẹ, `design-source.mjs`).** Sổ nguồn sai cấu trúc (`sources: [null]`, `files: 5`) làm lệnh văng
+  lỗi thay vì báo "sổ hỏng"; `--to ""` ghi vào thư mục đang đứng; tên file khác dạng Unicode (NFC / NFD)
+  đỏ nhưng câu báo in hai tên trông y hệt.
+
+K15-K18 tìm ra ở lượt kiểm độc lập của bản nhận link thiết kế; hai lỗi nặng cùng lượt (sổ ghi "đã đối
+chiếu" cho cả nguồn khi `--expect` chỉ phủ một phần; `SOURCES.JSON` khác hoa / thường chép đè sổ nguồn)
+đã sửa trước khi gộp.
 
 K2, K4, K11, K12, K13 và nửa sau của K14 (`DIFF-<màn>.md` đã có thì không chép đè) đã sửa - xem CHANGELOG.
 

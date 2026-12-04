@@ -129,8 +129,10 @@ export function runImport({ from, to, source, expect, force }) {
   }
   const files = listFiles(from)
   if (files.length === 0) return { code: 1, lines: [`Thư mục nguồn rỗng: ${from} - chưa có file nào được lưu ra đĩa.`] }
-  if (files.includes(SOURCES_FILE)) {
-    return { code: 1, lines: [`Nguồn có file tên ${SOURCES_FILE} ở gốc - trùng file sổ nguồn của design/. Không chép.`] }
+  // So KHÔNG phân biệt hoa / thường: trên Windows `SOURCES.JSON` chép đè đúng file sổ (kiểm độc lập M1).
+  const clash = files.find((f) => f.toLowerCase() === SOURCES_FILE)
+  if (clash) {
+    return { code: 1, lines: [`Nguồn có file ${clash} ở gốc - trùng tên file sổ nguồn của design/. Không chép.`] }
   }
 
   const hashes = new Map(files.map((f) => [f, sha256(readFileSync(join(from, f)))]))
@@ -199,12 +201,18 @@ export function runImport({ from, to, source, expect, force }) {
       }
     }
   }
-  const verified = expect.length > 0
+  /*
+   * "verified" xét TỪNG FILE. Bản đầu ghi true cho cả nguồn khi có bất kỳ --expect nào, nên một
+   * file thừa chưa đối chiếu (có thể cụt) cũng mang nhãn "đã đối chiếu" mãi trong sổ, và `verify`
+   * về sau báo "Khớp" không một lời nhắc (kiểm độc lập M1, lỗi nặng A).
+   */
+  const unverifiedFiles = files.filter((f) => !expected.has(f))
+  const verified = unverifiedFiles.length === 0
   const entry = {
     source,
     importedAt: new Date().toISOString(),
     verified,
-    files: files.map((f) => ({ path: f, sha256: hashes.get(f), bytes: statSync(join(from, f)).size })),
+    files: files.map((f) => ({ path: f, sha256: hashes.get(f), bytes: statSync(join(from, f)).size, verified: expected.has(f) })),
   }
   book.v = SOURCES_VERSION
   book.sources = [...book.sources.filter((s) => s.source !== source), entry]
@@ -212,14 +220,14 @@ export function runImport({ from, to, source, expect, force }) {
 
   lines.push(`Đã đưa ${files.length} file vào ${to}/ (chép ${copied}, đã có y hệt ${same}). Sổ nguồn: ${sourcesPath.split(sep).join('/')}`)
   if (conflicts.length > 0) lines.push(`  --force: đã thay ${conflicts.length} file có nội dung khác: ${conflicts.join(', ')}`)
-  if (verified) lines.push(`  Mã băm: ${expect.length}/${expect.length} file khớp với nguồn báo.`)
-  else {
+  if (expected.size > 0) lines.push(`  Mã băm: ${expected.size}/${files.length} file đối chiếu với nguồn báo - khớp cả ${expected.size}.`)
+  if (expect.length === 0) {
     lines.push('NHẮC: chưa đối chiếu với mã băm của nguồn (không có --expect) - file có thể thiếu hoặc cụt')
     lines.push('  mà không ai biết. Sổ nguồn ghi "verified": false.')
-  }
-  if (extra.length > 0) {
-    lines.push(`NHẮC: ${extra.length} file trong thư mục nguồn không có trong --expect - vẫn chép: ${extra.join(', ')}`)
-    lines.push('  Kiểm lại có lấy nhầm thư mục không.')
+  } else if (extra.length > 0) {
+    lines.push(`NHẮC: ${extra.length} file trong thư mục nguồn không có trong --expect - vẫn chép, nhưng CHƯA đối chiếu`)
+    lines.push(`  (sổ ghi "verified": false cho các file đó): ${extra.join(', ')}`)
+    lines.push('  Kiểm lại có lấy nhầm thư mục không, hoặc thêm --expect cho chúng.')
   }
   if (isArtifactLink(source)) {
     lines.push(`NHẮC: ${SOURCES_FILE} ghi link thiết kế. Link chỉ người cùng tổ chức được chia sẻ mới mở được,`)
@@ -273,12 +281,16 @@ export function runVerify({ to }) {
       ],
     }
   }
-  const unverified = book.sources.filter((s) => !s.verified).length
+  // Đếm theo TỪNG FILE: một nguồn có thể đối chiếu được một phần.
+  const unverified = book.sources.flatMap((s) => (s.files ?? []).filter((f) => f.verified !== true))
   return {
     code: 0,
     lines: [
-      `Khớp ${total} file từ ${book.sources.length} nguồn.`,
-      ...(unverified > 0 ? [`NHẮC: ${unverified} nguồn lúc tải chưa đối chiếu mã băm với nguồn ("verified": false).`] : []),
+      `Khớp ${total} file từ ${book.sources.length} nguồn - nghĩa là chưa đổi so với lúc tải.`,
+      ...(unverified.length > 0
+        ? [`NHẮC: ${unverified.length}/${total} file lúc tải CHƯA đối chiếu mã băm với nguồn ("verified": false) - "khớp"`,
+           '  chỉ nói file chưa đổi từ lúc tải, KHÔNG nói file đúng với thiết kế gốc.']
+        : []),
     ],
   }
 }
