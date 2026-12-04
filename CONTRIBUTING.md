@@ -1,5 +1,51 @@
 # Đóng góp
 
+## Bắt đầu trong 5 phút
+
+```bash
+git clone https://github.com/datonefeed/html-to-code-handoff.git
+cd html-to-code-handoff
+npm test                                   # ~10 giây trên máy người bảo trì; chỉ cần Node 18+, không cài gì
+claude --plugin-dir .                      # mở một phiên Claude Code có nạp plugin từ thư mục này
+```
+
+Sửa skill hay hook rồi gõ `/reload-plugins` trong phiên đó để nạp lại, không cần mở phiên mới.
+
+### Cấu trúc
+
+```
+skills/        method · scan · convert · review   → bốn lệnh /html-to-code-handoff:…
+agents/        parity-auditor.md                   → vai chấm, chỉ đọc
+hooks/         parity-reminder.mjs (Stop) · design-link-hint.mjs (UserPromptSubmit)
+scripts/       scan-design · check-parity · design-source · read-doc · trio-hint
+references/    trang kỹ thuật theo nguồn thiết kế / theo pha
+templates/     khung bảng đối chiếu, DIFF
+examples/      bài tập có chỗ thiếu cài sẵn (KHÔNG "dọn" chúng)
+benchmarks/    bộ đo có / không plugin
+tests/         node --test - không cần mạng, không cần Claude
+```
+
+### Thêm một thứ mới
+
+- **Ví dụ bẫy mới** (hành vi hay bị sót): mở issue bằng form "Ví dụ bẫy mới" trước. Được nhận thì thêm một màn
+  nhỏ vào `benchmarks/screens/` (đáp án vào `benchmarks/answers/`, KHÔNG để cạnh màn), hoặc một ca vào `examples/`.
+- **Một dòng bộ dò mới** cho `scan-design`: thêm ca vào `tests/scan-design.test.mjs` trước, thấy đỏ, rồi mới sửa script.
+- **Một trang tham khảo**: thêm vào `references/` và trỏ tới từ skill liên quan (bài kiểm đòi mọi trang đều được trỏ).
+
+### Quy ước commit
+
+Conventional Commits: `feat(...)`, `fix(...)`, `docs(...)`, `test(...)`. Tiêu đề ≤ 100 ký tự, viết tiếng Anh; thân
+nói **vì sao**, kèm lần bài kiểm đỏ trước khi sửa nếu có.
+
+### Quy trình review
+
+1. Mở PR vào `main`. CI phải xanh (Linux + Windows × Node 18/20/22, cùng `plugin validate`) - chờ CI chạy XONG.
+2. Thay đổi hành vi phải có bài kiểm, và bài kiểm phải đỏ được: dán lần đỏ vào mô tả PR.
+3. Không thêm phụ thuộc; không đổi hợp đồng file trong `docs/interop.md` mà không nâng version.
+4. Người bảo trì (`.github/CODEOWNERS`) review. Câu hỏi hướng làm thì mở ở Discussions trước.
+
+Việc có sẵn cho người mới: `docs/issues-draft.md` (nhãn ở `docs/labels.md`).
+
 ## Trước khi gửi thay đổi
 
 ```bash
