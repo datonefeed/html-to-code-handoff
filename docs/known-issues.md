@@ -46,8 +46,9 @@ sau khi tự chạy bài kiểm thì `--trace` nhắc từng dòng chưa có mã
   nhưng không khôi phục: (a) `import --force` khi `design/sources.json` hỏng thay file trước rồi mới báo
   sổ hỏng; (b) một file đích chỉ-đọc làm lệnh văng lỗi (thoát 1 cả khi có `--exit-zero`), file trước nó
   đã bị thay, sổ không cập nhật. *Cách tránh:* chạy `verify` sau mỗi `import`; giữ `design/` trong git.
-- **K16 (vừa, `design-source.mjs`).** `--to` nằm trong `--from` (hay trùng nó) không bị từ chối: lần chạy
-  thứ hai chép lại chính bản đã chép vào `design/design/…` và báo đã đưa file. *Cách tránh:* để `--from`
+- **K16 (vừa, `design-source.mjs`).** `--to` nằm trong `--from` (hay trùng nó) không bị từ chối: lần chạy đầu thoát 0 và ghi `design/` cùng sổ
+  nguồn vào NGAY TRONG thư mục nguồn; lần sau bị từ chối với câu lạc đề ("Nguồn có file design/sources.json - trùng
+  tên…") thay vì nói hai thư mục phải rời nhau. *Cách tránh:* để `--from`
   là thư mục công cụ đã lưu, `--to` là `design` của dự án - hai thư mục rời nhau.
 - **K17 (vừa, `design-source.mjs`).** Liên kết (symlink / junction): trong `--from` thì bị bỏ qua im lặng
   (có `--expect` cho file đó thì đỏ); trong `design/` trỏ ra ngoài thì file được ghi theo liên kết, ra

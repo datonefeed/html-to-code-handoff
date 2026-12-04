@@ -1,7 +1,7 @@
 # Việc cho người đóng góp - bản nháp
 
 > **Chưa tạo trên GitHub.** File này là nội dung soạn sẵn; tạo issue thì chép từng mục sang, gắn
-> nhãn `good first issue`.
+> đúng nhãn ghi ở dòng "Nhãn" của mục đó (bảng nhãn ở docs/labels.md).
 
 Mỗi mục nói rõ **sửa file nào** và **đạt khi nào**. Không mục nào đòi hiểu cả gói mới làm được.
 
@@ -34,8 +34,8 @@ nhiều, bỏ chọn được, và trạng thái "chưa chọn gì" khác với 
 
 **Nhãn:** `good first issue`
 
-Đặt `--to` bên trong (hoặc trùng) thư mục `--from` thì lần chạy thứ hai chép lại chính bản đã chép vào
-`design/design/…` và vẫn báo đã đưa file (known-issues K16).
+Đặt `--to` bên trong (hoặc trùng) thư mục `--from`: lần chạy đầu thoát 0 và ghi `design/` cùng sổ nguồn vào ngay
+trong thư mục nguồn; lần sau bị từ chối với một câu lạc đề về `sources.json` (known-issues K16).
 
 **Đạt khi:**
 - `--to` trùng hoặc nằm trong `--from` (và ngược lại) → thoát 1, câu báo nói rõ hai thư mục phải rời nhau;
@@ -47,9 +47,9 @@ nhiều, bỏ chọn được, và trạng thái "chưa chọn gì" khác với 
 ## 3. Trang tham khảo chưa nói gì về biểu mẫu nhiều bước
 
 **Mức:** vừa · **File:** `references/` (thêm một trang), `skills/method/SKILL.md` (thêm một dòng
+vào bảng), `templates/parity-table.md`
 
 **Nhãn:** `good first issue`
-vào bảng), `templates/parity-table.md`
 
 Biểu mẫu chia nhiều bước có luật mà màn một trang không có: quay lại bước trước có giữ dữ liệu
 không, kiểm tra dữ liệu chạy ở từng bước hay ở bước cuối, thoát giữa chừng thì sao.
@@ -65,14 +65,15 @@ không, kiểm tra dữ liệu chạy ở từng bước hay ở bước cuối,
 
 **Mức:** vừa · **File:** `scripts/check-parity.mjs`, `tests/check-parity.test.mjs`
 
-**Nhãn:** `good first issue`
+**Nhãn:** `discussion`
 
 Bộ dò mã truy vết khớp `@parity: <ID>` trên **một** dòng. Chú thích khối kiểu
 `/** ... @parity: M12 ... */` trải nhiều dòng vẫn đọc được, nhưng dạng
 `// @parity:\n//   M12` thì không.
 
 **Đạt khi:**
-- quyết định rõ dạng nào hỗ trợ, dạng nào không, và **viết vào `docs/interop.md`** (cả ba repo);
+- quyết định rõ dạng nào hỗ trợ, dạng nào không - bàn ở Discussions trước, vì đây là hợp đồng chung; người bảo
+  trì đồng bộ `docs/interop.md` sang cả ba repo (file dùng chung, khoá bằng mã băm - người đóng góp KHÔNG tự sửa nó);
 - có bài kiểm cho cả dạng được hỗ trợ lẫn dạng không;
 - dạng không hỗ trợ thì im, **không** báo lỗi sai.
 
@@ -112,7 +113,7 @@ focus hay độ tương phản - những thứ bản thiết kế thường có 
 
 ## 7. Đo chất lượng câu hỏi nghiệp vụ trong bảng đối chiếu
 
-**Mức:** vừa · **File:** `benchmarks/`, `tests/EVAL.md`
+**Mức:** vừa · **File:** `tests/EVAL.md`, một thư mục đo mới (vd `benchmarks/question-quality/`)
 
 **Nhãn:** `help wanted`
 
@@ -120,8 +121,8 @@ Bảng đối chiếu ghi `TODO` kèm câu hỏi cho người quyết. Chưa ai 
 
 **Đạt khi:**
 - có thang chấm (đúng chỗ / thừa / thiếu) viết ra trước khi đo;
-- đo trên các màn ở `benchmarks/screens/`, n ≥ 5, người chấm không biết bảng do ai lập;
-- kết quả ghi trung thực ở `benchmarks/results/`, kể cả khi xấu.
+- đo trên ít nhất 4 màn tự dựng (miền trung tính), n ≥ 5, người chấm không biết bảng do ai lập;
+- kết quả ghi trung thực cạnh bộ đo, kể cả khi xấu.
 
 ---
 
@@ -137,7 +138,8 @@ Bảng đối chiếu ghi `TODO` kèm câu hỏi cho người quyết. Chưa ai 
 **Đạt khi:**
 - mỗi khung một trang ngắn: đặt mã `@parity` ở đâu, kiểm một trạng thái thế nào;
 - `convert` trỏ tới trang theo khung người dùng đang dùng;
-- `check-parity --trace` đọc được mã `@parity` trong file `.vue` / `.svelte` (thêm ca kiểm nếu chưa có).
+- thêm ca kiểm `check-parity --trace` cho mã `@parity` trong file `.vue` / `.svelte` (script đã quét hai đuôi này,
+  nhưng chưa có ca kiểm nào giữ điều đó).
 
 ---
 

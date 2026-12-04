@@ -21,14 +21,13 @@ scripts/       scan-design · check-parity · design-source · read-doc · trio-
 references/    trang kỹ thuật theo nguồn thiết kế / theo pha
 templates/     khung bảng đối chiếu, DIFF
 examples/      bài tập có chỗ thiếu cài sẵn (KHÔNG "dọn" chúng)
-benchmarks/    bộ đo có / không plugin
 tests/         node --test - không cần mạng, không cần Claude
 ```
 
 ### Thêm một thứ mới
 
-- **Ví dụ bẫy mới** (hành vi hay bị sót): mở issue bằng form "Ví dụ bẫy mới" trước. Được nhận thì thêm một màn
-  nhỏ vào `benchmarks/screens/` (đáp án vào `benchmarks/answers/`, KHÔNG để cạnh màn), hoặc một ca vào `examples/`.
+- **Ví dụ bẫy mới** (hành vi hay bị sót): mở issue bằng form "Ví dụ bẫy mới" trước. Được nhận thì thêm một ca nhỏ
+  vào `examples/` - đáp án để riêng, không để cạnh bản thiết kế (xem `examples/expense-claim/SOLUTION.md`).
 - **Một dòng bộ dò mới** cho `scan-design`: thêm ca vào `tests/scan-design.test.mjs` trước, thấy đỏ, rồi mới sửa script.
 - **Một trang tham khảo**: thêm vào `references/` và trỏ tới từ skill liên quan (bài kiểm đòi mọi trang đều được trỏ).
 
