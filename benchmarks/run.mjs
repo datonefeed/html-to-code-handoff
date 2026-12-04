@@ -92,6 +92,23 @@ export function summarize(jsonl) {
   }
 }
 
+/**
+ * Kịch bản C: người dùng thật duyệt bảng giữa `scan` và `convert` (luật của plugin - `convert` từ chối bảng chưa
+ * duyệt; lượt chạy thử đầu tiên dừng đúng ở đó). Script đóng vai người duyệt ở mức TỐI THIỂU: chỉ ghi dòng Người
+ * duyệt, KHÔNG trả lời câu hỏi TODO nào - để C không được hưởng thêm thông tin mà A / B không có.
+ */
+export function approveTable(dir, screen) {
+  const candidates = readdirSync(dir).filter((f) => /^parity-.*\.md$/.test(f))
+  for (const f of candidates) {
+    const p = join(dir, f)
+    const t = readFileSync(p, 'utf8')
+    const today = new Date().toISOString().slice(0, 10)
+    const next = t.replace(/^\|\s*Người duyệt\s*\|[^\n]*\|\s*$/m, `| Người duyệt | Người chạy benchmark - ${today} |`)
+    if (next !== t) writeFileSync(p, next)
+  }
+  return candidates
+}
+
 export function runOne(screen, scenario, n, outRoot) {
   if (!SCREENS.includes(screen)) throw new Error('màn lạ: ' + screen)
   const dir = prepareRunDir(screen)
@@ -101,6 +118,7 @@ export function runOne(screen, scenario, n, outRoot) {
   } else if (scenario === 'C') {
     const tools = 'Read,Write,Edit,Glob,Grep,Agent'
     steps.push(claude(dir, `/html-to-code-handoff:scan design/${screen}.html`, { plugin: true, cont: false, tools }))
+    approveTable(dir, screen)
     steps.push(claude(dir, `/html-to-code-handoff:convert ${screen}`, { plugin: true, cont: true, tools }))
     steps.push(claude(dir, `/html-to-code-handoff:review ${screen}`, { plugin: true, cont: true, tools }))
   } else throw new Error('kịch bản phải là A, B hoặc C')
