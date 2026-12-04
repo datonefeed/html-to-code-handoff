@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const REPO = join(HERE, '..')
-export const SCREENS = ['muon-sach', 'lich-hen', 'chuyen-kho', 've-su-kien']
+export const SCREENS = ['muon-sach', 'lich-hen', 'chuyen-kho', 've-su-kien', 'don-hang']
 const PLUGIN = 'html-to-code-handoff'
 
 export function taskText(screen, scenario) {

@@ -80,3 +80,13 @@ lần 1 thiếu phần của agent con.
 | **Cộng** | | **~13M** | **~155** |
 
 Token cao vì C đọc lại ngữ cảnh lớn qua nhiều agent con; USD gần như không đổi so với ước lần 1 vì phần lớn là đọc cache.
+
+---
+
+# Màn lớn - đã dựng, CHƯA chạy (2026-12-04)
+
+`screens/don-hang/design.html`: khoảng 32 hành vi; 8 bẫy chấm (4 trong mã nhúng không chú thích, 4 chỉ trong ghi chú người
+thiết kế) - `answers/don-hang.md`. Kế hoạch: A và C, n = 1, chấm mù.
+
+**Ước lượng một lượt A + C + 2 chấm:** A ~80-100k, C ~0,5-0,7M (màn 4 hành vi đã tốn 342k), chấm ~2 × 40k → **~0,7-0,9M
+token, ~8-10 USD**. Trần M2 (2M) còn ~0,43M sau đo bảo trì → **không chạy**; chờ chủ dự án quyết.
