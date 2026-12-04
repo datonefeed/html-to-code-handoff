@@ -4,6 +4,22 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/), đánh số theo 
 
 ## [Unreleased]
 
+### Thêm
+
+- **`scan` nhận link thiết kế** (link xem, hoặc link do nút bàn giao sang Claude Code dán vào lời nhắn).
+  Skill dặn đọc file của thiết kế từ link bằng Claude Code, lưu nguyên byte ra đĩa - không gõ lại nội
+  dung - rồi đưa vào `design/` bằng script mới. Không đọc được link (id sai, khác tổ chức, chưa chia
+  sẻ - ba ca trả lời giống nhau) thì nói đúng ba khả năng đó và hướng dẫn tải file gốc.
+- **`scripts/design-source.mjs`**: `import` chép nguyên byte từ thư mục công cụ đã lưu vào `design/`,
+  đối chiếu mã băm nguồn báo (`--expect`; lệch một file là không chép gì; thiếu mã băm thì nói rõ "chưa
+  đối chiếu"), không ghi đè im lặng file đã sửa tay (cần `--force`), ghi `design/sources.json`.
+  `verify` báo file nào đã đổi / mất so với lúc tải.
+- `scan-design.mjs` gặp link thì chỉ đường tiếp thay vì báo "không đọc được file"; gặp thư mục thì liệt
+  kê từng màn `.html`.
+- `docs/claude-code-features.md`: F57 (đưa link artifact được chia sẻ cho Claude đọc - có trong tài
+  liệu) và F58 (tên công cụ đọc artifact - chưa xác nhận, nên skill không gọi đích danh; có bài kiểm canh).
+  Bài kiểm mới: không file nào trong repo chứa link artifact có id.
+
 ### Sửa
 
 - **Dòng `| Chạy kiểm |` chặt hơn.** Phần cuối phải là `<tên> - <YYYY-MM-DD>` với tên có chữ và ngày
@@ -339,7 +355,7 @@ SKILL.md ở gốc.
   thừa làm **hỏng hẳn** lượt tải lên chứ không bị bỏ qua.
 - `evals/` - 5 ca chấm plugin theo khuôn `claude plugin eval`: 4 ca **nên** kích hoạt, 1 ca
   **không nên**.
-- `docs/claude-code-features.md` - 56 tính năng Claude Code, mỗi dòng ghi có trong tài liệu chính
+- `docs/claude-code-features.md` - bảng tính năng Claude Code, mỗi dòng ghi có trong tài liệu chính
   thức hay **chưa xác nhận**, phiên bản tối thiểu, và dùng ở đâu trong repo. Tính năng chưa xác
   nhận thì **không dùng** - có một bài kiểm canh đúng điều đó.
 - `.claude-plugin/icon.png` - sinh bằng `zlib` có sẵn của Node, không kéo thư viện ảnh.

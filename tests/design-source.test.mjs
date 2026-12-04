@@ -1,0 +1,236 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { randomUUID } from 'node:crypto'
+
+import { runImport, runVerify, isArtifactLink, safeRel, sha256, SOURCES_FILE } from '../scripts/design-source.mjs'
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url))
+const SCRIPT = join(ROOT, 'scripts', 'design-source.mjs')
+const SCAN = join(ROOT, 'scripts', 'scan-design.mjs')
+
+/*
+ * Link trong bài kiểm được DỰNG lúc chạy từ một id ngẫu nhiên: repo công khai không chứa link
+ * artifact nào, kể cả link giả (bài kiểm cuối file canh điều đó).
+ */
+const HOST = 'https://claude.ai'
+const link = (code = false) => `${HOST}/${code ? 'code/' : ''}artifact/${randomUUID()}`
+
+function fixture() {
+  const dir = mkdtempSync(join(tmpdir(), 'h2c-src-'))
+  const from = join(dir, 'saved')
+  mkdirSync(join(from, 'project'), { recursive: true })
+  const files = {
+    'project/A.html': '<!doctype html><title>A</title><button onclick="go()">Gửi duyệt</button>\n',
+    'project/B.html': '<!doctype html><title>B - Đơn hàng</title>\n',
+    'project/canvas.json': '{"order":["A.html","B.html"]}\n',
+  }
+  for (const [p, t] of Object.entries(files)) writeFileSync(join(from, p), t, 'utf8')
+  const expect = Object.entries(files).map(([p, t]) => ({ path: p, sha256: sha256(Buffer.from(t, 'utf8')) }))
+  return { dir, from, to: join(dir, 'design'), files, expect }
+}
+
+test('import: chép nguyên byte, đối chiếu đủ mã băm, ghi sổ nguồn verified: true', () => {
+  const f = fixture()
+  const src = link(true)
+  const r = runImport({ from: f.from, to: f.to, source: src, expect: f.expect, force: false })
+  assert.equal(r.code, 0, r.lines.join('\n'))
+  for (const [p, t] of Object.entries(f.files)) assert.equal(readFileSync(join(f.to, p), 'utf8'), t)
+  const book = JSON.parse(readFileSync(join(f.to, SOURCES_FILE), 'utf8'))
+  assert.equal(book.sources.length, 1)
+  assert.equal(book.sources[0].source, src)
+  assert.equal(book.sources[0].verified, true)
+  assert.deepEqual(book.sources[0].files.map((x) => x.path), Object.keys(f.files).sort())
+  assert.match(r.lines.join('\n'), /3\/3 file khớp/)
+  rmSync(f.dir, { recursive: true, force: true })
+})
+
+test('import: MỘT file lệch mã băm thì KHÔNG chép file nào, thoát 1', () => {
+  const f = fixture()
+  const expect = f.expect.map((e) => (e.path === 'project/B.html' ? { ...e, sha256: '0'.repeat(64) } : e))
+  const r = runImport({ from: f.from, to: f.to, source: link(), expect, force: false })
+  assert.equal(r.code, 1)
+  assert.match(r.lines.join('\n'), /lệch mã băm: project\/B\.html/)
+  assert.equal(existsSync(f.to), false, 'không được chép gì khi có file lệch')
+  rmSync(f.dir, { recursive: true, force: true })
+})
+
+test('import: nguồn báo một file mà thư mục đã lưu không có → đỏ (file bị bỏ sót khi lưu)', () => {
+  const f = fixture()
+  const expect = [...f.expect, { path: 'project/C.html', sha256: 'a'.repeat(64) }]
+  const r = runImport({ from: f.from, to: f.to, source: link(), expect, force: false })
+  assert.equal(r.code, 1)
+  assert.match(r.lines.join('\n'), /thiếu: project\/C\.html/)
+  assert.equal(existsSync(f.to), false)
+  rmSync(f.dir, { recursive: true, force: true })
+})
+
+test('import không --expect: vẫn chép nhưng NÓI RÕ chưa đối chiếu, sổ ghi verified: false', () => {
+  const f = fixture()
+  const r = runImport({ from: f.from, to: f.to, source: 'ban-xuat.zip', expect: [], force: false })
+  assert.equal(r.code, 0)
+  assert.match(r.lines.join('\n'), /NHẮC: chưa đối chiếu với mã băm/)
+  const book = JSON.parse(readFileSync(join(f.to, SOURCES_FILE), 'utf8'))
+  assert.equal(book.sources[0].verified, false)
+  rmSync(f.dir, { recursive: true, force: true })
+})
+
+test('import KHÔNG ghi đè im lặng file đã sửa tay ở design/ - cần --force', () => {
+  const f = fixture()
+  assert.equal(runImport({ from: f.from, to: f.to, source: 's', expect: f.expect, force: false }).code, 0)
+  writeFileSync(join(f.to, 'project/A.html'), 'sửa tay\n', 'utf8')
+  const r = runImport({ from: f.from, to: f.to, source: 's', expect: f.expect, force: false })
+  assert.equal(r.code, 1)
+  assert.match(r.lines.join('\n'), /KHÔNG chép: 1 file đã có/)
+  assert.equal(readFileSync(join(f.to, 'project/A.html'), 'utf8'), 'sửa tay\n', 'bản sửa tay phải còn nguyên')
+  const forced = runImport({ from: f.from, to: f.to, source: 's', expect: f.expect, force: true })
+  assert.equal(forced.code, 0)
+  assert.equal(readFileSync(join(f.to, 'project/A.html'), 'utf8'), f.files['project/A.html'])
+  assert.match(forced.lines.join('\n'), /--force: đã thay 1 file/)
+  rmSync(f.dir, { recursive: true, force: true })
+})
+
+test('import lần hai cùng nguồn: thay mục cũ, giữ nguồn khác; file y hệt không chép lại', () => {
+  const f = fixture()
+  runImport({ from: f.from, to: f.to, source: 'nguon-1', expect: f.expect, force: false })
+  const other = join(f.dir, 'other')
+  mkdirSync(other)
+  writeFileSync(join(other, 'C.html'), '<title>C</title>\n', 'utf8')
+  runImport({ from: other, to: f.to, source: 'nguon-2', expect: [], force: false })
+  const again = runImport({ from: f.from, to: f.to, source: 'nguon-1', expect: f.expect, force: false })
+  assert.match(again.lines.join('\n'), /chép 0, đã có y hệt 3/)
+  const book = JSON.parse(readFileSync(join(f.to, SOURCES_FILE), 'utf8'))
+  assert.deepEqual(book.sources.map((s) => s.source).sort(), ['nguon-1', 'nguon-2'])
+  rmSync(f.dir, { recursive: true, force: true })
+})
+
+test('import từ chối sổ nguồn hỏng thay vì ghi đè nó', () => {
+  const f = fixture()
+  mkdirSync(f.to)
+  writeFileSync(join(f.to, SOURCES_FILE), '{ hỏng', 'utf8')
+  const r = runImport({ from: f.from, to: f.to, source: 's', expect: f.expect, force: false })
+  assert.equal(r.code, 1)
+  assert.equal(readFileSync(join(f.to, SOURCES_FILE), 'utf8'), '{ hỏng')
+  rmSync(f.dir, { recursive: true, force: true })
+})
+
+test('verify: xanh khi khớp; đỏ đúng file đã đổi / đã mất', () => {
+  const f = fixture()
+  runImport({ from: f.from, to: f.to, source: 's', expect: f.expect, force: false })
+  assert.equal(runVerify({ to: f.to }).code, 0)
+  writeFileSync(join(f.to, 'project/A.html'), 'khác\n', 'utf8')
+  rmSync(join(f.to, 'project/B.html'))
+  const r = runVerify({ to: f.to })
+  assert.equal(r.code, 1)
+  const text = r.lines.join('\n')
+  assert.match(text, /đã đổi so với lúc tải: project\/A\.html/)
+  assert.match(text, /mất: project\/B\.html/)
+  assert.match(text, /2\/3 file/)
+  rmSync(f.dir, { recursive: true, force: true })
+})
+
+test('verify: chưa có sổ, hoặc sổ không ghi file nào → đỏ, không "xanh vì không có gì"', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'h2c-src-'))
+  assert.equal(runVerify({ to: dir }).code, 1)
+  writeFileSync(join(dir, SOURCES_FILE), '{"v":1,"sources":[]}', 'utf8')
+  const r = runVerify({ to: dir })
+  assert.equal(r.code, 1)
+  assert.match(r.lines.join('\n'), /không ghi file nào/)
+  rmSync(dir, { recursive: true, force: true })
+})
+
+test('đường dẫn trong --expect / sổ nguồn không được thoát ra ngoài design/', () => {
+  for (const bad of ['../x.html', '/etc/x', 'C:/x', 'a/../../x', 'a//b', '']) assert.equal(safeRel(bad), null, bad)
+  assert.equal(safeRel('./project/A.html'), 'project/A.html')
+  assert.equal(safeRel('project\\A.html'), 'project/A.html')
+})
+
+test('CLI: mã thoát 0 / 1 / 2 và --exit-zero', () => {
+  const f = fixture()
+  const run = (...a) => spawnSync(process.execPath, [SCRIPT, ...a], { cwd: f.dir, encoding: 'utf8' })
+  const exp = f.expect.flatMap((e) => ['--expect', `${e.path}=${e.sha256}`])
+  assert.equal(run('import', '--from', 'saved', '--source', 's', ...exp).status, 0)
+  assert.equal(run('verify').status, 0)
+  writeFileSync(join(f.dir, 'design', 'project', 'A.html'), 'khác\n')
+  assert.equal(run('verify').status, 1)
+  assert.equal(run('verify', '--exit-zero').status, 0)
+  assert.equal(run('lam-gi-do').status, 2)
+  assert.equal(run('import', '--expect', 'x').status, 2)
+  assert.equal(run('import', '--from', 'saved', '--source', 's', '--bogus').status, 2)
+  // Cờ đứng TRƯỚC tên lệnh vẫn được đọc - bản đầu coi đối số thứ nhất luôn là tên lệnh, nên
+  // `--exit-zero import …` thoát 2 và `--help` báo "lệnh phải là import hoặc verify".
+  assert.equal(run('--help').status, 0)
+  assert.equal(run('--exit-zero', 'import', '--bogus').status, 0)
+  assert.equal(run('--exit-zero', 'verify').status, 0)
+  assert.equal(run('--to', 'design', 'verify').status, 1, 'design/A.html đã bị sửa ở trên → verify đỏ')
+  rmSync(f.dir, { recursive: true, force: true })
+})
+
+test('nhận ra link thiết kế (cả dạng xem lẫn dạng bàn giao), không nhận nhầm file / link khác', () => {
+  assert.equal(isArtifactLink(link()), true)
+  assert.equal(isArtifactLink(link(true)), true)
+  for (const s of ['design/a.html', `${HOST}/chat/${randomUUID()}`, `https://example.com/artifact/${randomUUID()}`, '']) {
+    assert.equal(isArtifactLink(s), false, s)
+  }
+})
+
+test('scan-design nhận link: chỉ đường đi tiếp, không báo "không đọc được file"', () => {
+  const r = spawnSync(process.execPath, [SCAN, link(true)], { encoding: 'utf8' })
+  assert.equal(r.status, 1)
+  const text = r.stdout + r.stderr
+  assert.match(text, /Đây là link thiết kế, không phải file/)
+  assert.match(text, /design-source\.mjs import/)
+  assert.doesNotMatch(text, /Không đọc được file/)
+  const z = spawnSync(process.execPath, [SCAN, link(), '--exit-zero'], { encoding: 'utf8' })
+  assert.equal(z.status, 0)
+})
+
+test('scan-design nhận thư mục: liệt kê từng màn .html, không quét bừa', () => {
+  const f = fixture()
+  const r = spawnSync(process.execPath, [SCAN, f.from], { encoding: 'utf8' })
+  assert.equal(r.status, 1)
+  assert.match(r.stderr, /là thư mục/)
+  assert.match(r.stderr, /project\/A\.html/)
+  assert.match(r.stderr, /project\/B\.html/)
+  rmSync(f.dir, { recursive: true, force: true })
+})
+
+/*
+ * PLAN công khai: không link artifact nào trong repo, kể cả ví dụ, benchmark, bài kiểm. Mẫu dưới
+ * bắt link CÓ id (đoạn đường dẫn sau `artifact/` dài từ 8 ký tự); chữ trơn "claude.ai/code/artifact"
+ * để mô tả dạng link thì không bị bắt.
+ */
+test('không file nào được theo dõi trong repo chứa link artifact có id', () => {
+  const tracked = execFileSync('git', ['-C', ROOT, 'ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean)
+  const re = /claude\.ai\/(?:code\/)?artifact\/[A-Za-z0-9][A-Za-z0-9_-]{7,}/
+  const hits = []
+  for (const p of tracked) {
+    let text
+    try {
+      text = readFileSync(join(ROOT, p), 'utf8')
+    } catch {
+      continue
+    }
+    if (re.test(text)) hits.push(p)
+  }
+  assert.deepEqual(hits, [], `có link artifact trong: ${hits.join(', ')}`)
+})
+
+/*
+ * docs/claude-code-features.md F58: tên máy chủ / công cụ đọc artifact CHƯA có trong tài liệu chính
+ * thức (tài liệu chỉ nói "đưa URL cho Claude đọc"). Skill, agent, hook không được gọi đích danh chúng.
+ */
+test('skill / agent / hook không gọi đích danh công cụ đọc artifact chưa có trong tài liệu', () => {
+  const tracked = execFileSync('git', ['-C', ROOT, 'ls-files', '-z', 'skills', 'agents', 'hooks', 'portable'], {
+    encoding: 'utf8',
+  })
+    .split('\0')
+    .filter(Boolean)
+  const re = /claude-artifacts|mcp__claude[_-]artifacts|\bread_artifact\b|\blist_files\b/
+  const hits = tracked.filter((p) => re.test(readFileSync(join(ROOT, p), 'utf8')))
+  assert.deepEqual(hits, [], `gọi đích danh công cụ chưa xác nhận trong: ${hits.join(', ')}`)
+})

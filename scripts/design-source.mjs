@@ -1,0 +1,310 @@
+#!/usr/bin/env node
+/**
+ * design-source.mjs - đưa file thiết kế đã tải về vào `design/` của dự án, và ghi lại nguồn.
+ *
+ *   node scripts/design-source.mjs import --from <thư-mục> --source <link-hoặc-nhãn>
+ *        [--to design] [--expect <đường-dẫn>=<sha256>]... [--force] [--exit-zero]
+ *   node scripts/design-source.mjs verify [--to design] [--exit-zero]
+ *
+ * Vì sao có script này, thay vì để model tự chép file:
+ *
+ * 1. **Không gõ lại nội dung.** Công cụ đọc link thiết kế lưu file ra một thư mục tạm của chính nó.
+ *    Model mà đọc file rồi viết lại thì có thể mất chữ, mất dấu, cụt đuôi - và không có gì đỏ.
+ *    Script chép nguyên byte.
+ * 2. **Đối chiếu mã băm với nguồn.** `--expect` nhận mã băm mà công cụ báo cho từng file. Lệch một
+ *    file là KHÔNG chép file nào. Không có `--expect` thì vẫn chép, nhưng in NHẮC và ghi
+ *    `"verified": false` - không bao giờ nói "đã đối chiếu" khi chưa đối chiếu.
+ * 3. **Không ghi đè im lặng.** File đã có ở `design/` mà khác nội dung thì từ chối cả lượt (cần
+ *    `--force`) - người dùng có thể đã sửa tay file đó.
+ * 4. **Chạy lại không cần dán lại link.** `design/sources.json` ghi nguồn + mã băm từng file;
+ *    `verify` cho biết file nào đã đổi / mất so với lúc tải.
+ * 5. Thư mục tạm của công cụ nằm ngoài thư mục làm việc: chép bằng lệnh `cp` thường bị chặn khi
+ *    chạy không tương tác (đã đo). Một lệnh `node` của plugin thì skill miễn hỏi được.
+ *
+ * Mã thoát: 0 đạt · 1 kiểm không đạt / lỗi dữ liệu · 2 sai đối số. `--exit-zero` luôn thoát 0
+ * (in thông báo ra stdout) - dùng khi script được gọi từ thân skill.
+ *
+ * Không mạng, không phụ thuộc: script KHÔNG tải link. Việc đọc link là của Claude Code.
+ */
+import { createHash } from 'node:crypto'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, join, relative, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+export const SOURCES_FILE = 'sources.json'
+export const SOURCES_VERSION = 1
+
+/**
+ * Link thiết kế dạng artifact của claude.ai (link xem, hoặc link do nút bàn giao sinh ra).
+ * Chỉ nhận ra để BÁO - script không mở link.
+ */
+export function isArtifactLink(s) {
+  return typeof s === 'string' && /^https?:\/\/claude\.ai\/(?:code\/)?artifact\/[A-Za-z0-9_-]+/.test(s.trim())
+}
+
+export function sha256(buf) {
+  return createHash('sha256').update(buf).digest('hex')
+}
+
+/** Đường dẫn tương đối, luôn dùng `/`, không được thoát ra ngoài thư mục gốc. */
+export function safeRel(p) {
+  const norm = p.replaceAll('\\', '/').replace(/^\.\//, '')
+  if (norm === '' || norm.startsWith('/') || /^[A-Za-z]:/.test(norm)) return null
+  if (norm.split('/').some((part) => part === '..' || part === '')) return null
+  return norm
+}
+
+function listFiles(root) {
+  const out = []
+  const walk = (dir) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, e.name)
+      if (e.isDirectory()) walk(p)
+      else if (e.isFile()) out.push(relative(root, p).split(sep).join('/'))
+    }
+  }
+  walk(root)
+  return out.sort()
+}
+
+function parseArgs(argv) {
+  // Tên lệnh là đối số đầu tiên KHÔNG phải cờ; cờ đọc ở mọi vị trí (kể cả trước tên lệnh).
+  const args = { cmd: null, from: null, to: 'design', source: null, expect: [], force: false, exitZero: false }
+  const errors = []
+  for (let i = 0; i < argv.length; i += 1) {
+    const a = argv[i]
+    const val = () => {
+      const v = argv[i + 1]
+      if (v === undefined || v.startsWith('--')) {
+        errors.push(`Cờ ${a} cần một giá trị.`)
+        return null
+      }
+      i += 1
+      return v
+    }
+    if (a === '--from') args.from = val()
+    else if (a === '--to') args.to = val()
+    else if (a === '--source') args.source = val()
+    else if (a === '--expect') {
+      const v = val()
+      if (v === null) continue
+      const eq = v.lastIndexOf('=')
+      const path = eq > 0 ? safeRel(v.slice(0, eq)) : null
+      const hash = eq > 0 ? v.slice(eq + 1).trim().toLowerCase() : ''
+      if (!path || !/^[0-9a-f]{64}$/.test(hash)) errors.push(`--expect phải dạng <đường-dẫn-tương-đối>=<sha256 64 ký tự hex>: ${v}`)
+      else args.expect.push({ path, sha256: hash })
+    } else if (a === '--force') args.force = true
+    else if (a === '--exit-zero') args.exitZero = true
+    else if (a === '--help' || a === '-h') args.help = true
+    else if (!a.startsWith('-') && args.cmd === null) args.cmd = a
+    else errors.push(`Không biết đối số ${a}.`)
+  }
+  return { args, errors }
+}
+
+const HELP = `design-source.mjs - đưa file thiết kế đã tải về vào design/ và ghi lại nguồn
+
+  node scripts/design-source.mjs import --from <thư-mục> --source <link-hoặc-nhãn>
+       [--to design] [--expect <đường-dẫn>=<sha256>]... [--force] [--exit-zero]
+  node scripts/design-source.mjs verify [--to design] [--exit-zero]
+
+  import
+      Chép NGUYÊN BYTE mọi file trong <thư-mục> vào <to>/ (giữ đường dẫn tương đối), rồi ghi
+      <to>/sources.json. --expect (lặp lại được): mã băm mà nguồn báo cho từng file - lệch một file
+      là không chép gì. File đích đã có mà khác nội dung: từ chối cả lượt, trừ khi --force.
+  verify
+      So file trong <to>/ với mã băm ghi ở <to>/sources.json: file nào đã đổi, file nào mất.
+
+  --exit-zero   luôn thoát 0, in mọi thông báo ra stdout (dùng trong thân skill)
+
+Mã thoát: 0 đạt · 1 kiểm không đạt · 2 sai đối số.`
+
+/* ------------------------------------------------------------------ import */
+
+export function runImport({ from, to, source, expect, force }) {
+  const lines = []
+  if (!from || !source) return { code: 2, lines: ['import cần --from <thư-mục> và --source <link-hoặc-nhãn>.'] }
+  if (!existsSync(from) || !statSync(from).isDirectory()) {
+    return { code: 1, lines: [`Không thấy thư mục nguồn: ${from}`] }
+  }
+  const files = listFiles(from)
+  if (files.length === 0) return { code: 1, lines: [`Thư mục nguồn rỗng: ${from} - chưa có file nào được lưu ra đĩa.`] }
+  if (files.includes(SOURCES_FILE)) {
+    return { code: 1, lines: [`Nguồn có file tên ${SOURCES_FILE} ở gốc - trùng file sổ nguồn của design/. Không chép.`] }
+  }
+
+  const hashes = new Map(files.map((f) => [f, sha256(readFileSync(join(from, f)))]))
+
+  // 1. Đối chiếu với mã băm nguồn báo - TRƯỚC khi chép bất cứ gì.
+  const bad = []
+  for (const e of expect) {
+    if (!hashes.has(e.path)) bad.push(`  thiếu: ${e.path} (nguồn có, thư mục đã lưu không có)`)
+    else if (hashes.get(e.path) !== e.sha256) bad.push(`  lệch mã băm: ${e.path}`)
+  }
+  if (bad.length > 0) {
+    return {
+      code: 1,
+      lines: [
+        `KHÔNG chép: ${bad.length} file không khớp mã băm nguồn báo.`,
+        ...bad,
+        'File lưu ra có thể bị cụt hoặc lấy nhầm phiên bản. Đọc lại link rồi chạy lại.',
+      ],
+    }
+  }
+  const expected = new Set(expect.map((e) => e.path))
+  const extra = expect.length > 0 ? files.filter((f) => !expected.has(f)) : []
+
+  // 2. Không ghi đè im lặng.
+  const conflicts = []
+  for (const f of files) {
+    const dest = join(to, f)
+    if (existsSync(dest) && sha256(readFileSync(dest)) !== hashes.get(f)) conflicts.push(f)
+  }
+  if (conflicts.length > 0 && !force) {
+    return {
+      code: 1,
+      lines: [
+        `KHÔNG chép: ${conflicts.length} file đã có ở ${to}/ với nội dung KHÁC (có thể đã sửa tay):`,
+        ...conflicts.map((f) => `  ${f}`),
+        'Muốn thay bằng bản vừa tải: thêm --force. Muốn giữ cả hai: dùng --to <thư mục khác>.',
+      ],
+    }
+  }
+
+  // 3. Chép nguyên byte.
+  let copied = 0
+  let same = 0
+  for (const f of files) {
+    const dest = join(to, f)
+    if (existsSync(dest) && sha256(readFileSync(dest)) === hashes.get(f)) {
+      same += 1
+      continue
+    }
+    mkdirSync(dirname(dest), { recursive: true })
+    copyFileSync(join(from, f), dest)
+    copied += 1
+  }
+
+  // 4. Ghi sổ nguồn - thay mục cùng nguồn, giữ các nguồn khác.
+  const sourcesPath = join(to, SOURCES_FILE)
+  let book = { v: SOURCES_VERSION, sources: [] }
+  if (existsSync(sourcesPath)) {
+    try {
+      book = JSON.parse(readFileSync(sourcesPath, 'utf8'))
+      if (!Array.isArray(book.sources)) throw new Error('thiếu mảng "sources"')
+    } catch (err) {
+      return {
+        code: 1,
+        lines: [`Đã chép ${copied} file, nhưng ${sourcesPath} hỏng (${err.message}) - KHÔNG ghi đè nó. Sửa tay hoặc xoá rồi chạy lại.`],
+      }
+    }
+  }
+  const verified = expect.length > 0
+  const entry = {
+    source,
+    importedAt: new Date().toISOString(),
+    verified,
+    files: files.map((f) => ({ path: f, sha256: hashes.get(f), bytes: statSync(join(from, f)).size })),
+  }
+  book.v = SOURCES_VERSION
+  book.sources = [...book.sources.filter((s) => s.source !== source), entry]
+  writeFileSync(sourcesPath, JSON.stringify(book, null, 2) + '\n', 'utf8')
+
+  lines.push(`Đã đưa ${files.length} file vào ${to}/ (chép ${copied}, đã có y hệt ${same}). Sổ nguồn: ${sourcesPath.split(sep).join('/')}`)
+  if (conflicts.length > 0) lines.push(`  --force: đã thay ${conflicts.length} file có nội dung khác: ${conflicts.join(', ')}`)
+  if (verified) lines.push(`  Mã băm: ${expect.length}/${expect.length} file khớp với nguồn báo.`)
+  else {
+    lines.push('NHẮC: chưa đối chiếu với mã băm của nguồn (không có --expect) - file có thể thiếu hoặc cụt')
+    lines.push('  mà không ai biết. Sổ nguồn ghi "verified": false.')
+  }
+  if (extra.length > 0) {
+    lines.push(`NHẮC: ${extra.length} file trong thư mục nguồn không có trong --expect - vẫn chép: ${extra.join(', ')}`)
+    lines.push('  Kiểm lại có lấy nhầm thư mục không.')
+  }
+  if (isArtifactLink(source)) {
+    lines.push(`NHẮC: ${SOURCES_FILE} ghi link thiết kế. Link chỉ người cùng tổ chức được chia sẻ mới mở được,`)
+    lines.push('  nhưng repo công khai thì ai cũng ĐỌC được link - cân nhắc đưa file này vào .gitignore.')
+  }
+  const screens = files.filter((f) => /\.html?$/i.test(f))
+  if (screens.length > 0) {
+    lines.push('Bước tiếp - quét từng màn:')
+    // Đường dẫn THẬT của scan-design.mjs: biến CLAUDE_PLUGIN_ROOT không có trong môi trường Bash.
+    const scan = fileURLToPath(new URL('./scan-design.mjs', import.meta.url)).split(sep).join('/')
+    for (const f of screens) lines.push(`  node "${scan}" "${join(to, f).split(sep).join('/')}" --out-auto`)
+  } else lines.push('NHẮC: không có file .html nào - scan-design chỉ đọc HTML.')
+  return { code: 0, lines }
+}
+
+/* ------------------------------------------------------------------ verify */
+
+export function runVerify({ to }) {
+  const sourcesPath = join(to, SOURCES_FILE)
+  if (!existsSync(sourcesPath)) return { code: 1, lines: [`Chưa có ${sourcesPath} - chưa tải nguồn nào bằng lệnh import.`] }
+  let book
+  try {
+    book = JSON.parse(readFileSync(sourcesPath, 'utf8'))
+    if (!Array.isArray(book.sources)) throw new Error('thiếu mảng "sources"')
+  } catch (err) {
+    return { code: 1, lines: [`${sourcesPath} hỏng: ${err.message}`] }
+  }
+  const problems = []
+  let total = 0
+  for (const s of book.sources) {
+    for (const f of s.files ?? []) {
+      total += 1
+      const rel = safeRel(f.path ?? '')
+      if (!rel) {
+        problems.push(`  đường dẫn không hợp lệ trong sổ: ${f.path}`)
+        continue
+      }
+      const p = join(to, rel)
+      if (!existsSync(p)) problems.push(`  mất: ${rel}`)
+      else if (sha256(readFileSync(p)) !== f.sha256) problems.push(`  đã đổi so với lúc tải: ${rel}`)
+    }
+  }
+  if (total === 0) return { code: 1, lines: [`${sourcesPath} không ghi file nào - không có gì để đối chiếu.`] }
+  if (problems.length > 0) {
+    return {
+      code: 1,
+      lines: [
+        `${problems.length}/${total} file không khớp sổ nguồn:`,
+        ...problems,
+        'Đổi là có chủ ý (đã tải bản thiết kế mới) thì chạy lại import cho nguồn đó.',
+      ],
+    }
+  }
+  const unverified = book.sources.filter((s) => !s.verified).length
+  return {
+    code: 0,
+    lines: [
+      `Khớp ${total} file từ ${book.sources.length} nguồn.`,
+      ...(unverified > 0 ? [`NHẮC: ${unverified} nguồn lúc tải chưa đối chiếu mã băm với nguồn ("verified": false).`] : []),
+    ],
+  }
+}
+
+/* ---------------------------------------------------------------------- CLI */
+
+function main() {
+  const { args, errors } = parseArgs(process.argv.slice(2))
+  // Đọc thẳng argv: --exit-zero phải được tôn trọng cả ở nhánh lỗi đối số (cùng luật với scan-design).
+  const exitZero = process.argv.includes('--exit-zero')
+  const out = (s) => (exitZero ? console.log(s) : console.error(s))
+  const bye = (code) => process.exit(exitZero ? 0 : code)
+  if (args.help) {
+    console.log(HELP)
+    process.exit(0)
+  }
+  if (errors.length > 0 || !['import', 'verify'].includes(args.cmd)) {
+    for (const e of errors) out(e)
+    if (!['import', 'verify'].includes(args.cmd)) out(`Lệnh phải là import hoặc verify (nhận: ${args.cmd ?? 'không có'}).`)
+    out(HELP)
+    return bye(2)
+  }
+  const r = args.cmd === 'import' ? runImport(args) : runVerify(args)
+  const print = r.code === 0 ? console.log : out
+  for (const l of r.lines) print(l)
+  return bye(r.code)
+}
+
+if (process.argv[1]?.endsWith('design-source.mjs')) main()
