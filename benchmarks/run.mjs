@@ -73,7 +73,7 @@ export function pluginCopy() {
   return dir
 }
 
-function claude(dir, prompt, { pluginDir, cont, tools }) {
+export function claude(dir, prompt, { pluginDir, cont, tools }) {
   const bin = process.env.CLAUDE_BIN || 'claude'
   const args = ['-p', '--output-format', 'stream-json', '--verbose', '--max-turns', '60',
     '--permission-mode', 'acceptEdits', '--allowedTools', tools, '--settings', disabledPlugins()]
