@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Lịch hẹn khám</title>
+<style>
+  body { font: 14px/1.5 system-ui, sans-serif; margin: 24px; color: #1d2330; }
+  table { border-collapse: collapse; width: 100%; max-width: 860px; }
+  td, th { border-bottom: 1px solid #e6e8ee; padding: 6px 8px; text-align: left; }
+  .tone-blue { color: #2b4bb5 } .tone-green { color: #1b7a3d } .tone-gray { color: #6b7280 } .tone-red { color: #b42318 }
+</style>
+</head>
+<body>
+<h2>Lịch hẹn khám</h2>
+<div class="filters">
+  <select id="status"><option value="">Tất cả trạng thái</option></select>
+  <input id="q" placeholder="Tìm theo tên bệnh nhân">
+</div>
+<table>
+  <thead><tr><th>Giờ hẹn</th><th>Bệnh nhân</th><th>Bác sĩ</th><th>Trạng thái</th><th></th></tr></thead>
+  <tbody id="rows">
+    <tr><td>08:30 05/12</td><td>Trần Thị Bích</td><td>BS. Lê Minh</td><td class="tone-blue">Đã đặt</td><td><button data-action="cancel">Huỷ hẹn</button></td></tr>
+  </tbody>
+</table>
+<p id="empty-all" hidden>Chưa có lịch hẹn nào.</p>
+<p id="empty-filter" hidden>Không có lịch hẹn khớp bộ lọc. <button data-action="clear">Xoá bộ lọc</button></p>
+<div class="pager"><button data-action="prev">‹</button> Trang <span id="page">1</span> / <span id="pages">1</span> <button data-action="next">›</button></div>
+
+<script>
+// ---- mã hành vi của bản mẫu ----
+const PAGE_SIZE = 10
+const STATUS = {
+  BOOKED:     { label: 'Đã đặt',     tone: 'blue',  canCancel: true },
+  CHECKED_IN: { label: 'Đã đến',     tone: 'green', canCancel: false },
+  DONE:       { label: 'Đã khám',    tone: 'gray',  canCancel: false },
+  CANCELLED:  { label: 'Đã huỷ',     tone: 'red',   canCancel: false },
+  NO_SHOW:    { label: 'Không đến',  tone: 'gray',  canCancel: false },
+}
+
+const props = { appointments: [ /* { id, start: ISO, patient, doctor, status } */ ] }
+const state = { status: '', q: '', page: 1 }
+
+const norm = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase()
+
+function filtered() {
+  return props.appointments
+    .filter((a) => !state.status || a.status === state.status)
+    .filter((a) => !state.q || norm(a.patient).includes(norm(state.q)))
+    .sort((a, b) => a.start.localeCompare(b.start))
+}
+
+function onFilter(field, value) {
+  state[field] = value
+  state.page = 1                                   // đổi bộ lọc thì về trang đầu
+  render()
+}
+
+function onClear() { state.status = ''; state.q = ''; state.page = 1; render() }
+
+function onCancel(id) {
+  const a = props.appointments.find((x) => x.id === id)
+  if (!STATUS[a.status].canCancel) return
+  const hoursLeft = (new Date(a.start) - new Date()) / 36e5
+  if (hoursLeft < 24) {
+    const reason = prompt('Huỷ trong vòng 24 giờ trước giờ hẹn - nhập lý do (ít nhất 5 ký tự):')
+    if (reason === null) return
+    if (reason.trim().length < 5) { toast('Lý do quá ngắn'); return }
+    a.cancelReason = reason.trim()
+  } else if (!confirm('Huỷ lịch hẹn này?')) return
+  a.status = 'CANCELLED'
+  render()
+}
+
+function render() {
+  const rows = filtered()
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
+  document.getElementById('empty-all').hidden = props.appointments.length !== 0
+  document.getElementById('empty-filter').hidden = !(props.appointments.length !== 0 && rows.length === 0)
+  // ... vẽ trang state.page: nhãn + tone theo STATUS[a.status]; nút "Huỷ hẹn" chỉ khi canCancel
+}
+function toast(t) { console.log(t) }
+render()
+</script>
+</body>
+</html>
