@@ -2,7 +2,7 @@
 
 Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/), đánh số theo [SemVer](https://semver.org/lang/vi/).
 
-## [0.3.1] - 2026-12-04
+## [Unreleased]
 
 ### Thêm
 
@@ -32,6 +32,13 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/), đánh số theo 
   liệu) và F58 (tên công cụ đọc artifact - chưa xác nhận, nên skill không gọi đích danh; có bài kiểm canh).
   Bài kiểm mới: không file nào trong repo chứa link artifact có id.
 
+### Bộ kiểm dùng chung (người đóng góp)
+
+- Bộ kiểm dùng chung: không file nào trong repo (kể cả file chưa commit) được chứa link artifact có id -
+  mọi dạng `claude.ai/…/artifact(s)/<id>`. Bài kiểm dựng link lúc chạy.
+
+## [0.3.1] - 2026-12-04
+
 ### Sửa
 
 - **Dòng `| Chạy kiểm |` chặt hơn.** Phần cuối phải là `<tên> - <YYYY-MM-DD>` với tên có chữ và ngày
@@ -54,8 +61,6 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/), đánh số theo 
 - Mục đầu CHANGELOG được là `[Unreleased]` trên nhánh phát triển; trên `main`, thẻ, hoặc khi đặt
   `RELEASE_CHECK` thì vẫn phải là số bản trùng `plugin.json`. Commit đã có thẻ cũng tính là nơi phát hành,
   và CI chạy cả khi đẩy thẻ `v*`.
-- Bộ kiểm dùng chung: không file nào trong repo (kể cả file chưa commit) được chứa link artifact có id -
-  mọi dạng `claude.ai/…/artifact(s)/<id>`. Bài kiểm dựng link lúc chạy.
 
 ## [0.3.0] - 2026-12-03
 
