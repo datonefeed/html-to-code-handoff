@@ -3,6 +3,17 @@
 > Trạng thái: **bộ đo đã dựng, mới chạy thử (pilot)**. Chưa có kết quả đủ n - xem mục "Kết quả".
 > Không câu nào trong README của gói được dựa trên thư mục này cho tới khi bảng kết quả đủ n.
 
+## Kết quả tới giờ - đọc trước
+
+**Trên màn nhỏ, hai lượt chạy thử chưa thấy plugin bắt được nhiều chỗ thiếu hơn, và quy trình có plugin tốn khoảng
+8 lần token.** Không dùng plugin, agent làm đủ 4/4 bẫy ở cả hai màn (kể cả bẫy chỉ nằm trong ghi chú người thiết
+kế); có plugin, một màn đủ 4/4, màn kia sót 1 bẫy. Khác biệt lặp lại duy nhất: có plugin thì agent không tuyên bố
+"xong" mà liệt kê việc còn lại (đọc từ bản ghi, không mù). n = 1 mỗi màn - không kết luận được tỷ lệ. Số liệu:
+`results/pilot.md`.
+
+Vì vậy bước đo tiếp theo KHÔNG phải lặp lại màn nhỏ với n lớn, mà đo hai chỗ màn nhỏ không đo được: **bảo trì** (agent
+khác sửa màn đã dựng - có / không có `@parity` + `check-parity`) và **màn lớn** (30-40 hành vi, so A / C).
+
 ## Câu hỏi
 
 Bàn giao mặc định chỉ đòi "giống về hình". Khi giao cho agent dựng một màn từ bản thiết kế:
