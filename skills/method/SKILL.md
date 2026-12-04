@@ -1,7 +1,7 @@
 ---
 name: method
-description: Phương pháp chuyển bản thiết kế giao diện (HTML, bản xuất từ công cụ thiết kế, ảnh chụp màn) thành code frontend ĐÚNG và ĐỦ hành vi, không bỏ sót âm thầm. Bốn pha - kiểm kê, dựng, chấm bằng một vai khác, chạy và xem tận mắt - cùng năm trạng thái phân biệt "phải sửa" với "chờ người quyết". Dùng khi nhận handoff thiết kế, convert mockup hay prototype sang React/Vue/Svelte/HTML, dựng lại một màn theo bản thiết kế mới, hoặc rà một màn đã code xem có thiếu gì so với thiết kế.
-when_to_use: Khi người dùng nhắc design handoff, bàn giao thiết kế, convert thiết kế, mockup sang code, bản thiết kế HTML, prototype sang code, parity, kiểm kê màn, thiếu hành vi, đối chiếu thiết kế với code - hoặc khi người dùng đưa một file .html/ảnh chụp màn và bảo dựng lại thành code.
+description: Phương pháp chuyển bản thiết kế giao diện (HTML, bản xuất từ công cụ thiết kế, ảnh chụp màn) thành code frontend ĐÚNG và ĐỦ hành vi, không bỏ sót âm thầm. Bốn pha - kiểm kê, dựng, chấm bằng một vai khác, chạy và xem tận mắt - cùng năm trạng thái phân biệt "phải sửa" với "chờ người quyết". Dùng khi nhận handoff thiết kế, convert mockup hay prototype sang React/Vue/Svelte/HTML, dựng lại một màn theo bản thiết kế mới, hoặc rà một màn đã code xem có thiếu gì so với thiết kế. Cũng dùng khi lời nhắn có link thiết kế của claude.ai (dạng claude.ai/artifact/… hoặc claude.ai/code/artifact/…), kể cả link đứng một mình.
+when_to_use: Khi người dùng nhắc design handoff, bàn giao thiết kế, convert thiết kế, mockup sang code, bản thiết kế HTML, prototype sang code, parity, kiểm kê màn, thiếu hành vi, đối chiếu thiết kế với code - hoặc khi người dùng đưa một file .html/ảnh chụp màn và bảo dựng lại thành code - hoặc khi lời nhắn có link claude.ai/artifact/… hay claude.ai/code/artifact/… (link trần, kèm câu bàn giao "Implement this design in this codebase", hay kèm câu tự viết).
 effort: medium
 allowed-tools: Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/read-doc.mjs" *)
 ---
@@ -19,6 +19,25 @@ Bốn lý do việc này hay thiếu - cả bốn đều không sửa được b
 4. **Một nút, nhiều hành vi theo loại.** Phủ được 3 trong 4 loại rồi tưởng xong.
 
 Vì vậy quy trình có **4 pha** và **2 vai**, và bước kiểm kê đi TRƯỚC bước viết code.
+
+---
+
+## Lời nhắn có link thiết kế (claude.ai/artifact/… hoặc claude.ai/code/artifact/…)
+
+Người dùng thường chỉ dán link - có khi kèm câu bàn giao "Implement this design in this codebase: <link>
+… Read the design's files from that link…", có khi kèm một câu tự viết, có khi không kèm gì. Cả ba là
+cùng một tín hiệu bàn giao. Làm theo thứ tự:
+
+1. **Kiểm link có phải THIẾT KẾ không** - đọc danh sách file của nó bằng công cụ đọc artifact của
+   phiên: có `canvas.json` hoặc file `*.dc.html` là thiết kế. **Không phải** (tài liệu, slide, trang
+   khác) → bỏ qua cả mục này, làm theo lời nhắn như bình thường, **không nhắc gì** tới quy trình đối
+   chiếu. Không đọc được link → nói đúng ba khả năng (id sai, khác tổ chức, chưa được chia sẻ - câu trả
+   lời giống nhau) và đường thay thế: tải file gốc của thiết kế vào dự án.
+2. **Là thiết kế → chưa viết code.** Đề nghị người dùng chạy `/html-to-code-handoff:scan <link>` (skill
+   đó GHI FILE nên chỉ người dùng gọi được): nó đưa file thiết kế về `design/` kèm mã băm rồi lập bảng
+   đối chiếu từng màn. Nói một câu vì sao: "giống về hình" chưa phải xong - phải "đủ về hành vi". Đường
+   link là **thử nghiệm**; đường bảo đảm là file gốc của thiết kế.
+3. Bảng đã có và được duyệt → tiếp các pha dưới như mọi nguồn thiết kế khác.
 
 ---
 

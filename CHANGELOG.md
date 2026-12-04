@@ -6,6 +6,16 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/), đánh số theo 
 
 ### Thêm
 
+- **Chỉ cần dán link thiết kế.** Skill `method` kích hoạt khi lời nhắn có link `claude.ai/artifact/…` hoặc
+  `claude.ai/code/artifact/…` - link trần, trong câu của nút bàn giao ("Implement this design in this
+  codebase: …"), hay kèm câu tự viết. Nó kiểm link có phải THIẾT KẾ (có `canvas.json` / `*.dc.html`) trước:
+  tài liệu, slide, trang khác thì bỏ qua, không nhắc gì; là thiết kế thì đề nghị chạy
+  `/html-to-code-handoff:scan <link>` trước khi viết code. Nút bàn giao không phải lúc nào cũng hiện -
+  **Copy link** là đủ (README).
+- **Hook `UserPromptSubmit` (`hooks/design-link-hint.mjs`)**: lời nhắn có link artifact thì chèn một chỉ dẫn
+  ngắn vào ngữ cảnh của Claude (không hiện cho người dùng, không mở link, không chặn, không ghi gì). Tắt
+  riêng: `HTML_TO_CODE_HANDOFF_LINK_HINT=0`. Ca eval có link thật chỉ chạy trên máy người bảo trì - repo
+  công khai không chứa link nào.
 - **`scan` nhận link thiết kế** (link xem, hoặc link do nút bàn giao sang Claude Code dán vào lời nhắn).
   Skill dặn đọc file của thiết kế từ link bằng Claude Code, lưu nguyên byte ra đĩa - không gõ lại nội
   dung - rồi đưa vào `design/` bằng script mới. Không đọc được link (id sai, khác tổ chức, chưa chia
@@ -34,6 +44,9 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/), đánh số theo 
 
 ### Bộ kiểm dùng chung (người đóng góp)
 
+- Bộ kiểm dùng chung v17: hook `UserPromptSubmit` không được chặn (không `decision`) và không nhắn người dùng
+  (chỉ chèn ngữ cảnh); hook khác vẫn phải nói qua thông báo hệ thống. Bảng tính năng thêm F59 (stdout của hook
+  `UserPromptSubmit` vào ngữ cảnh của Claude - có trong tài liệu hooks).
 - Bộ kiểm dùng chung: không file nào trong repo (kể cả file chưa commit) được chứa link artifact có id -
   mọi dạng `claude.ai/…/artifact(s)/<id>`. Bài kiểm dựng link lúc chạy.
 

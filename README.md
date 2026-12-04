@@ -205,7 +205,11 @@ shared with.
 
 - **Guaranteed: the original files.** Download the design's original files (or the project archive)
   into your repo and run `/html-to-code-handoff:scan <file.html>` on each screen.
-- **Experimental: the design link.** `/html-to-code-handoff:scan <link>` asks Claude Code to read the
+- **Experimental: the design link.** Just paste the design's link into Claude Code - alone, inside the
+  "Implement this design in this codebase: …" prompt of the hand-off button, or in your own words. The
+  hand-off button is not always shown; **Copy link** is enough. The plugin notices the link, checks that it
+  is a design (a doc or a slide deck is left alone, without a word), and asks you to run
+  `/html-to-code-handoff:scan <link>` before any code is written. That command asks Claude Code to read the
   design from the link, save the files as they are, and import them into `design/` with
   `scripts/design-source.mjs`, which checks each file against the hash the source reports and records
   `design/sources.json`. The official docs say Claude can read a shared artifact from its URL; that the
@@ -216,16 +220,23 @@ shared with.
 
 ## What the hook does, and how to turn it off
 
-One hook, on `Stop`. It checks whether a parity table in the working directory still has unfinished
-rows and prints a one-line reminder if so.
+Two hooks.
+
+- **`Stop`** checks whether a parity table in the working directory still has unfinished rows and
+  prints a one-line reminder if so.
+- **`UserPromptSubmit`** - when your message contains a `claude.ai` artifact link, it adds a short
+  instruction to Claude's context (not shown to you): check whether the link is a design, and if so go
+  through the parity table before writing code; if it is not a design, say nothing about it. It does
+  not open the link and never blocks your message. Turn it off on its own with the environment variable
+  `HTML_TO_CODE_HANDOFF_LINK_HINT=0`.
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/hooks/parity-reminder.mjs"
 ```
 
-It **never blocks** (always exits 0, on every branch including errors), **never writes** anything
-into your project, and **never touches the network**. It stays silent until a `parity-*.md` file
-exists, so installing the plugin changes nothing until you opt in by running `scan`.
+Both **never block** (always exit 0, on every branch including errors), **never write** anything
+into your project, and **never touch the network**. The `Stop` hook stays silent until a
+`parity-*.md` file exists; the link hook stays silent unless a message contains an artifact link.
 
 Turn it off: `/plugin disable html-to-code-handoff`, or delete `hooks/hooks.json` from your copy.
 

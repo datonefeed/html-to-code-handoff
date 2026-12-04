@@ -41,7 +41,7 @@ Phải xanh hết. Bài kiểm chạy bằng Node có sẵn, không cài gì.
 
 3. **Hook không bao giờ được chặn, và không bao giờ ghi vào dự án của người dùng.** Không
    `process.exit` với số khác 0, ở bất kỳ đâu, kể cả nhánh lỗi. Hook chạy bằng quyền của người
-   dùng, trên sự kiện họ không gọi. Sự kiện đang dùng: `Stop`.
+   dùng, trên sự kiện họ không gọi. Sự kiện đang dùng: `Stop` (nhắc người dùng qua thông báo hệ thống) và `UserPromptSubmit` (chỉ chèn chỉ dẫn vào ngữ cảnh của Claude khi lời nhắn có link thiết kế; tắt bằng `HTML_TO_CODE_HANDOFF_LINK_HINT=0`).
 
 ## Luật riêng của repo này
 
