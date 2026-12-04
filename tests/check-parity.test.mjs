@@ -17,7 +17,7 @@ import {
   fenceStep,
   commentStep,
   testRunProblem,
-  unquote,
+  quoteStep,
 } from '../scripts/check-parity.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
@@ -1208,7 +1208,30 @@ test('bảng trong trích dẫn `>` vẫn là bảng - script và hook đều đ
   assert.equal(r.status, 0)
   assert.match(r.stdout, /Còn 2 dòng chưa xong/)
   const hook = readFileSync(join(ROOT, 'hooks', 'parity-reminder.mjs'), 'utf8').replaceAll('\r\n', '\n')
-  assert.ok(hook.includes(unquote.toString()), 'hook và check-parity gỡ trích dẫn khác nhau')
+  assert.ok(hook.includes(quoteStep.toString()), 'hook và check-parity gỡ trích dẫn khác nhau')
+})
+
+test('khối code mở TRONG trích dẫn đóng khi trích dẫn hết; khối mở NGOÀI thì `> ```` bên trong là nội dung', () => {
+  /* Bản đầu của v0.3.1 gỡ `>` ở mọi dòng trước khi nhận khối code: `> ```` không đóng nuốt hết M2, M3 -
+     cổng --require-done thoát 0, hook im, trong khi v0.3.0 đỏ đúng (người kiểm độc lập chỉ ra). */
+  const caseC = [
+    '# Bảng', '', '## (a) Form', '', HEAD, '| M1 | a | | 1 | x | DONE |', '',
+    '> Người thiết kế dặn:', '> ```', '> btn.disabled = !canSubmit', '',
+    '## (b) Danh sách', '', HEAD, '| M2 | b | | 2 | y | TODO |', '| M3 | c | | 3 | z | MISSING |', '',
+    '```js', 'list.reload()', '```', '',
+  ].join('\n')
+  assert.deepEqual(parseParity(caseC).rows.map((r) => `${r.id}:${r.status}`), ['M1:DONE', 'M2:TODO', 'M3:MISSING'])
+  assert.notEqual(runCliFull(writeTemp('parity-c.md', caseC), '--require-done').code, 0, 'cổng phải đỏ như v0.3.0')
+  assert.match(hookIn({ 'parity-c.md': caseC }).stdout, /Còn 2 dòng chưa xong/)
+
+  /* Chiều ngược: khối mở ngoài trích dẫn, bên trong có `> ```` - đó là chữ trong ví dụ, không đóng khối.
+     Gỡ `>` ở đây thì khối đóng sớm, dấu ``` thật mở một khối mới nuốt M5. */
+  const caseD = [
+    '# Bảng', '', HEAD, '| M4 | a | | 1 | x | TODO |', '', '```md', '> ```', '| M9 | ví dụ | | 9 | x | TODO |', '```', '',
+    HEAD, '| M5 | b | | 2 | y | TODO |', '',
+  ].join('\n')
+  assert.deepEqual(parseParity(caseD).rows.map((r) => `${r.id}:${r.status}`), ['M4:TODO', 'M5:TODO'])
+  assert.match(hookIn({ 'parity-d.md': caseD }).stdout, /Còn 2 dòng chưa xong/)
 })
 
 test('hook NÓI khi khối code / `<!--` mở mà không đóng (v0.3.0 im, trong khi script báo LỖI)', () => {

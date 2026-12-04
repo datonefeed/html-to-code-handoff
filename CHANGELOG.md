@@ -10,7 +10,8 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/), đánh số theo 
   có thật (`- 2026-99-99` từng qua cổng `--require-done`), và bảng thông tin chỉ được có **một** dòng
   `Chạy kiểm` - trước đây dòng đầu thắng, nên một dòng cũ xanh đứng trên che một dòng mới đỏ.
 - **Bảng trong trích dẫn `>`** (GFM vẫn hiện là bảng) được đọc như bảng thường, ở cả `check-parity`
-  lẫn hook. Trước đây dòng `TODO` trong đó không được đếm.
+  lẫn hook. Trước đây dòng `TODO` trong đó không được đếm. Khối code hay `<!--` mở trong trích dẫn đóng khi
+  trích dẫn hết; khối mở ngoài trích dẫn thì dòng `> …` bên trong vẫn là nội dung của khối (như CommonMark).
 - **Hook nói khi khối code / `<!--` mở mà không đóng** - mọi dòng sau chỗ mở không được đếm, nên con
   số có thể thiếu. Trước đây hook im trong khi `check-parity` báo LỖI. Hook vẫn chỉ nhắc, không chặn.
 - **`--trace` không còn nói "khớp hai chiều" khi chưa có gì để đối chiếu** (bảng 0 `DONE`, code 0 mã):
@@ -23,7 +24,8 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/), đánh số theo 
 ### Bộ kiểm dùng chung (người đóng góp)
 
 - Mục đầu CHANGELOG được là `[Unreleased]` trên nhánh phát triển; trên `main`, thẻ, hoặc khi đặt
-  `RELEASE_CHECK` thì vẫn phải là số bản trùng `plugin.json`.
+  `RELEASE_CHECK` thì vẫn phải là số bản trùng `plugin.json`. Commit đã có thẻ cũng tính là nơi phát hành,
+  và CI chạy cả khi đẩy thẻ `v*`.
 
 ## [0.3.0] - 2026-12-03
 

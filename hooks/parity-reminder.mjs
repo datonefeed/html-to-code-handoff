@@ -80,9 +80,18 @@ function commentStep(open, line) {
   return { open: !line.includes('-->'), skip: true }
 }
 
-/** Bản chép Y HỆT `unquote` của scripts/check-parity.mjs - bảng trong trích dẫn `>` vẫn là bảng. */
-function unquote(line) {
-  return line.replace(/^(?: {0,3}>[ ]?)+/, '')
+/** Bản chép Y HỆT `quoteStep` của scripts/check-parity.mjs - bảng trong trích dẫn `>` vẫn là bảng,
+    và khối mở trong trích dẫn đóng khi trích dẫn hết. Cách gọi cũng phải như script (xem dưới). */
+function quoteStep(line, limit = Infinity) {
+  let text = line
+  let depth = 0
+  while (depth < limit) {
+    const m = text.match(/^ {0,3}>[ ]?/)
+    if (!m) break
+    text = text.slice(m[0].length)
+    depth += 1
+  }
+  return { text, depth }
 }
 
 /** Đếm dòng chưa xong trong một bảng markdown có cột "Trạng thái" ở hàng tiêu đề. Bỏ qua khối code
@@ -95,8 +104,15 @@ function countUnfinished(text) {
   let count = 0
   let fence = null
   let comment = false
-  for (let line of lines) {
-    line = unquote(line)
+  let fenceDepth = 0
+  let commentDepth = 0
+  for (const raw of lines) {
+    const q = quoteStep(raw, fence !== null ? fenceDepth : comment ? commentDepth : Infinity)
+    let line = q.text
+    if (fence !== null && q.depth < fenceDepth) fence = null
+    if (comment && q.depth < commentDepth) comment = false
+    if (fence === null) fenceDepth = q.depth
+    if (!comment) commentDepth = q.depth
     const f = fenceStep(fence, line)
     fence = f.state
     if (f.skip) {

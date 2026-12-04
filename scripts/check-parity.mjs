@@ -163,12 +163,24 @@ export function commentStep(open, line) {
 }
 
 /**
- * Gỡ dấu trích dẫn `>` (lồng bao nhiêu tầng cũng gỡ) ở đầu dòng. GFM vẫn hiện một bảng nằm trong
- * trích dẫn là bảng; bản v0.3.0 bỏ qua nó ở cả script lẫn hook, nên dòng TODO trong đó không được đếm.
+ * Gỡ tối đa `limit` tầng dấu trích dẫn `>` ở đầu dòng; trả `{ text, depth }` (depth = số tầng đã gỡ).
+ * GFM vẫn hiện một bảng nằm trong trích dẫn là bảng; bản v0.3.0 bỏ qua nó, nên dòng TODO trong đó không
+ * được đếm. Người gọi đặt `limit` bằng tầng của khối code / `<!--` đang mở: khối mở ở NGOÀI trích dẫn thì
+ * `> ```` bên trong là nội dung của khối, không phải dấu đóng (như v0.3.0 đọc); khối mở TRONG trích dẫn
+ * thì đóng khi trích dẫn hết (CommonMark: khối con đóng theo khối chứa) - bản đầu của v0.3.1 gỡ `>` ở mọi
+ * dòng, và một `> ```` không đóng nuốt mọi dòng TODO phía sau (người kiểm độc lập chỉ ra).
  * Hook giữ bản chép Y HỆT.
  */
-export function unquote(line) {
-  return line.replace(/^(?: {0,3}>[ ]?)+/, '')
+export function quoteStep(line, limit = Infinity) {
+  let text = line
+  let depth = 0
+  while (depth < limit) {
+    const m = text.match(/^ {0,3}>[ ]?/)
+    if (!m) break
+    text = text.slice(m[0].length)
+    depth += 1
+  }
+  return { text, depth }
 }
 
 /** Tách các dòng bảng dạng | M1 | ... | TRANGTHAI | */
@@ -193,9 +205,23 @@ export function parseParity(text) {
   let fenceOpenedAt = -1
   let commentOpenedAt = -1
   const fencedRows = []
+  let fenceDepth = 0
+  let commentDepth = 0
 
   for (let i = 0; i < lines.length; i += 1) {
-    let line = unquote(lines[i])
+    /* Trích dẫn: xem quoteStep. Khối mở trong trích dẫn đóng khi dòng này có ít tầng `>` hơn. */
+    const q = quoteStep(lines[i], fence !== null ? fenceDepth : comment ? commentDepth : Infinity)
+    let line = q.text
+    if (fence !== null && q.depth < fenceDepth) {
+      fence = null
+      fenceOpenedAt = -1
+    }
+    if (comment && q.depth < commentDepth) {
+      comment = false
+      commentOpenedAt = -1
+    }
+    if (fence === null) fenceDepth = q.depth
+    if (!comment) commentDepth = q.depth
 
     /* Nội dung khối code là VÍ DỤ, không phải bảng: một dòng `## Danh sách lệch` hay một dòng bảng
        trong khối ví dụ từng đổi trạng thái mục của bộ đọc. Nhận khối theo đúng luật CommonMark
