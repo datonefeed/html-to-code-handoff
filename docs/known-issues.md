@@ -60,6 +60,10 @@ sau khi tự chạy bài kiểm thì `--trace` nhắc từng dòng chưa có mã
   (nhắc oan, không xanh giả). **Bộ kiểm của người đóng góp:**
   bộ kiểm dùng chung "không link artifact có id" không bắt: file UTF-16, host viết hoa (`Claude.ai`), link
   trong JSON có `/` thoát, link mã hoá phần trăm (`%2F`). Chỉ là lưới an toàn cho dán nhầm thông thường.
+- **K21 (nhẹ).** `design/sources.json` bị thay bằng một mảng (`[]`) thì bị coi là file khác của dự án - bảng không
+  NHẮC. `design/<file>` đã có dưới dạng THƯ MỤC thì `import` văng lỗi `EISDIR` (thoát 1 cả khi có `--exit-zero`; chưa
+  chép gì). Hook link: chỉ tắt khi biến đúng bằng `0`; vẫn chèn chỉ dẫn khi link nằm trong khối code; bỏ qua link
+  có host viết hoa (`Claude.ai`) hay stdin có BOM - hook chỉ là gợi ý.
 - **K19 (thử nghiệm).** Đường `scan <link thiết kế>` dựa vào hành vi quan sát được, chưa có trong tài liệu
   chính thức (công cụ đọc artifact lưu file ra đĩa và báo mã băm) - có thể đổi mà không báo. Hỏng thì hỏng
   ồn: dừng, hoặc "chưa đối chiếu" ghi ngay trong bảng. *Đường bảo đảm:* tải file gốc. Xem

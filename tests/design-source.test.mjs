@@ -321,6 +321,34 @@ test('sổ nguồn nằm xa nhiều cấp (hơn 8) vẫn được tìm ra', () =
   rmSync(f.dir, { recursive: true, force: true })
 })
 
+test('nguồn chứa sources.json ở THƯ MỤC CON (mọi hoa / thường) → từ chối: sổ lồng không được che sổ thật', () => {
+  // Kiểm độc lập M1 toàn nhánh, lỗi nặng: sổ lồng đúng khuôn ghi verified: true được chép vào design/sub/,
+  // thành sổ gần nhất của file cạnh nó - bảng dựng từ file chưa đối chiếu mà không có câu NHẮC.
+  const f = fixture()
+  for (const [i, name] of ['sources.json', 'Sources.JSON'].entries()) {
+    mkdirSync(join(f.from, 'sub' + i), { recursive: true })
+    writeFileSync(join(f.from, 'sub' + i, name), '{"v":1,"sources":[]}', 'utf8')
+    const r = runImport({ from: f.from, to: f.to, source: 's', expect: [], force: true })
+    assert.equal(r.code, 1, name)
+    assert.match(r.lines.join(' '), /trùng tên file sổ nguồn/)
+    assert.equal(existsSync(f.to), false, 'không được chép gì')
+    rmSync(join(f.from, 'sub' + i), { recursive: true, force: true })
+  }
+  rmSync(f.dir, { recursive: true, force: true })
+})
+
+test('sổ của gói bị hỏng khuôn (mất khoá v, sources không phải mảng) → bảng có NHẮC "sai khuôn"', () => {
+  const f = fixture()
+  runImport({ from: f.from, to: f.to, source: 's', expect: f.expect, force: false })
+  const book = JSON.parse(readFileSync(join(f.to, SOURCES_FILE), 'utf8'))
+  delete book.v
+  writeFileSync(join(f.to, SOURCES_FILE), JSON.stringify(book), 'utf8')
+  assert.match(scanTo(join(f.to, 'project', 'A.html'), join(f.dir, 'nv.md')).table, /sai khuôn/)
+  writeFileSync(join(f.to, SOURCES_FILE), '{"v":1,"sources":{}}', 'utf8')
+  assert.match(scanTo(join(f.to, 'project', 'A.html'), join(f.dir, 'ns.md')).table, /sai khuôn/)
+  rmSync(f.dir, { recursive: true, force: true })
+})
+
 /* Luật "không link artifact có id trong repo" nằm ở bộ kiểm dùng chung (tests/lib/skill-suite.mjs). */
 
 /*

@@ -129,10 +129,15 @@ export function runImport({ from, to, source, expect, force }) {
   }
   const files = listFiles(from)
   if (files.length === 0) return { code: 1, lines: [`Thư mục nguồn rỗng: ${from} - chưa có file nào được lưu ra đĩa.`] }
-  // So KHÔNG phân biệt hoa / thường: trên Windows `SOURCES.JSON` chép đè đúng file sổ (kiểm độc lập M1).
-  const clash = files.find((f) => f.toLowerCase() === SOURCES_FILE)
+  /*
+   * Không file nào tên `sources.json` được vào `design/`, ở BẤT KỲ cấp nào, không phân biệt hoa / thường.
+   * Ở gốc: trên Windows `SOURCES.JSON` chép đè đúng file sổ. Ở thư mục con: một sổ lồng (đúng khuôn, ghi
+   * "đã đối chiếu") thành sổ GẦN NHẤT của file bên cạnh nó, che sổ thật - bảng dựng từ file chưa đối chiếu
+   * mà không có câu NHẮC (hai lượt kiểm độc lập M1).
+   */
+  const clash = files.find((f) => f.split('/').pop().toLowerCase() === SOURCES_FILE)
   if (clash) {
-    return { code: 1, lines: [`Nguồn có file ${clash} ở gốc - trùng tên file sổ nguồn của design/. Không chép.`] }
+    return { code: 1, lines: [`Nguồn có file ${clash} - trùng tên file sổ nguồn (${SOURCES_FILE}) của design/. Không chép.`] }
   }
 
   const hashes = new Map(files.map((f) => [f, sha256(readFileSync(join(from, f)))]))
@@ -325,8 +330,16 @@ export function designProvenance(fileArg) {
       } catch (err) {
         return { book, rel, problem: `sổ nguồn ${SOURCES_FILE} hỏng (${err.message}) - không biết file này đã đối chiếu chưa` }
       }
-      // JSON hợp lệ mà không đúng khuôn sổ của gói: một `sources.json` khác của dự án - bỏ qua, đi tiếp lên.
-      if (!parsed || typeof parsed !== 'object' || typeof parsed.v !== 'number' || !Array.isArray(parsed.sources)) {
+      /*
+       * Có khoá `sources` mà sai khuôn (thiếu `v`, `sources` không phải mảng): là sổ của gói đã HỎNG -
+       * phải NHẮC, không được coi là file khác rồi đi tiếp (kiểm độc lập M1 toàn nhánh: xoá `v` khỏi sổ
+       * là bảng mất câu NHẮC). Không có khoá `sources`: một `sources.json` khác của dự án - bỏ qua, đi tiếp lên.
+       */
+      const looksOurs = parsed && typeof parsed === 'object' && !Array.isArray(parsed) && 'sources' in parsed
+      if (looksOurs && (typeof parsed.v !== 'number' || !Array.isArray(parsed.sources))) {
+        return { book, rel, problem: `sổ nguồn ${SOURCES_FILE} sai khuôn (thiếu "v" hoặc "sources" không phải mảng) - không biết file này đã đối chiếu chưa` }
+      }
+      if (!looksOurs) {
         const up = dirname(dir)
         if (up === dir) break
         dir = up
