@@ -294,28 +294,7 @@ test('scan-design: không có sổ, hoặc sources.json KHÁC khuôn của gói 
   rmSync(f.dir, { recursive: true, force: true })
 })
 
-/*
- * PLAN công khai: không link artifact nào trong repo, kể cả ví dụ, benchmark, bài kiểm. Mẫu dưới
- * bắt link CÓ id (đoạn đường dẫn sau `artifact/` dài từ 8 ký tự); chữ trơn "claude.ai/code/artifact"
- * để mô tả dạng link thì không bị bắt.
- */
-test('không file nào được theo dõi trong repo chứa link artifact có id', () => {
-  const tracked = execFileSync('git', ['-C', ROOT, 'ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean)
-  // Mọi dạng `claude.ai/…/artifact(s)/<id>`: link xem, link bàn giao (`code/`), link công khai
-  // (`public/artifacts/`) - phản biện M1 chỉ ra bản đầu chỉ bắt hai dạng đầu.
-  const re = /claude\.ai\/(?:[A-Za-z0-9-]+\/)*artifacts?\/[A-Za-z0-9][A-Za-z0-9_-]{7,}/
-  const hits = []
-  for (const p of tracked) {
-    let text
-    try {
-      text = readFileSync(join(ROOT, p), 'utf8')
-    } catch {
-      continue
-    }
-    if (re.test(text)) hits.push(p)
-  }
-  assert.deepEqual(hits, [], `có link artifact trong: ${hits.join(', ')}`)
-})
+/* Luật "không link artifact có id trong repo" nằm ở bộ kiểm dùng chung (tests/lib/skill-suite.mjs). */
 
 /*
  * docs/claude-code-features.md F58: tên máy chủ / công cụ đọc artifact CHƯA có trong tài liệu chính
