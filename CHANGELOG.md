@@ -2,6 +2,29 @@
 
 Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/), đánh số theo [SemVer](https://semver.org/lang/vi/).
 
+## [Unreleased]
+
+### Sửa
+
+- **Dòng `| Chạy kiểm |` chặt hơn.** Phần cuối phải là `<tên> - <YYYY-MM-DD>` với tên có chữ và ngày
+  có thật (`- 2026-99-99` từng qua cổng `--require-done`), và bảng thông tin chỉ được có **một** dòng
+  `Chạy kiểm` - trước đây dòng đầu thắng, nên một dòng cũ xanh đứng trên che một dòng mới đỏ.
+- **Bảng trong trích dẫn `>`** (GFM vẫn hiện là bảng) được đọc như bảng thường, ở cả `check-parity`
+  lẫn hook. Trước đây dòng `TODO` trong đó không được đếm.
+- **Hook nói khi khối code / `<!--` mở mà không đóng** - mọi dòng sau chỗ mở không được đếm, nên con
+  số có thể thiếu. Trước đây hook im trong khi `check-parity` báo LỖI. Hook vẫn chỉ nhắc, không chặn.
+- **`--trace` không còn nói "khớp hai chiều" khi chưa có gì để đối chiếu** (bảng 0 `DONE`, code 0 mã):
+  in NHẮC "chưa có gì để đối chiếu". Khi khớp thật thì kèm số đếm `(N dòng DONE · M mã trong code)`.
+- **Cột `Mục` do `scan` sinh giữ đủ dấu đóng ngoặc**: `if (!this.canSubmitPerm())` ra
+  `!this.canSubmitPerm()`, không còn `!this.canSubmitPerm(`.
+- **`review`: `DIFF-<màn>.md` đã có thì không chép đè mẫu lên** - file đó có thể đã mang câu trả lời của
+  người thiết kế.
+
+### Bộ kiểm dùng chung (người đóng góp)
+
+- Mục đầu CHANGELOG được là `[Unreleased]` trên nhánh phát triển; trên `main`, thẻ, hoặc khi đặt
+  `RELEASE_CHECK` thì vẫn phải là số bản trùng `plugin.json`.
+
 ## [0.3.0] - 2026-12-03
 
 Ba plugin thành một bộ: vẫn chạy riêng được, nhưng nối nhau bằng **file có version**, và gợi ý

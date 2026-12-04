@@ -483,10 +483,22 @@ const BRANCH_WORDS = new RegExp(
 
 function findBranches(code, baseLine) {
   const found = []
-  const re = /\bif\s*\(([^)]{3,160})\)/g
+  /* Điều kiện đọc theo ĐỘ SÂU ngoặc: bản v0.3.0 dừng ở `)` đầu tiên, nên `if (!this.canSubmitPerm())`
+     ra cột Mục `!this.canSubmitPerm(` - mất dấu đóng. Quá 160 ký tự chưa đóng thì cắt ở đó. */
+  const re = /\bif\s*\(/g
   let m
   while ((m = re.exec(code)) !== null) {
-    const cond = m[1].replace(/\s+/g, ' ').trim()
+    const start = m.index + m[0].length
+    let depth = 1
+    let end = start
+    while (end < code.length && end - start <= 160 && depth > 0) {
+      if (code[end] === '(') depth += 1
+      else if (code[end] === ')') depth -= 1
+      end += 1
+    }
+    const raw = depth === 0 ? code.slice(start, end - 1) : code.slice(start, start + 160)
+    if (raw.trim().length < 3) continue
+    const cond = raw.replace(/\s+/g, ' ').trim()
     if (!BRANCH_WORDS.test(cond)) continue
     found.push({
       kind: 'branch',

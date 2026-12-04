@@ -162,6 +162,15 @@ export function commentStep(open, line) {
   return { open: !line.includes('-->'), skip: true }
 }
 
+/**
+ * Gỡ dấu trích dẫn `>` (lồng bao nhiêu tầng cũng gỡ) ở đầu dòng. GFM vẫn hiện một bảng nằm trong
+ * trích dẫn là bảng; bản v0.3.0 bỏ qua nó ở cả script lẫn hook, nên dòng TODO trong đó không được đếm.
+ * Hook giữ bản chép Y HỆT.
+ */
+export function unquote(line) {
+  return line.replace(/^(?: {0,3}>[ ]?)+/, '')
+}
+
 /** Tách các dòng bảng dạng | M1 | ... | TRANGTHAI | */
 export function parseParity(text) {
   const rows = []
@@ -186,7 +195,7 @@ export function parseParity(text) {
   const fencedRows = []
 
   for (let i = 0; i < lines.length; i += 1) {
-    let line = lines[i]
+    let line = unquote(lines[i])
 
     /* Nội dung khối code là VÍ DỤ, không phải bảng: một dòng `## Danh sách lệch` hay một dòng bảng
        trong khối ví dụ từng đổi trạng thái mục của bộ đọc. Nhận khối theo đúng luật CommonMark
@@ -407,7 +416,7 @@ export function parseParity(text) {
   const missing = rows.filter((r) => r.status === 'MISSING')
   const counts = Object.fromEntries(STATUSES.map((s) => [s, rows.filter((r) => r.status === s).length]))
 
-  return { rows, issues, todo, missing, counts, checklist, contract: readContractLine(text), reviewer: readReviewer(text), testRun: readTestRun(text), diffMentions: [...diffMentions], fencedRows }
+  return { rows, issues, todo, missing, counts, checklist, contract: readContractLine(text), reviewer: readReviewer(text), testRun: readTestRun(text), testRunCount: countTestRuns(text), diffMentions: [...diffMentions], fencedRows }
 }
 
 /* ------------------------------------------------------------------ hợp đồng file */
@@ -475,6 +484,12 @@ export function readTestRun(text) {
   return readInfoRow(text, /^ch[aạ]y\s*ki[eể]m$/i)
 }
 
+/** Số dòng `| Chạy kiểm |` trong bảng thông tin. Hai dòng thì không biết dòng nào là thật - bản v0.3.0
+    lặng lẽ lấy dòng đầu, nên một dòng cũ xanh đứng trên che một dòng mới đỏ. */
+export function countTestRuns(text) {
+  return readInfoRow(text, /^ch[aạ]y\s*ki[eể]m$/i, true).length
+}
+
 /**
  * Dòng hai ô trong BẢNG THÔNG TIN có nhãn khớp `label`; trả về ô thứ hai đã gỡ `*_\``, hoặc null.
  *
@@ -482,9 +497,10 @@ export function readTestRun(text) {
  * ở bất cứ đâu: một dòng `| Chạy kiểm | … |` nằm trong khối ví dụ, trong chú thích HTML hay trong
  * Danh sách lệch cũng được nhận (một người kiểm độc lập chỉ ra).
  */
-function readInfoRow(text, label) {
+function readInfoRow(text, label, all = false) {
   let fence = null
   let comment = false
+  const found = []
   for (const raw of text.split(/\r?\n/)) {
     const f = fenceStep(fence, raw)
     fence = f.state
@@ -498,9 +514,11 @@ function readInfoRow(text, label) {
     const cells = line.split('|').slice(1, -1).map((c) => c.trim())
     if (cells.length !== 2) continue
     if (!label.test(cells[0].replace(/[*_`]/g, '').trim())) continue
-    return cells[1].replace(/[*_`]/g, '').trim()
+    const value = cells[1].replace(/[*_`]/g, '').trim()
+    if (!all) return value
+    found.push(value)
   }
-  return null
+  return all ? found : null
 }
 
 /** true khi ô có giá trị thật, không phải "(chưa …)", "-", "TODO" hay để trống. */
@@ -527,6 +545,16 @@ export function testRunProblem(value) {
   const parts = v.split('·').map((x) => x.trim()).filter(Boolean)
   if (parts.length < 3) return 'phải đủ ba phần <lệnh> · <kết quả> · <tên> - <YYYY-MM-DD>'
   if (!/\d{4}-\d{2}-\d{2}/.test(parts[parts.length - 1])) return 'phần cuối thiếu ngày YYYY-MM-DD'
+  /* Phần cuối là `<tên> - <ngày>`: bản v0.3.0 chỉ dò có chuỗi giống ngày, nên `- 2026-99-99` (không
+     tên, ngày không có thật) vẫn qua cổng. Tên không kiểm được là ai - nhưng phải có. */
+  const who = parts[parts.length - 1].match(/^(.*?)\s*[-–]\s*(\d{4})-(\d{2})-(\d{2})$/)
+  if (!who) return 'phần cuối phải đúng khuôn <tên> - <YYYY-MM-DD>'
+  if (!/\p{L}/u.test(who[1])) return 'phần cuối thiếu tên người chạy kiểm'
+  const [y, mo, d] = [who[2], who[3], who[4]].map(Number)
+  const day = new Date(Date.UTC(y, mo - 1, d))
+  if (day.getUTCFullYear() !== y || day.getUTCMonth() !== mo - 1 || day.getUTCDate() !== d) {
+    return `ngày ${who[2]}-${who[3]}-${who[4]} không có thật`
+  }
   /* Kết quả = mọi phần giữa lệnh và người ghi - bản đầu chỉ soát phần thứ hai, nên
      `npm test · xanh · 3/48 ĐỎ · …` lọt. */
   const result = parts.slice(1, -1).join(' · ')
@@ -691,7 +719,8 @@ export function compareTrace(rows, scan) {
     if (!ids.has(id)) orphanCodes.push({ id, places })
   }
   const untracedRows = rows.filter((r) => r.status === 'DONE' && !traces.has(r.id))
-  return { orphanCodes, untracedRows, scanError: null, filesRead: scan.filesRead ?? 0 }
+  const doneRows = rows.filter((r) => r.status === 'DONE').length
+  return { orphanCodes, untracedRows, scanError: null, filesRead: scan.filesRead ?? 0, codesFound: traces.size, doneRows }
 }
 
 function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStrict, requireReview, requireDone, allowDiff }) {
@@ -745,7 +774,10 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
    * DONE PHẢI CÓ DẤU ĐÃ CHẠY KIỂM. Chữ DONE trần là tự khai; cổng đòi thêm dòng `Chạy kiểm`.
    */
   const notDone = result.rows.filter((r) => r.status !== 'DONE' && !(allowDiff && r.status === 'DIFF'))
-  const testRunIssue = testRunProblem(result.testRun)
+  const testRunIssue =
+    result.testRunCount > 1
+      ? `có ${result.testRunCount} dòng | Chạy kiểm | trong bảng thông tin - giữ đúng một dòng`
+      : testRunProblem(result.testRun)
   const doneUnverified = result.counts.DONE > 0 && testRunIssue !== null
   const doneBlocks = Boolean(requireDone) && (notDone.length > 0 || doneUnverified)
   /* Dòng DONE mà vẫn có mặt ở Danh sách lệch: danh sách đã cũ (thường là mục "chờ chạy kiểm" quên
@@ -892,7 +924,15 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
       traceReport.orphanCodes.length === 0 &&
       traceReport.untracedRows.length === 0
     ) {
-      console.log('  Mã truy vết: khớp hai chiều.')
+      /* Bảng 0 DONE và code 0 mã thì "khớp" chỉ vì không có gì để lệch - bản v0.3.0 vẫn in "khớp hai
+         chiều", đọc như đã đối chiếu xong. Nói đúng là chưa đối chiếu gì, và luôn kèm số đếm. */
+      if (traceReport.doneRows === 0 && traceReport.codesFound === 0) {
+        console.log('  NHẮC Mã truy vết: chưa có gì để đối chiếu - bảng 0 dòng DONE, code 0 mã `@parity`.')
+      } else {
+        console.log(
+          `  Mã truy vết: khớp hai chiều (${traceReport.doneRows} dòng DONE · ${traceReport.codesFound} mã trong code).`
+        )
+      }
     }
   }
 

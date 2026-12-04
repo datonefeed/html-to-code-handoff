@@ -157,6 +157,23 @@ test('HỒI QUY: bắt được điều kiện phân quyền dù tên hàm có h
   )
 })
 
+test('cột Mục giữ đủ dấu đóng ngoặc của điều kiện (v0.3.0 cắt ở `)` đầu tiên)', () => {
+  const page =
+    '<html><body><button>Gửi</button><script>\n' +
+    'function onSubmit() {\n  if (!this.canSubmitPerm()) { return }\n' +
+    "  if (status === 'draft' && (isOwner(user) || canApprove(user))) { send() }\n}\n" +
+    '</script></body></html>'
+  const labels = scanDesign(page).items.filter((i) => i.kind === 'branch').map((i) => i.label)
+  assert.ok(labels.includes('!this.canSubmitPerm()'), labels.join(' | '))
+  assert.ok(labels.includes("status === 'draft' && (isOwner(user) || canApprove(user))"), labels.join(' | '))
+  /* Trên ví dụ thật: mọi điều kiện có ngoặc thì ngoặc cân. */
+  for (const b of scanDesign(html).items.filter((i) => i.kind === 'branch')) {
+    const open = (b.label.match(/\(/g) ?? []).length
+    const close = (b.label.match(/\)/g) ?? []).length
+    assert.equal(open, close, `ngoặc lệch: ${b.label}`)
+  }
+})
+
 test('HỒI QUY: hàm giữ luật cũng được liệt kê, không chỉ hàm onXxx', () => {
   const names = scanDesign(html).items.filter((i) => i.kind === 'handler').map((i) => i.label)
   for (const fn of ['canEditPerm', 'isReadOnly', 'kindOf', 'validate', 'markDirty']) {
