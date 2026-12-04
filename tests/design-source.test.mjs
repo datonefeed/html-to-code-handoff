@@ -250,7 +250,9 @@ test('scan-design nhận thư mục: liệt kê từng màn .html, không quét 
  */
 test('không file nào được theo dõi trong repo chứa link artifact có id', () => {
   const tracked = execFileSync('git', ['-C', ROOT, 'ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean)
-  const re = /claude\.ai\/(?:code\/)?artifact\/[A-Za-z0-9][A-Za-z0-9_-]{7,}/
+  // Mọi dạng `claude.ai/…/artifact(s)/<id>`: link xem, link bàn giao (`code/`), link công khai
+  // (`public/artifacts/`) - phản biện M1 chỉ ra bản đầu chỉ bắt hai dạng đầu.
+  const re = /claude\.ai\/(?:[A-Za-z0-9-]+\/)*artifacts?\/[A-Za-z0-9][A-Za-z0-9_-]{7,}/
   const hits = []
   for (const p of tracked) {
     let text
@@ -274,7 +276,7 @@ test('skill / agent / hook không gọi đích danh công cụ đọc artifact c
   })
     .split('\0')
     .filter(Boolean)
-  const re = /claude-artifacts|mcp__claude[_-]artifacts|\bread_artifact\b|\blist_files\b/
+  const re = /claude-artifacts|mcp__claude[_-]artifacts|\bread_artifact\b|\bget_artifact\b|\blist_files\b|\bread_file\b/
   const hits = tracked.filter((p) => re.test(readFileSync(join(ROOT, p), 'utf8')))
   assert.deepEqual(hits, [], `gọi đích danh công cụ chưa xác nhận trong: ${hits.join(', ')}`)
 })

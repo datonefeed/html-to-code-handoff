@@ -28,7 +28,8 @@ bước, theo thứ tự:
    các màn, file mô tả bảng vẽ); file mà công cụ đánh dấu thuộc trình xem / khuôn (thư viện chạy,
    phông, bản dịch giao diện…) thì bỏ.
 2. **Lưu ra đĩa NGUYÊN BYTE bằng chính công cụ đọc** (nếu nó lưu được). **Không gõ lại nội dung**
-   bằng công cụ ghi file: gõ lại là có thể mất chữ, mất dấu, cụt đuôi - và không có gì đỏ.
+   bằng công cụ ghi file: gõ lại là có thể mất chữ, mất dấu, cụt đuôi - và không có gì đỏ. Công cụ
+   KHÔNG lưu được ra đĩa thì dừng ở đây và làm như đoạn "Không đọc được link" dưới: tải file gốc.
 3. **Đưa vào `design/` của dự án bằng script**, mỗi file một `--expect` với mã băm công cụ báo:
 
    ```bash
