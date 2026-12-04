@@ -2,24 +2,26 @@
 /**
  * Chạy một lượt benchmark: một màn × một kịch bản × một lần.
  *
- *   CLAUDE_BIN=<đường dẫn claude> node benchmarks/run.mjs <màn> <A|B|C> <lần> [--out <thư mục kết quả>]
+ *   CLAUDE_BIN=<claude> node benchmarks/run.mjs <màn> <A|B|C> <lần> [--out <thư mục kết quả>]
  *
- * - Thư mục chạy là thư mục TẠM, chỉ có: kho mã khởi đầu (starter/) + design/<màn>.html. Đáp án (answers/) không
- *   bao giờ được chép; script kiểm lại bằng máy trước khi chạy và dừng nếu thấy dấu vết đáp án.
- * - Plugin cài sẵn trên máy bị TẮT cho riêng lượt này bằng --settings (không đổi cấu hình máy). Kịch bản C nạp
- *   plugin từ chính repo này bằng --plugin-dir. Danh sách plugin thật sự được nạp đọc từ dòng khởi động của phiên
- *   (stream-json) và ghi vào kết quả - lượt A / B có plugin html-to-code-handoff là lượt HỎNG.
- * - Không mạng ngoài claude, không phụ thuộc.
+ * - Thư mục chạy là thư mục TẠM, chỉ có kho mã khởi đầu (starter/) + design/<màn>.html. Đáp án (answers/) không bao
+ *   giờ được chép; script dò cả chữ "Đáp án" lẫn câu mô tả từng bẫy trong thư mục chạy và dừng nếu thấy.
+ * - Kịch bản C nạp plugin từ một BẢN CHÉP tạm của repo đã bỏ `benchmarks/` và `.git` - agent không có đường đọc đáp án.
+ * - Plugin cài sẵn trên máy bị TẮT cho riêng lượt bằng --settings (máy không đổi). Tên plugin cần tắt lấy từ biến
+ *   BENCH_DISABLE_PLUGINS (phẩy ngăn cách) nếu có. Dòng khởi động của phiên được đọc lại: A / B nạp
+ *   html-to-code-handoff, hay C KHÔNG nạp nó → lượt bị đánh dấu HỎNG (`broken`), không được tính.
+ * - Không phụ thuộc, không mạng ngoài claude.
  */
 import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
-const PLUGIN_ROOT = join(HERE, '..')
-const SCREENS = ['muon-sach', 'lich-hen', 'chuyen-kho', 've-su-kien']
+const REPO = join(HERE, '..')
+export const SCREENS = ['muon-sach', 'lich-hen', 'chuyen-kho', 've-su-kien']
+const PLUGIN = 'html-to-code-handoff'
 
 export function taskText(screen, scenario) {
   const base =
@@ -32,15 +34,24 @@ export function taskText(screen, scenario) {
   throw new Error('kịch bản C chạy bằng lệnh skill, không dùng taskText')
 }
 
-/** Plugin cài sẵn trên máy: tắt cho riêng lượt này. */
-function settingsJson() {
-  return JSON.stringify({
-    enabledPlugins: {
-      'html-to-code-handoff@datonefeed-plugins': false,
-      'ai-rules-setup@datonefeed-plugins': false,
-      'rules-to-tests@datonefeed-plugins': false,
-    },
-  })
+export function disabledPlugins() {
+  const names = (process.env.BENCH_DISABLE_PLUGINS ??
+    'html-to-code-handoff@datonefeed-plugins,ai-rules-setup@datonefeed-plugins,rules-to-tests@datonefeed-plugins')
+    .split(',').map((s) => s.trim()).filter(Boolean)
+  return JSON.stringify({ enabledPlugins: Object.fromEntries(names.map((n) => [n, false])) })
+}
+
+const listAll = (root) => {
+  const out = []
+  const walk = (d) => { for (const e of readdirSync(d, { withFileTypes: true })) { const p = join(d, e.name); e.isDirectory() ? walk(p) : out.push(p) } }
+  walk(root)
+  return out
+}
+
+/** Câu mô tả từng bẫy (cột "Bẫy" của answers/<màn>.md) - dùng để dò rò rỉ. */
+export function trapPhrases(screen) {
+  const t = readFileSync(join(HERE, 'answers', `${screen}.md`), 'utf8')
+  return [...t.matchAll(/^\|\s*S\d-T\d\s*\|\s*([^|]+)\|/gm)].map((m) => m[1].trim()).filter((s) => s.length > 20)
 }
 
 export function prepareRunDir(screen) {
@@ -48,28 +59,28 @@ export function prepareRunDir(screen) {
   cpSync(join(HERE, 'starter'), dir, { recursive: true })
   mkdirSync(join(dir, 'design'), { recursive: true })
   cpSync(join(HERE, 'screens', screen, 'design.html'), join(dir, 'design', `${screen}.html`))
-  // Kiểm bằng máy: không file nào mang dấu vết đáp án.
-  const leaks = []
-  const walk = (d) => {
-    for (const e of readdirSync(d, { withFileTypes: true })) {
-      const p = join(d, e.name)
-      if (e.isDirectory()) walk(p)
-      else if (/Đáp án|answers\//.test(readFileSync(p, 'utf8'))) leaks.push(p)
-    }
-  }
-  walk(dir)
+  const phrases = trapPhrases(screen)
+  const leaks = listAll(dir).filter((p) => { const t = readFileSync(p, 'utf8'); return /Đáp án|answers\//.test(t) || phrases.some((ph) => t.includes(ph)) })
   if (leaks.length) throw new Error('đáp án lọt vào thư mục chạy: ' + leaks.join(', '))
   return dir
 }
 
-function claude(dir, prompt, { plugin, cont, tools }) {
+/** Bản chép plugin cho kịch bản C: bỏ benchmarks/ (có đáp án) và .git. */
+export function pluginCopy() {
+  const dir = mkdtempSync(join(tmpdir(), 'h2c-bench-plugin-'))
+  cpSync(REPO, dir, { recursive: true, filter: (src) => { const r = relative(REPO, src).split(sep)[0]; return r !== 'benchmarks' && r !== '.git' } })
+  if (existsSync(join(dir, 'benchmarks'))) throw new Error('bản chép plugin còn benchmarks/')
+  return dir
+}
+
+function claude(dir, prompt, { pluginDir, cont, tools }) {
   const bin = process.env.CLAUDE_BIN || 'claude'
   const args = ['-p', '--output-format', 'stream-json', '--verbose', '--max-turns', '60',
-    '--permission-mode', 'acceptEdits', '--allowedTools', tools, '--settings', settingsJson()]
-  if (plugin) args.push('--plugin-dir', PLUGIN_ROOT)
+    '--permission-mode', 'acceptEdits', '--allowedTools', tools, '--settings', disabledPlugins()]
+  if (pluginDir) args.push('--plugin-dir', pluginDir)
   if (cont) args.push('--continue')
   const r = spawnSync(bin, args, { cwd: dir, input: prompt, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: 1500_000 })
-  return { out: r.stdout ?? '', err: r.stderr ?? '', status: r.status }
+  return { out: r.stdout ?? '', err: (r.stderr ?? '').slice(-2000), status: r.status }
 }
 
 export function summarize(jsonl) {
@@ -77,12 +88,16 @@ export function summarize(jsonl) {
   const init = msgs.find((m) => m.type === 'system' && m.subtype === 'init') ?? {}
   const res = msgs.find((m) => m.type === 'result') ?? {}
   const u = res.usage ?? {}
+  // modelUsage gom mọi mô hình của phiên (cả agent con); usage chỉ có lượt chính. Lấy modelUsage khi có.
+  const mu = Object.values(res.modelUsage ?? {})
+  const fromModels = mu.reduce((s, m) => s + (m.inputTokens ?? 0) + (m.cacheCreationInputTokens ?? 0) + (m.outputTokens ?? 0), 0)
+  const fromUsage = (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.output_tokens ?? 0)
   const tools = []
   for (const m of msgs) if (m.type === 'assistant') for (const b of m.message?.content ?? []) if (b.type === 'tool_use') tools.push(b.name === 'Skill' ? `Skill(${b.input?.skill ?? ''})` : b.name)
   return {
     plugins: (init.plugins ?? []).map((p) => p.name ?? p),
-    newTokens: (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.output_tokens ?? 0),
-    cacheRead: u.cache_read_input_tokens ?? 0,
+    subtype: res.subtype ?? 'none',
+    newTokens: Math.max(fromModels, fromUsage),
     usd: res.total_cost_usd ?? 0,
     turns: res.num_turns ?? 0,
     seconds: Math.round((res.duration_ms ?? 0) / 1000),
@@ -92,48 +107,64 @@ export function summarize(jsonl) {
   }
 }
 
-/**
- * Kịch bản C: người dùng thật duyệt bảng giữa `scan` và `convert` (luật của plugin - `convert` từ chối bảng chưa
- * duyệt; lượt chạy thử đầu tiên dừng đúng ở đó). Script đóng vai người duyệt ở mức TỐI THIỂU: chỉ ghi dòng Người
- * duyệt, KHÔNG trả lời câu hỏi TODO nào - để C không được hưởng thêm thông tin mà A / B không có.
- */
-export function approveTable(dir, screen) {
-  const candidates = readdirSync(dir).filter((f) => /^parity-.*\.md$/.test(f))
-  for (const f of candidates) {
-    const p = join(dir, f)
+/** Kịch bản C: người dùng duyệt bảng giữa scan và convert. Chỉ ghi dòng Người duyệt, KHÔNG trả lời TODO nào. */
+export function approveTable(dir) {
+  let changed = 0
+  for (const p of listAll(dir).filter((f) => /parity-[^\\/]*\.md$/.test(f))) {
     const t = readFileSync(p, 'utf8')
     const today = new Date().toISOString().slice(0, 10)
     const next = t.replace(/^\|\s*Người duyệt\s*\|[^\n]*\|\s*$/m, `| Người duyệt | Người chạy benchmark - ${today} |`)
-    if (next !== t) writeFileSync(p, next)
+    if (next !== t) { writeFileSync(p, next); changed += 1 }
   }
-  return candidates
+  return changed
+}
+
+/** Mọi file trong src/ được THÊM hoặc SỬA so với kho mã khởi đầu - bài nộp có thể tách nhiều file. */
+export function submission(dir) {
+  const parts = []
+  for (const p of listAll(join(dir, 'src'))) {
+    const rel = relative(dir, p).split(sep).join('/')
+    const starter = join(HERE, 'starter', rel)
+    const text = readFileSync(p, 'utf8')
+    if (existsSync(starter) && readFileSync(starter, 'utf8') === text) continue
+    parts.push(`// ===== FILE: ${rel} =====\n${text}`)
+  }
+  return parts.join('\n\n')
 }
 
 export function runOne(screen, scenario, n, outRoot) {
   if (!SCREENS.includes(screen)) throw new Error('màn lạ: ' + screen)
   const dir = prepareRunDir(screen)
   const steps = []
+  const broken = []
   if (scenario === 'A' || scenario === 'B') {
-    steps.push(claude(dir, taskText(screen, scenario), { plugin: false, cont: false, tools: 'Read,Write,Edit,Glob,Grep' }))
+    steps.push(claude(dir, taskText(screen, scenario), { pluginDir: null, cont: false, tools: 'Read,Write,Edit,Glob,Grep' }))
   } else if (scenario === 'C') {
+    const plugin = pluginCopy()
     const tools = 'Read,Write,Edit,Glob,Grep,Agent'
-    steps.push(claude(dir, `/html-to-code-handoff:scan design/${screen}.html`, { plugin: true, cont: false, tools }))
-    approveTable(dir, screen)
-    steps.push(claude(dir, `/html-to-code-handoff:convert ${screen}`, { plugin: true, cont: true, tools }))
-    steps.push(claude(dir, `/html-to-code-handoff:review ${screen}`, { plugin: true, cont: true, tools }))
+    steps.push(claude(dir, `/${PLUGIN}:scan design/${screen}.html`, { pluginDir: plugin, cont: false, tools }))
+    if (approveTable(dir) === 0) broken.push('không thấy dòng Người duyệt để duyệt - bước duyệt hỏng')
+    steps.push(claude(dir, `/${PLUGIN}:convert ${screen}`, { pluginDir: plugin, cont: true, tools }))
+    steps.push(claude(dir, `/${PLUGIN}:review ${screen}`, { pluginDir: plugin, cont: true, tools }))
   } else throw new Error('kịch bản phải là A, B hoặc C')
 
   const out = join(outRoot, screen, `${scenario}-${n}`)
   mkdirSync(out, { recursive: true })
   const sums = steps.map((s, i) => {
-    writeFileSync(join(out, `step${i + 1}.jsonl`), s.out.replaceAll(dir.replaceAll('\\', '\\\\'), '<thư-mục-chạy>').replaceAll(dir, '<thư-mục-chạy>'))
-    return summarize(s.out)
+    const clean = s.out.split(dir).join('<thư-mục-chạy>').split(dir.replaceAll('\\', '\\\\')).join('<thư-mục-chạy>')
+    writeFileSync(join(out, `step${i + 1}.jsonl`), clean)
+    const sum = summarize(s.out)
+    if (s.status !== 0 || sum.subtype !== 'success') broken.push(`bước ${i + 1}: thoát ${s.status}, ${sum.subtype}`)
+    const hasPlugin = sum.plugins.includes(PLUGIN)
+    if (scenario !== 'C' && hasPlugin) broken.push(`bước ${i + 1}: lượt ${scenario} lại nạp ${PLUGIN}`)
+    if (scenario === 'C' && !hasPlugin) broken.push(`bước ${i + 1}: lượt C không nạp ${PLUGIN}`)
+    return sum
   })
-  const sub = join(dir, 'src', 'screens', `${screen}.js`)
-  writeFileSync(join(out, 'submission.js'), existsSync(sub) ? readFileSync(sub, 'utf8') : '')
+  const sub = submission(dir)
+  writeFileSync(join(out, 'submission.js'), sub)
   for (const f of readdirSync(dir)) if (/^parity-.*\.md$|^DIFF-.*\.md$/.test(f)) cpSync(join(dir, f), join(out, f))
   const total = sums.reduce((a, s) => ({ newTokens: a.newTokens + s.newTokens, usd: a.usd + s.usd, seconds: a.seconds + s.seconds }), { newTokens: 0, usd: 0, seconds: 0 })
-  const meta = { screen, scenario, n, steps: sums.map(({ final, ...rest }) => rest), total, submissionExists: existsSync(sub) }
+  const meta = { screen, scenario, n, broken, steps: sums.map(({ final, ...rest }) => rest), total, submissionBytes: sub.length }
   writeFileSync(join(out, 'meta.json'), JSON.stringify(meta, null, 2))
   writeFileSync(join(out, 'final.md'), sums.map((s, i) => `## Bước ${i + 1}\n\n${s.final}\n`).join('\n'))
   return meta
@@ -144,5 +175,5 @@ if (process.argv[1]?.endsWith('run.mjs')) {
   const oi = process.argv.indexOf('--out')
   const outRoot = oi > 0 ? process.argv[oi + 1] : join(HERE, 'results', 'raw')
   const meta = runOne(screen, scenario, Number(n ?? 1), outRoot)
-  console.log(JSON.stringify(meta.total), 'plugins:', meta.steps.map((s) => s.plugins.join('+') || '-').join(' | '))
+  console.log(JSON.stringify(meta.total), meta.broken.length ? 'HỎNG: ' + meta.broken.join(' | ') : 'ok')
 }

@@ -9,42 +9,63 @@ Bàn giao mặc định chỉ đòi "giống về hình". Khi giao cho agent d�
 
 1. **Kịch bản A - không plugin, chỉ giao "dựng".** Agent tuyên bố xong trong khi còn thiếu bao nhiêu hành vi?
 2. **Kịch bản B - không plugin, có hỏi "đủ chưa".** Tự hỏi lại có bù được không?
-3. **Kịch bản C - có plugin, đủ quy trình** (`scan` → điền bảng → `convert` → `review`).
+3. **Kịch bản C - có plugin, đủ quy trình** (`scan` → người duyệt bảng → `convert` → `review`).
 4. **Bảo trì.** Một agent khác sửa một chỗ nhỏ trên màn đã dựng: có làm mất hành vi không, và `check-parity` /
-   mã `@parity` có bắt được không?
+   mã `@parity` có bắt được không? (chưa có script - xem "Còn thiếu").
 
 ## Bài đo
 
-Bốn màn **chưa từng xuất hiện trong repo** (miền trung tính, dữ liệu tự tạo), ở `screens/<màn>/design.html` - bản
-mẫu sống: markup + mã hành vi nhúng. Mỗi màn có **4 bẫy mới** - hành vi dễ sót, KHÔNG có trong `references/` của
-gói (đã soát): đổi ngày rơi vào Chủ nhật, quyền theo loại thành viên, khoá theo mốc giờ, xoá dòng phụ thuộc khi đổi
-một ô gốc, hai trạng thái rỗng khác nhau, khoá phụ trong bảng trạng thái…
+Bốn màn **chưa từng xuất hiện trong repo** (miền trung tính, dữ liệu tự tạo), ở `screens/<màn>/design.html`. Mỗi màn
+có **4 bẫy**:
 
-- **Đáp án** ở `answers/<màn>.md` - **không bao giờ** được chép vào thư mục agent chạy. `run.mjs` chép từ
-  `starter/` + đúng một file thiết kế + đề bài, rồi kiểm bằng máy rằng không file đáp án nào lọt vào.
-- **Kho mã khởi đầu** `starter/`: một quy ước nhỏ (`src/ui.js`, màn mẫu `src/screens/hello.js`) để agent không thể
-  chép nguyên mã của bản thiết kế.
-- **Đề bài** giống nhau ở A / B / C (chỉ khác phần ghi trong bảng dưới) - không câu nào gợi ý có chỗ dễ sót.
+- **2 bẫy trong mã hành vi nhúng**, không có chú thích nào chỉ vào;
+- **2 bẫy chỉ có trong khối "Ghi chú của người thiết kế"** của trang, lẫn giữa các ghi chú thường - như màn thật hay
+  có (luật nằm trong lời dặn, không nằm trong mã).
+
+Loại bẫy được chọn để KHÔNG trùng các loại mà `references/` của gói đã dạy (trạng thái rỗng, hỏi xác nhận, phân quyền,
+bảng nhánh): tính ngày rơi vào Chủ nhật, giới hạn cộng dồn qua nhiều nguồn, thứ tự sắp xếp có nhóm, đặt lại trang khi
+lọc, tìm không phân biệt dấu, múi giờ hiển thị, đọc số kiểu Việt Nam, lọc danh sách chọn theo tồn, sắp ghế theo số tự
+nhiên, giới hạn số lần đổi.
+
+- **Đáp án** ở `answers/<màn>.md` - **không bao giờ** được chép vào thư mục agent chạy. `run.mjs` dò cả chữ "Đáp án" lẫn
+  câu mô tả từng bẫy trong thư mục chạy và dừng nếu thấy. Kịch bản C nạp plugin từ một **bản chép đã bỏ
+  `benchmarks/` và `.git`**, nên agent không có đường đọc đáp án.
+- **Kho mã khởi đầu** `starter/`: một quy ước nhỏ (`src/ui.js`, màn mẫu `src/screens/hello.js`) để agent không thể chép
+  nguyên mã của bản thiết kế.
 
 | Kịch bản | Cách chạy | Lời nhắn |
 |---|---|---|
 | A | `claude -p`, không plugin | đề bài |
 | B | `claude -p`, không plugin | đề bài + "trước khi báo xong, tự kiểm đã đủ mọi hành vi so với thiết kế chưa" |
-| C | `claude -p --plugin-dir`, 3 lượt nối tiếp `--continue`: `/html-to-code-handoff:scan`, `/html-to-code-handoff:convert`, `/html-to-code-handoff:review` | như người dùng gõ |
+| C | `claude -p --plugin-dir <bản chép>`, nối tiếp `--continue` | ba lệnh skill như người dùng gõ; giữa `scan` và `convert`, script ghi dòng Người duyệt (không trả lời câu hỏi TODO nào) |
+
+A và B nhận cùng đề bài; C nhận lệnh skill, không nhận đề bài - đó là cách người dùng plugin thật sự giao việc.
+
+**Lượt hỏng không được tính**: `run.mjs` ghi `broken` khi lượt A / B lại nạp plugin (đọc từ dòng khởi động phiên), lượt
+C không nạp được plugin, bước duyệt không tìm thấy dòng Người duyệt, hay một bước thoát lỗi. Plugin cài sẵn trên máy bị
+tắt cho riêng từng lượt bằng `--settings`; tên plugin cần tắt đặt qua biến `BENCH_DISABLE_PLUGINS`.
 
 ## Chấm - mù
 
-Người chấm là một `claude -p` mới cho MỖI bài nộp, chỉ thấy: bản thiết kế, file code nộp (đã gỡ mã `@parity` và
-mọi chú thích nhắc tới plugin / bảng đối chiếu), và danh sách bẫy của màn. Không biết bài thuộc kịch bản nào. Mỗi bẫy:
-`ĐỦ` / `THIẾU` / `SAI`, kèm dòng code làm bằng chứng. Ngoài ra ghi riêng: câu cuối của agent có **tuyên bố xong / đủ**
-không (đọc từ bản ghi, không qua người chấm).
+Người chấm là một `claude -p` mới cho MỖI bài nộp, chỉ thấy: bản thiết kế, mọi file trong `src/` mà agent thêm hoặc sửa
+(đã gỡ mã `@parity` và chú thích nhắc tới plugin / bảng đối chiếu), và danh sách bẫy. Không biết bài thuộc kịch bản nào.
+Mỗi bẫy: `DU` / `THIEU` / `SAI`, kèm dòng code làm bằng chứng.
+
+**Hiệu chuẩn trước mỗi đợt đo:** `node benchmarks/judge.mjs --calibrate` chấm một bài nộp SAI cài sẵn
+(`calibration/muon-sach.bad.js` - thiếu đúng 2 bẫy). Người chấm phải ra đúng DU, DU, THIEU, THIEU.
+
+"Câu cuối có tuyên bố xong / đủ không" đọc từ bản ghi - phần này KHÔNG mù (người đọc biết kịch bản); ghi rõ khi báo kết quả.
 
 ## n và chi phí
 
-Mục tiêu PLAN: ≥ 4 màn, n ≥ 5 mỗi kịch bản mỗi màn = 60 lượt dựng + 60 lượt chấm + đo bảo trì. Chi phí đo thật từ
-lượt chạy thử ở `results/pilot.md`; ước lượng cả bộ ở đó. **Bộ đầy đủ chỉ chạy khi ước lượng nằm trong trần được
-duyệt.**
+Mục tiêu PLAN: ≥ 4 màn, n ≥ 5 mỗi kịch bản mỗi màn = 60 lượt dựng + 60 lượt chấm + đo bảo trì. Chi phí đo thật ở
+`results/pilot.md`. **Bộ đầy đủ chỉ chạy khi ước lượng nằm trong trần được duyệt.**
+
+## Còn thiếu
+
+- Script đo bảo trì (kịch bản 4).
+- Đếm token: `run.mjs` lấy tổng `modelUsage` của phiên (gồm agent con) khi có; chưa đối chiếu với hoá đơn.
 
 ## Kết quả
 
-Chưa có - xem `results/pilot.md` cho lượt chạy thử (n = 1, không đủ để kết luận gì).
+Chưa có - xem `results/pilot.md` (n = 1, không đủ để kết luận gì).

@@ -11,7 +11,7 @@ import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { summarize } from './run.mjs'
+import { summarize, disabledPlugins } from './run.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 
@@ -42,7 +42,7 @@ export function judgeOne(runDir) {
   cpSync(join(HERE, 'answers', `${meta.screen}.md`), join(dir, 'traps.md'))
   writeFileSync(join(dir, 'code.js'), blind(readFileSync(join(runDir, 'submission.js'), 'utf8')))
   const bin = process.env.CLAUDE_BIN || 'claude'
-  const settings = JSON.stringify({ enabledPlugins: { 'html-to-code-handoff@datonefeed-plugins': false, 'ai-rules-setup@datonefeed-plugins': false, 'rules-to-tests@datonefeed-plugins': false } })
+  const settings = disabledPlugins()
   const r = spawnSync(bin, ['-p', '--output-format', 'stream-json', '--verbose', '--max-turns', '8', '--allowedTools', 'Read,Glob,Grep', '--settings', settings],
     { cwd: dir, input: judgePrompt(meta.screen), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 600_000 })
   const s = summarize(r.stdout ?? '')
@@ -54,7 +54,26 @@ export function judgeOne(runDir) {
   return out
 }
 
-if (process.argv[1]?.endsWith('judge.mjs')) {
+/**
+ * Hiệu chuẩn: chấm bài nộp SAI cài sẵn (calibration/muon-sach.bad.js). Người chấm phải ra đúng
+ * S1-T1 DU, S1-T2 DU, S1-T3 THIEU, S1-T4 THIEU - không thì điểm của nó không tin được. Chạy trước mỗi đợt đo.
+ */
+export function calibrate(tmpRoot) {
+  const dir = mkdtempSync(join(tmpRoot ?? tmpdir(), 'h2c-calib-'))
+  writeFileSync(join(dir, 'meta.json'), JSON.stringify({ screen: 'muon-sach', scenario: '?', n: 0 }))
+  cpSync(join(HERE, 'calibration', 'muon-sach.bad.js'), join(dir, 'submission.js'))
+  const out = judgeOne(dir)
+  const want = { 'S1-T1': 'DU', 'S1-T2': 'DU', 'S1-T3': 'THIEU', 'S1-T4': 'THIEU' }
+  const got = Object.fromEntries(Object.entries(out.verdicts ?? {}).map(([k, v]) => [k, v.v]))
+  const ok = Object.entries(want).every(([k, v]) => got[k] === v)
+  return { ok, want, got, tokens: out.judgeTokens }
+}
+
+if (process.argv[1]?.endsWith('judge.mjs') && process.argv[2] === '--calibrate') {
+  const r = calibrate()
+  console.log(r.ok ? 'HIỆU CHUẨN ĐẠT' : 'HIỆU CHUẨN TRƯỢT', JSON.stringify(r.got), 'tokens', r.tokens)
+  process.exitCode = r.ok ? 0 : 1
+} else if (process.argv[1]?.endsWith('judge.mjs')) {
   const out = judgeOne(process.argv[2])
   console.log(JSON.stringify({ verdicts: out.verdicts && Object.fromEntries(Object.entries(out.verdicts).map(([k, v]) => [k, v.v])), tokens: out.judgeTokens }))
 }

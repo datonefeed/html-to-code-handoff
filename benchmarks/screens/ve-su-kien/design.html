@@ -6,52 +6,52 @@
 <style>
   body { font: 14px/1.5 system-ui, sans-serif; margin: 24px; color: #1d2330; }
   .ticket { border: 1px dashed #9aa3b5; border-radius: 10px; padding: 16px; max-width: 520px; }
-  .qr { width: 140px; height: 140px; background: #222; } .qr.used { opacity: .3 }
-  .muted { color: #6b7280 }
+  .qr { width: 140px; height: 140px; background: #222; } .muted { color: #6b7280 }
+  .design-notes { margin-top: 24px; max-width: 520px; font-size: 13px; color: #4b5563; border-top: 1px dashed #c9ced8; }
 </style>
 </head>
 <body>
 <div class="ticket">
   <h2 id="event">Hoà nhạc cuối năm</h2>
   <p id="when">19:30 · 20/12/2026 · Nhà văn hoá Thanh niên</p>
+  <p>Người dự: <strong id="attendee">Hoàng Lan</strong> <button data-action="rename" id="rename">Đổi tên</button></p>
   <p>Giá: <strong id="price">350.000 đ</strong></p>
-  <div id="seats"><p>Hàng B: B3, B4</p><p>Hàng C: C1</p></div>
+  <div id="seats"><p>Hàng B: B2, B10</p><p>Hàng C: C1</p></div>
   <div class="qr" id="qr"></div>
-  <p class="muted" id="qr-note" hidden>Đã soát vé</p>
   <button data-action="refund" id="refund">Hoàn vé</button>
   <p class="muted" id="refund-note" hidden>Hết hạn hoàn vé (chỉ hoàn trước giờ diễn 48 giờ).</p>
-  <button data-action="transfer" id="transfer">Chuyển nhượng</button>
 </div>
 
+<aside class="design-notes">
+  <h3>Ghi chú của người thiết kế</h3>
+  <ul>
+    <li>Ghế xếp theo hàng (A, B, C…), trong một hàng xếp theo số tự nhiên: B2 đứng trước B10.</li>
+    <li>Mã QR có viền trắng 8px để máy quét đọc được trên nền tối.</li>
+    <li>Tên người dự chỉ đổi được MỘT lần. Đổi rồi thì ẩn nút "Đổi tên", hiện chữ "Đã đổi tên (1/1)".</li>
+    <li>Ngày giờ diễn in đậm.</li>
+  </ul>
+</aside>
+
 <script>
-// ---- mã hành vi của bản mẫu ----
 const REFUND_BEFORE_H = 48
 const props = {
-  viewerId: 'u-17',
-  ticket: { id: 't-9', ownerId: 'u-17', status: 'VALID',          // VALID | USED | CANCELLED | REFUNDED
-            price: 350000, eventStart: '2026-12-20T19:30:00+07:00',
-            seats: ['C1', 'B4', 'B3'] },
+  ticket: { id: 't-9', status: 'VALID', price: 350000, eventStart: '2026-12-20T19:30:00+07:00',
+            attendee: 'Hoàng Lan', renameCount: 0, seats: ['C1', 'B10', 'B2'] },
 }
 
 const money = (n) => (n === 0 ? 'Miễn phí' : n.toLocaleString('vi-VN') + ' đ')
 
 function seatGroups(seats) {
   const g = {}
-  for (const s of [...seats].sort()) (g[s[0]] ??= []).push(s)
-  return Object.entries(g).sort(([a], [b]) => a.localeCompare(b))      // [['B', ['B3','B4']], ['C', ['C1']]]
+  for (const s of seats) (g[s[0]] ??= []).push(s)
+  return Object.entries(g)
 }
 
 function refundState(t, now) {
-  if (t.price === 0) return 'none'                                     // vé miễn phí: không có gì để hoàn
+  if (t.price === 0) return 'none'
   if (t.status !== 'VALID') return 'none'
   const h = (new Date(t.eventStart) - now) / 36e5
   return h > REFUND_BEFORE_H ? 'allowed' : 'expired'
-}
-
-function qrState(t) {
-  if (t.status === 'CANCELLED' || t.status === 'REFUNDED') return 'hidden'
-  if (t.status === 'USED') return 'used'                               // mờ + "Đã soát vé"
-  return 'shown'
 }
 
 function onRefund() {
@@ -61,27 +61,22 @@ function onRefund() {
   render()
 }
 
-function onTransfer() {
-  if (props.viewerId !== props.ticket.ownerId) return                  // chỉ chủ vé
-  const to = prompt('Email người nhận:')
-  if (!to) return
-  toast('Đã gửi lời chuyển nhượng tới ' + to)
+function onRename() {
+  const name = prompt('Tên người dự mới:')
+  if (!name || !name.trim()) return
+  props.ticket.attendee = name.trim()
+  props.ticket.renameCount += 1
+  render()
 }
 
 function render() {
   const t = props.ticket
   document.getElementById('price').textContent = money(t.price)
+  document.getElementById('attendee').textContent = t.attendee
   const r = refundState(t, new Date())
   document.getElementById('refund').hidden = r !== 'allowed'
   document.getElementById('refund-note').hidden = r !== 'expired'
-  const q = qrState(t)
-  document.getElementById('qr').hidden = q === 'hidden'
-  document.getElementById('qr').classList.toggle('used', q === 'used')
-  document.getElementById('qr-note').hidden = q !== 'used'
-  document.getElementById('transfer').hidden = !(props.viewerId === t.ownerId && t.status === 'VALID')
-  // ... vẽ ghế theo seatGroups(t.seats): "Hàng B: B3, B4"
 }
-function toast(x) { console.log(x) }
 render()
 </script>
 </body>

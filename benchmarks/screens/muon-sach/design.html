@@ -8,40 +8,49 @@
   .card { border: 1px solid #d8dce6; border-radius: 8px; padding: 16px; max-width: 760px; }
   .row { display: flex; gap: 12px; align-items: center; padding: 6px 0; border-bottom: 1px solid #eef0f4; }
   .badge { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: #eef3ff; color: #2b4bb5; }
-  .warn { color: #a33; }
+  .design-notes { margin-top: 24px; max-width: 760px; font-size: 13px; color: #4b5563; border-top: 1px dashed #c9ced8; }
   button[disabled] { opacity: .5; }
 </style>
 </head>
 <body>
 <div class="card" id="app">
   <h2>Phiếu mượn sách</h2>
-  <p>Bạn đọc: <strong id="member-name">Nguyễn Văn A</strong> · <span id="member-type">Thành viên</span></p>
-  <p class="warn" id="overdue-note" hidden>Bạn đọc đang có <span id="overdue-count">1</span> cuốn quá hạn.</p>
+  <p>Bạn đọc: <strong id="member-name">Nguyễn Văn A</strong> · đang giữ <span id="holding">2</span> cuốn</p>
 
   <label>Thêm sách (mã hoặc tên) <input id="book-search" placeholder="VD: KH-0012"></label>
   <button data-action="add">Thêm</button>
 
   <div id="list">
-    <!-- mỗi dòng: tên sách · loại · hạn trả · nút bỏ -->
-    <div class="row"><span>Lập trình cơ bản</span><span class="badge">Thường</span><span>Hạn trả: 18/12/2026</span><button data-action="remove">Bỏ</button></div>
-    <div class="row"><span>Từ điển Anh - Việt</span><span class="badge">Tra cứu · 7 ngày</span><span>Hạn trả: 11/12/2026</span><button data-action="remove">Bỏ</button></div>
+    <div class="row"><span>Lập trình cơ bản</span><span class="badge">Thường</span><span>Hạn trả: Thứ Năm, 18/12</span><button data-action="remove">Bỏ</button></div>
+    <div class="row"><span>Từ điển Anh - Việt</span><span class="badge">Tra cứu</span><span>Hạn trả: Thứ Năm, 11/12</span><button data-action="remove">Bỏ</button></div>
   </div>
   <p id="empty" hidden>Chưa chọn cuốn nào.</p>
 
   <button data-action="submit" id="submit">Cho mượn (2)</button>
 </div>
 
+<aside class="design-notes">
+  <h3>Ghi chú của người thiết kế</h3>
+  <ul>
+    <li>Badge loại sách: "Thường" nền xanh nhạt, "Tra cứu" nền vàng nhạt.</li>
+    <li>Một bạn đọc chỉ được giữ tối đa 5 cuốn cùng lúc - tính cả số sách đang giữ. Thêm cuốn vượt mức thì báo "Bạn đọc đã giữ đủ 5 cuốn".</li>
+    <li>Nút "Bỏ" là chữ, không viền.</li>
+    <li>Hạn trả hiển thị kèm thứ bằng chữ: "Thứ Hai, 15/12" (Chủ nhật viết "Chủ nhật").</li>
+    <li>Ô tìm sách tự đưa con trỏ vào khi mở phiếu.</li>
+  </ul>
+</aside>
+
 <script>
-// ---- mã hành vi của bản mẫu ----
 const LOAN_DAYS = { NORMAL: 14, REFERENCE: 7 }
-const MAX_BOOKS = 3
+const MAX_PER_SLIP = 3
 
 const props = {
-  member: { name: 'Nguyễn Văn A', type: 'MEMBER', overdueCount: 1 },   // type: MEMBER | GUEST
+  member: { name: 'Nguyễn Văn A', holding: 2 },
   catalog: [
-    { id: 'KH-0012', title: 'Lập trình cơ bản', kind: 'NORMAL', rare: false },
-    { id: 'TD-0003', title: 'Từ điển Anh - Việt', kind: 'REFERENCE', rare: false },
-    { id: 'QH-0101', title: 'Bản đồ cổ Hà Nội', kind: 'NORMAL', rare: true },
+    { id: 'KH-0012', title: 'Lập trình cơ bản', kind: 'NORMAL' },
+    { id: 'TD-0003', title: 'Từ điển Anh - Việt', kind: 'REFERENCE' },
+    { id: 'LS-0410', title: 'Lịch sử khoa học', kind: 'NORMAL' },
+    { id: 'TC-0077', title: 'Tạp chí Kiến trúc 11/2026', kind: 'REFERENCE' },
   ],
 }
 
@@ -51,17 +60,17 @@ function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); retu
 
 function dueDate(book) {
   let due = addDays(state.loanDate, LOAN_DAYS[book.kind])
-  if (due.getDay() === 0) due = addDays(due, 1)          // thư viện nghỉ Chủ nhật
+  if (due.getDay() === 0) due = addDays(due, 1)
   return due
 }
 
 function onAdd(query) {
   const q = query.trim().toLowerCase()
+  if (!q) return
   const book = props.catalog.find((b) => b.id.toLowerCase() === q || b.title.toLowerCase().includes(q))
   if (!book) { toast('Không tìm thấy sách'); return }
   if (state.books.some((b) => b.id === book.id)) { toast('Sách đã có trong phiếu'); return }
-  if (state.books.length >= MAX_BOOKS) { toast('Mỗi lần mượn tối đa 3 cuốn'); return }
-  if (book.rare && props.member.type === 'GUEST') { toast('Khách vãng lai không mượn được sách quý'); return }
+  if (state.books.length >= MAX_PER_SLIP) { toast('Mỗi phiếu tối đa 3 cuốn'); return }
   state.books.push(book)
   render()
 }
@@ -73,20 +82,18 @@ function onRemove(id) {
 
 function onSubmit() {
   if (state.books.length === 0) { state.error = 'Chưa chọn sách'; render(); return }
-  if (props.member.overdueCount > 0 &&
-      !confirm('Bạn đọc đang có sách quá hạn. Vẫn cho mượn?')) return
   toast('Đã lập phiếu mượn ' + state.books.length + ' cuốn')
+  props.member.holding += state.books.length
   state.books = []
   render()
 }
 
 function render() {
-  document.getElementById('overdue-note').hidden = !(props.member.overdueCount > 0)
+  document.getElementById('holding').textContent = props.member.holding
   document.getElementById('empty').hidden = state.books.length > 0
   const btn = document.getElementById('submit')
   btn.textContent = 'Cho mượn (' + state.books.length + ')'
   btn.disabled = state.books.length === 0
-  // ... vẽ danh sách: tên · badge ("Thường" / "Tra cứu · 7 ngày") · "Hạn trả: dd/mm/yyyy" theo dueDate(book)
 }
 function toast(t) { console.log(t) }
 render()
