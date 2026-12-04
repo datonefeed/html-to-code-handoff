@@ -156,6 +156,10 @@ dòng đó, và mã truy vết `@parity` trong code cũng phải theo đúng khu
 
 ---
 
+**Điền và sửa bảng đối chiếu bằng công cụ Edit**, từng chỗ một. Không tự viết script sửa hàng loạt
+(`node -e`, `sed`, PowerShell…): lệnh ngoài chỉ dẫn của skill bị từ chối khi chạy không tương tác, và sửa
+hàng loạt bằng mẫu chuỗi dễ ghi đè cột "Hành vi đúng phải là gì" mà người đã điền.
+
 ## Khi chạy không tương tác (`claude -p`, CI)
 
 **Gọi mọi script của plugin bằng công cụ Bash, mỗi lần MỘT lệnh đơn** - không ghép bằng `&&`, `;`,

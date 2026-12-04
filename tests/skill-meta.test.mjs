@@ -29,7 +29,7 @@ registerSkillMetaTests({
   writesFiles: ['scan', 'convert'],
   agents: ['parity-auditor'],
   readOnlyAgents: ['parity-auditor'],
-  sharedVocabulary: [['scripts/scan-design.mjs', ['DONE', 'MISSING', 'DIFF', 'BLOCKED', 'TODO']], ['skills/method/SKILL.md', ['DONE', 'MISSING', 'DIFF', 'BLOCKED', 'TODO']], ['skills/review/SKILL.md', ['đã có thì KHÔNG chép đè mẫu lên']], ['skills/method/SKILL.md', ['canvas.json', '*.dc.html', 'không nhắc gì', 'Là thiết kế → chưa viết code', '/html-to-code-handoff:scan <link>']], ['skills/scan/SKILL.md', ['đường THỬ NGHIỆM', 'KHÔNG lưu được ra đĩa thì dừng', 'bạn phải nói lại câu đó với người dùng', 'giữ nguyên nó']]],
+  sharedVocabulary: [['scripts/scan-design.mjs', ['DONE', 'MISSING', 'DIFF', 'BLOCKED', 'TODO']], ['skills/method/SKILL.md', ['DONE', 'MISSING', 'DIFF', 'BLOCKED', 'TODO']], ['skills/review/SKILL.md', ['đã có thì KHÔNG chép đè mẫu lên']], ['skills/scan/SKILL.md', ['Điền và sửa bảng đối chiếu bằng công cụ Edit', 'Không tự viết script sửa hàng loạt']], ['skills/review/SKILL.md', ['Điền và sửa bảng đối chiếu bằng công cụ Edit', 'Không tự viết script sửa hàng loạt']], ['skills/convert/SKILL.md', ['Điền và sửa bảng đối chiếu bằng công cụ Edit', 'Không tự viết script sửa hàng loạt']], ['skills/method/SKILL.md', ['canvas.json', '*.dc.html', 'không nhắc gì', 'Là thiết kế → chưa viết code', '/html-to-code-handoff:scan <link>']], ['skills/scan/SKILL.md', ['đường THỬ NGHIỆM', 'KHÔNG lưu được ra đĩa thì dừng', 'bạn phải nói lại câu đó với người dùng', 'giữ nguyên nó']]],
   hookFixtures: [
     { name: 'thư mục trống - hook phải IM', files: { 'README.md': '# trống\n' }, mustBeQuiet: true },
     {

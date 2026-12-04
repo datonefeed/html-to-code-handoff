@@ -6,6 +6,9 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/), đánh số theo 
 
 ### Thêm
 
+- `scan`, `review`, `convert` dặn **điền và sửa bảng đối chiếu bằng công cụ Edit**, không tự viết script sửa hàng
+  loạt (`node -e`, `sed`…) - lệnh ngoài chỉ dẫn bị từ chối khi chạy không tương tác, và sửa hàng loạt dễ ghi đè cột đã
+  điền. Câu này được bài kiểm giữ.
 - **Chỉ cần dán link thiết kế.** Skill `method` kích hoạt khi lời nhắn có link `claude.ai/artifact/…` hoặc
   `claude.ai/code/artifact/…` - link trần, trong câu của nút bàn giao ("Implement this design in this
   codebase: …"), hay kèm câu tự viết. Nó kiểm link có phải THIẾT KẾ (có `canvas.json` / `*.dc.html`) trước:
