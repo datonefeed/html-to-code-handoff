@@ -105,6 +105,22 @@ node scripts/scan-design.mjs <thiết-kế.html> --out-auto
 node scripts/check-parity.mjs parity-<màn>.md
 ```
 
+
+### Lỗi "Host key verification failed" khi cài hoặc cập nhật
+
+Claude Code tải plugin bằng git: thử SSH trước, SSH hỏng thì tự lùi sang HTTPS - **trừ khi** máy chưa
+từng biết khoá host SSH của GitHub: khi đó nó dừng hẳn ở
+`No ED25519 host key is known for github.com … Host key verification failed`. Thêm khoá một lần, sau
+khi so dấu vân tay với trang chính thức của GitHub ("GitHub's SSH key fingerprints"):
+
+```bash
+ssh-keyscan -t ed25519 github.com > github.key
+ssh-keygen -lf github.key        # phải in đúng dấu vân tay ED25519 GitHub công bố
+cat github.key >> ~/.ssh/known_hosts
+```
+
+Dấu vân tay khác thì KHÔNG thêm. Rồi chạy lại lệnh cài hoặc `claude plugin update`.
+
 ---
 
 ## Bắt đầu nhanh
@@ -122,6 +138,22 @@ Tôi vừa nhận thiết kế màn danh sách đơn hàng, dựng sang React sa
 ```
 
 Câu cuối mở **ba** agent soát chạy song song, mỗi màn một agent, rồi gom về một bảng.
+
+**Hai đường đưa thiết kế vào - một đường bảo đảm, một đường thử nghiệm.**
+
+- **Bảo đảm: file gốc.** Tải file gốc của thiết kế (hoặc bản xuất cả dự án) vào repo, rồi chạy
+  `/html-to-code-handoff:scan <file.html>` cho từng màn.
+- **Thử nghiệm: link thiết kế.** Chỉ cần dán link thiết kế vào Claude Code - đi một mình, nằm trong câu
+  "Implement this design in this codebase: …" của nút bàn giao, hay kèm câu tự viết. Nút bàn giao không
+  phải lúc nào cũng hiện; **Copy link** là đủ. Plugin nhận ra link, kiểm đó có phải thiết kế không (tài
+  liệu, slide thì để yên, không nhắc gì), rồi đề nghị chạy `/html-to-code-handoff:scan <link>` trước khi
+  viết dòng code nào. Lệnh đó để Claude Code đọc thiết kế từ link,
+  lưu nguyên file, rồi `scripts/design-source.mjs` đưa vào `design/` - đối chiếu mã băm từng file và ghi
+  `design/sources.json`. Tài liệu chính thức nói Claude đọc được artifact được chia sẻ qua URL; còn việc
+  công cụ đọc **lưu file ra đĩa và báo mã băm** là hành vi quan sát được, chưa có trong tài liệu - xem
+  [quyết định 0005](docs/decisions/0005-ngoai-le-duong-link-thiet-ke.md). Không lưu được file thì skill
+  dừng và chỉ sang đường file gốc. Không có mã băm thì lệnh nhập ghi "chưa đối chiếu", và mọi bảng đối
+  chiếu dựng từ file đó mang câu NHẮC ngay ở đầu bảng.
 
 ---
 
@@ -216,7 +248,8 @@ một cổng im lặng lúc không quét được gì là một cổng đã ch�
 
 ## Hook làm gì, bật tắt thế nào
 
-Gói đăng ký **một** hook, trên sự kiện `Stop` (khi Claude trả lời xong một lượt):
+Gói đăng ký **hai** hook. Hook thứ hai, trên `UserPromptSubmit`, ở cuối mục này. Hook thứ nhất, trên
+sự kiện `Stop` (khi Claude trả lời xong một lượt):
 
 ```
 node "${CLAUDE_PLUGIN_ROOT}/hooks/parity-reminder.mjs"
@@ -235,6 +268,12 @@ Tại sao không ship ở trạng thái tắt: hook của plugin chạy ngay khi
 rõ *"There is no way to disable an individual hook while keeping it in the configuration"*. Nên nó
 **tự im** thay vì tự tắt. Mã nguồn hơn 100 dòng, đọc hết trong hai phút - hook chạy bằng quyền của
 bạn, nên hãy đọc trước khi bật, kể cả hook này.
+
+**Hook `UserPromptSubmit`** (`hooks/design-link-hint.mjs`): lời nhắn có link artifact của `claude.ai`
+thì chèn một chỉ dẫn ngắn vào ngữ cảnh của Claude (bạn không thấy nó) - kiểm link có phải thiết kế
+không; phải thì đi qua bảng đối chiếu trước khi viết code; không phải thì không nhắc gì. Nó không mở
+link, không chặn lời nhắn, không ghi gì, không gọi mạng. Tắt riêng hook này: đặt biến môi trường
+`HTML_TO_CODE_HANDOFF_LINK_HINT=0`.
 
 ---
 

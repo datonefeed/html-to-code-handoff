@@ -2,6 +2,59 @@
 
 Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/), đánh số theo [SemVer](https://semver.org/lang/vi/).
 
+## [Unreleased]
+
+### Thêm
+
+- `scan`, `review`, `convert` dặn **điền và sửa bảng đối chiếu bằng công cụ Edit**, không tự viết script sửa hàng
+  loạt (`node -e`, `sed`…) - lệnh ngoài chỉ dẫn bị từ chối khi chạy không tương tác, và sửa hàng loạt dễ ghi đè cột đã
+  điền. Câu này được bài kiểm giữ.
+- **Chỉ cần dán link thiết kế.** Skill `method` kích hoạt khi lời nhắn có link `claude.ai/artifact/…` hoặc
+  `claude.ai/code/artifact/…` - link trần, trong câu của nút bàn giao ("Implement this design in this
+  codebase: …"), hay kèm câu tự viết. Nó kiểm link có phải THIẾT KẾ (có `canvas.json` / `*.dc.html`) trước:
+  tài liệu, slide, trang khác thì bỏ qua, không nhắc gì; là thiết kế thì đề nghị chạy
+  `/html-to-code-handoff:scan <link>` trước khi viết code. Nút bàn giao không phải lúc nào cũng hiện -
+  **Copy link** là đủ (README).
+- **Hook `UserPromptSubmit` (`hooks/design-link-hint.mjs`)**: lời nhắn có link artifact thì chèn một chỉ dẫn
+  ngắn vào ngữ cảnh của Claude (không hiện cho người dùng, không mở link, không chặn, không ghi gì). Tắt
+  riêng: `HTML_TO_CODE_HANDOFF_LINK_HINT=0`. Ca eval có link thật chỉ chạy trên máy người bảo trì - repo
+  công khai không chứa link nào.
+- **`scan` nhận link thiết kế** (link xem, hoặc link do nút bàn giao sang Claude Code dán vào lời nhắn).
+  Skill dặn đọc file của thiết kế từ link bằng Claude Code, lưu nguyên byte ra đĩa - không gõ lại nội
+  dung - rồi đưa vào `design/` bằng script mới. Không đọc được link (id sai, khác tổ chức, chưa chia
+  sẻ - ba ca trả lời giống nhau) thì nói đúng ba khả năng đó và hướng dẫn tải file gốc.
+  Tài liệu chính thức chỉ nói "đưa link cho Claude đọc" (F57). Việc công cụ đọc **lưu được file ra đĩa
+  và báo mã băm** là quan sát trên bản Claude Code đã thử, chưa có trong tài liệu: công cụ không báo
+  mã băm thì script nói rõ "chưa đối chiếu"; không lưu được ra đĩa thì skill dừng, hướng dẫn tải file gốc.
+  Vì vậy đường link là **thử nghiệm** ([quyết định 0005](docs/decisions/0005-ngoai-le-duong-link-thiet-ke.md),
+  known-issues K19); đường **bảo đảm** là file gốc - README ghi rõ cả hai.
+- **Bảng đối chiếu không bao giờ dựng từ dữ liệu thiếu mà không báo:** `scan-design` tra sổ
+  `design/sources.json` của file đang quét; file chưa đối chiếu mã băm, đã đổi sau khi tải, không có trong
+  sổ, hay sổ hỏng → câu NHẮC nằm ngay ở đầu bảng sinh ra (bảng vẫn qua `check-parity`). `sources.json`
+  khác khuôn của gói (file khác của dự án) bị bỏ qua. Sổ được tìm từ đường dẫn tuyệt đối, đi lên tới gốc ổ đĩa (kiểm độc lập:
+  đường dẫn trần `A.html` gọi từ trong thư mục của file, hay sổ xa hơn 8 cấp, từng làm mất câu NHẮC).
+- **`scripts/design-source.mjs`**: `import` chép nguyên byte từ thư mục công cụ đã lưu vào `design/`,
+  đối chiếu mã băm nguồn báo (`--expect`; lệch một file là không chép gì; thiếu mã băm thì nói rõ "chưa
+  đối chiếu"), không ghi đè im lặng file đã sửa tay (cần `--force`), ghi `design/sources.json` -
+  `verified` ghi theo TỪNG file, nên file không có `--expect` không bao giờ mang nhãn "đã đối chiếu".
+  `verify` báo file nào đã đổi / mất so với lúc tải, và nhắc file nào lúc tải chưa đối chiếu. File tên
+  `sources.json` ở BẤT KỲ cấp nào của nguồn bị từ chối (sổ lồng che sổ thật); sổ của gói (có khoá `v` hoặc
+  `sources`) sai khuôn thì bảng NHẮC "sai khuôn"; sổ lưu kèm BOM vẫn đọc được. Giới hạn
+  còn biết: K15-K18 ở `docs/known-issues.md`.
+- `scan-design.mjs` gặp link thì chỉ đường tiếp thay vì báo "không đọc được file"; gặp thư mục thì liệt
+  kê từng màn `.html`.
+- `docs/claude-code-features.md`: F57 (đưa link artifact được chia sẻ cho Claude đọc - có trong tài
+  liệu) và F58 (tên công cụ đọc artifact - chưa xác nhận, nên skill không gọi đích danh; có bài kiểm canh).
+  Bài kiểm mới: không file nào trong repo chứa link artifact có id.
+
+### Bộ kiểm dùng chung (người đóng góp)
+
+- Bộ kiểm dùng chung v17: hook `UserPromptSubmit` không được chặn (không `decision`) và không nhắn người dùng
+  (chỉ chèn ngữ cảnh); hook khác vẫn phải nói qua thông báo hệ thống. Bảng tính năng thêm F59 (stdout của hook
+  `UserPromptSubmit` vào ngữ cảnh của Claude - có trong tài liệu hooks).
+- Bộ kiểm dùng chung: không file nào trong repo (kể cả file chưa commit) được chứa link artifact có id -
+  mọi dạng `claude.ai/…/artifact(s)/<id>`. Bài kiểm dựng link lúc chạy.
+
 ## [0.3.1] - 2026-12-04
 
 ### Sửa
@@ -339,7 +392,7 @@ SKILL.md ở gốc.
   thừa làm **hỏng hẳn** lượt tải lên chứ không bị bỏ qua.
 - `evals/` - 5 ca chấm plugin theo khuôn `claude plugin eval`: 4 ca **nên** kích hoạt, 1 ca
   **không nên**.
-- `docs/claude-code-features.md` - 56 tính năng Claude Code, mỗi dòng ghi có trong tài liệu chính
+- `docs/claude-code-features.md` - bảng tính năng Claude Code, mỗi dòng ghi có trong tài liệu chính
   thức hay **chưa xác nhận**, phiên bản tối thiểu, và dùng ở đâu trong repo. Tính năng chưa xác
   nhận thì **không dùng** - có một bài kiểm canh đúng điều đó.
 - `.claude-plugin/icon.png` - sinh bằng `zlib` có sẵn của Node, không kéo thư viện ảnh.

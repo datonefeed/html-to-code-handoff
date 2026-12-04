@@ -11,11 +11,11 @@ import { registerSkillMetaTests } from './lib/skill-suite.mjs'
 registerSkillMetaTests({
   root: fileURLToPath(new URL('..', import.meta.url)),
   // Bump SUITE_VERSION trong skill-suite.mjs rồi khai lại sha ở đây - xem AGENTS.md.
-  suiteVersion: '15',
-  suiteSha: '005cf40f5d1ac61b',
+  suiteVersion: '17',
+  suiteSha: '8b5545efca63f3c9',
   sharedSha: {
-    'tests/lib/skill-suite.mjs': '005cf40f5d1ac61b',
-    'tests/lib/feature-usage.mjs': '688af047aafbed8e',
+    'tests/lib/skill-suite.mjs': '8b5545efca63f3c9',
+    'tests/lib/feature-usage.mjs': '1c2c588c534ca85f',
     'tests/trio-hint.test.mjs': 'c3ec49dd8ef581e6',
     'docs/interop.md': 'd1525bfb5e86528d',
     'docs/roadmap.md': 'cdb4a81eca024b4b',
@@ -29,7 +29,7 @@ registerSkillMetaTests({
   writesFiles: ['scan', 'convert'],
   agents: ['parity-auditor'],
   readOnlyAgents: ['parity-auditor'],
-  sharedVocabulary: [['scripts/scan-design.mjs', ['DONE', 'MISSING', 'DIFF', 'BLOCKED', 'TODO']], ['skills/method/SKILL.md', ['DONE', 'MISSING', 'DIFF', 'BLOCKED', 'TODO']], ['skills/review/SKILL.md', ['đã có thì KHÔNG chép đè mẫu lên']]],
+  sharedVocabulary: [['scripts/scan-design.mjs', ['DONE', 'MISSING', 'DIFF', 'BLOCKED', 'TODO']], ['skills/method/SKILL.md', ['DONE', 'MISSING', 'DIFF', 'BLOCKED', 'TODO']], ['skills/review/SKILL.md', ['đã có thì KHÔNG chép đè mẫu lên']], ['skills/scan/SKILL.md', ['Điền và sửa bảng đối chiếu bằng công cụ Edit', 'Không tự viết script sửa hàng loạt']], ['skills/review/SKILL.md', ['Điền và sửa bảng đối chiếu bằng công cụ Edit', 'Không tự viết script sửa hàng loạt']], ['skills/convert/SKILL.md', ['Điền và sửa bảng đối chiếu bằng công cụ Edit', 'Không tự viết script sửa hàng loạt']], ['skills/method/SKILL.md', ['canvas.json', '*.dc.html', 'không nhắc gì', 'Là thiết kế → chưa viết code', '/html-to-code-handoff:scan <link>']], ['skills/scan/SKILL.md', ['đường THỬ NGHIỆM', 'KHÔNG lưu được ra đĩa thì dừng', 'bạn phải nói lại câu đó với người dùng', 'giữ nguyên nó']]],
   hookFixtures: [
     { name: 'thư mục trống - hook phải IM', files: { 'README.md': '# trống\n' }, mustBeQuiet: true },
     {
@@ -44,7 +44,7 @@ registerSkillMetaTests({
       files: { 'parity-man.md': '| Trạng thái |\n| --- |\n| |\n|||\n' },
     },
   ],
-  scripts: ['read-doc.mjs', 'scan-design.mjs', 'check-parity.mjs'],
+  scripts: ['read-doc.mjs', 'scan-design.mjs', 'check-parity.mjs', 'design-source.mjs'],
   // trio-hint.mjs in RỖNG với --exit-zero (đó là cách nó im khi người dùng tắt gợi ý),
   // nên phép kiểm "mọi script in gì đó" không áp được. Nó có bài kiểm riêng:
   // tests/trio-hint.test.mjs.

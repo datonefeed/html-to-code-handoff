@@ -25,8 +25,9 @@
  * là ĐIỂM KHỞI ĐẦU bắt buộc phải đọc lại, không phải bản kiểm kê cuối cùng. Xem references/limitations.md
  */
 
-import { readFileSync, writeFileSync, existsSync } from 'node:fs'
-import { basename, relative, resolve, isAbsolute } from 'node:path'
+import { readFileSync, writeFileSync, existsSync, readdirSync, statSync } from 'node:fs'
+import { basename, relative, resolve, isAbsolute, join, sep } from 'node:path'
+import { isArtifactLink, designProvenance } from './design-source.mjs'
 
 /* Lấy từ check-parity.mjs, KHÔNG chép lại chuỗi. Hai bản chép tay của cùng một hằng số là đúng
    thứ gói này viết ra để chống: bên sinh và bên đọc lệch nhau thì không có gì hỏng ngay, nó chỉ
@@ -607,10 +608,17 @@ function escapeCell(s) {
   return String(s ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ')
 }
 
-export function toMarkdown(result, sourceName) {
+export function toMarkdown(result, sourceName, { sourceWarning = null } = {}) {
   const L = []
   L.push(`# Bảng đối chiếu - ${sourceName}`)
   L.push('')
+  /* Nguồn thiết kế có vấn đề (chưa đối chiếu mã băm, đã đổi, không có trong sổ) thì câu NHẮC nằm
+     NGAY TRONG bảng - bảng không bao giờ được trông như dựng từ dữ liệu đủ khi dữ liệu chưa chắc đủ. */
+  if (sourceWarning) {
+    L.push(`> **NHẮC - nguồn thiết kế chưa chắc đủ:** ${sourceWarning}. Đối chiếu lại file thiết kế với nguồn`)
+    L.push(`> (\`design-source.mjs verify\`, hoặc tải file gốc) trước khi tin các dòng dưới.`)
+    L.push('')
+  }
   L.push(`> KHUNG do \`scan-design.mjs\` sinh. Mỗi dòng phải có Trạng thái trước khi coi màn là xong.`)
   L.push(
     `> Năm trạng thái: \`DONE\` đã dựng và đã đối chiếu · \`MISSING\` code thiếu hoặc làm khác thiết kế, ` +
@@ -737,6 +745,35 @@ function main() {
     }
     process.exit(0)
   }
+  /*
+   * Link thiết kế (nút bàn giao dán link vào lời nhắn) không phải file. Script không mạng, không
+   * đăng nhập - nên nó KHÔNG tải, mà nói đúng đường đi tiếp. Trước đây link rơi vào nhánh "không
+   * đọc được file", và câu "kiểm lại đường dẫn" dắt người dùng đi sai hướng.
+   */
+  if (isArtifactLink(args.file)) {
+    say('Đây là link thiết kế, không phải file. Script này không tải link (không mạng, không đăng nhập).')
+    say('Làm theo mục "Nguồn là link thiết kế" của skill scan:')
+    say('  1. Đọc file của thiết kế từ link bằng Claude Code, lưu NGUYÊN BYTE ra đĩa.')
+    say('  2. node design-source.mjs import --from <thư mục đã lưu> --source <link> --expect <file>=<sha256> …')
+    say('  3. Quét từng màn trong design/.')
+    say('Không đọc được link: tải file gốc của thiết kế vào dự án, rồi quét file .html đó.')
+    return bye(1)
+  }
+  if (existsSync(args.file) && statSync(args.file).isDirectory()) {
+    const pages = []
+    const walk = (dir, pre) => {
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        if (e.isDirectory()) walk(join(dir, e.name), `${pre}${e.name}/`)
+        else if (/\.html?$/i.test(e.name)) pages.push(`${pre}${e.name}`)
+      }
+    }
+    walk(args.file, '')
+    pages.sort()
+    say(`${args.file} là thư mục. Script quét MỘT màn mỗi lần - chạy lại với từng file:`)
+    for (const p of pages) say(`  ${join(args.file, p).split(sep).join('/')}`)
+    if (pages.length === 0) say('  (không có file .html nào trong thư mục này)')
+    return bye(1)
+  }
   let html
   try {
     html = readFileSync(args.file, 'utf8')
@@ -747,10 +784,14 @@ function main() {
   }
 
   const result = scanDesign(html, { prefix: args.prefix })
+  const prov = designProvenance(args.file)
+  const sourceWarning = prov?.problem ?? null
+  if (sourceWarning) result.sourceWarning = sourceWarning
 
   const text = args.json
     ? JSON.stringify(result, null, 2) + '\n'
-    : toMarkdown(result, sourceLabel(args.file))
+    : toMarkdown(result, sourceLabel(args.file), { sourceWarning })
+  if (sourceWarning) say(`NHẮC - nguồn thiết kế chưa chắc đủ: ${sourceWarning}. Câu này đã ghi vào đầu bảng.`)
 
   const outPath = args.out ?? (args.outAuto ? autoOutName(args.file) : null)
 

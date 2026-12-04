@@ -1,11 +1,11 @@
 ---
 name: scan
-description: Pha 1 - sinh khung bảng đối chiếu từ một file thiết kế HTML, rồi điền cột "hành vi đúng phải là gì". Script liệt kê trường nhập, phần tử bấm được, bảng nhánh, hàm xử lý, điều kiện ẩn/hiện/khoá, trường dữ liệu, state demo và thông báo - việc của bạn là tra nguồn hành vi và điền, không phải đoán.
+description: Pha 1 - sinh khung bảng đối chiếu từ một file thiết kế HTML (hoặc từ link thiết kế - tải file về design/ trước), rồi điền cột "hành vi đúng phải là gì". Script liệt kê trường nhập, phần tử bấm được, bảng nhánh, hàm xử lý, điều kiện ẩn/hiện/khoá, trường dữ liệu, state demo và thông báo - việc của bạn là tra nguồn hành vi và điền, không phải đoán.
 when_to_use: Gõ tay khi bắt đầu chuyển một màn. Skill này GHI FILE nên không tự kích hoạt.
-argument-hint: "<file-thiết-kế.html>"
+argument-hint: "<file-thiết-kế.html | link thiết kế>"
 arguments: design
 disable-model-invocation: true
-allowed-tools: Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/scan-design.mjs" *) Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/check-parity.mjs" *) Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/read-doc.mjs" *)
+allowed-tools: Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/scan-design.mjs" *) Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/check-parity.mjs" *) Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/read-doc.mjs" *) Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/design-source.mjs" *)
 effort: low
 ---
 
@@ -14,6 +14,45 @@ effort: low
 Kết quả quét `$0`:
 
 !`node "${CLAUDE_PLUGIN_ROOT}/scripts/scan-design.mjs" "$0" --out-auto --exit-zero`
+
+---
+
+## Nguồn là link thiết kế (nút bàn giao dán link vào lời nhắn) - đường THỬ NGHIỆM
+
+Kết quả ở trên báo "Đây là link thiết kế" thì chưa có bảng nào - script không tải link. Đường này là
+**thử nghiệm**: nó dựa vào việc công cụ đọc lưu file ra đĩa và báo mã băm - quan sát được, chưa có trong
+tài liệu chính thức. Đường **bảo đảm** vẫn là file gốc của thiết kế. Làm đủ bốn bước, theo thứ tự:
+
+1. **Đọc file của thiết kế từ link bằng Claude Code** - đưa đúng link đó cho công cụ đọc artifact
+   mà phiên này có. Lấy **danh sách file** kèm **mã băm** từng file nếu công cụ báo. Một link là cả
+   một dự án nhiều màn: lấy MỌI màn, không dừng ở màn đầu. Chỉ lấy file **của chính thiết kế** (HTML
+   các màn, file mô tả bảng vẽ); file mà công cụ đánh dấu thuộc trình xem / khuôn (thư viện chạy,
+   phông, bản dịch giao diện…) thì bỏ.
+2. **Lưu ra đĩa NGUYÊN BYTE bằng chính công cụ đọc** (nếu nó lưu được). **Không gõ lại nội dung**
+   bằng công cụ ghi file: gõ lại là có thể mất chữ, mất dấu, cụt đuôi - và không có gì đỏ. Công cụ
+   KHÔNG lưu được ra đĩa thì dừng ở đây và làm như đoạn "Không đọc được link" dưới: tải file gốc.
+3. **Đưa vào `design/` của dự án bằng script**, mỗi file một `--expect` với mã băm công cụ báo:
+
+   ```bash
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/design-source.mjs" import --from <thư mục công cụ đã lưu> --source <link> --expect <đường-dẫn>=<sha256> --expect …
+   ```
+
+   Lệch một mã băm là script không chép file nào - đọc lại link. Không có mã băm thì bỏ `--expect`:
+   script vẫn chép nhưng in NHẮC "chưa đối chiếu", và **bạn phải nói lại câu đó với người dùng**,
+   không được báo "đã tải đủ". Script ghi `design/sources.json` (nguồn + mã băm từng file) - lần sau
+   chạy `design-source.mjs verify` để biết file nào đã đổi so với lúc tải, không cần dán lại link.
+4. **Quét từng màn** bằng các lệnh script in ra ở bước 3 (mỗi màn một bảng), rồi làm tiếp phần
+   "Việc của bạn bây giờ" dưới đây cho từng bảng. Script in "NHẮC - nguồn thiết kế chưa chắc đủ" thì
+   câu đó đã nằm ở đầu bảng: **giữ nguyên nó**, và nói lại với người dùng - bảng dựng từ file chưa đối
+   chiếu không được trình bày như bảng đủ.
+
+**Không đọc được link** (công cụ báo không tìm thấy / không có quyền): đừng đoán vì sao - câu trả
+lời giống hệt nhau cho id sai, người đọc khác tổ chức với người tạo, và thiết kế chưa được chia sẻ.
+Nói với người dùng đúng ba khả năng đó, và đường thay thế: **tải file gốc của thiết kế** (nút tải
+file gốc / xuất dự án) vào thư mục dự án, rồi chạy lại skill này với file `.html` của từng màn.
+
+**Đừng chép link vào bảng đối chiếu hay vào code.** Link chỉ nằm trong `design/sources.json`; repo
+công khai thì cân nhắc đưa file đó vào `.gitignore` (script nhắc khi gặp link).
 
 ---
 
@@ -117,6 +156,10 @@ dòng đó, và mã truy vết `@parity` trong code cũng phải theo đúng khu
 
 ---
 
+**Điền và sửa bảng đối chiếu bằng công cụ Edit**, từng chỗ một. Không tự viết script sửa hàng loạt
+(`node -e`, `sed`, PowerShell…): lệnh ngoài chỉ dẫn của skill bị từ chối khi chạy không tương tác, và sửa
+hàng loạt bằng mẫu chuỗi dễ ghi đè cột "Hành vi đúng phải là gì" mà người đã điền.
+
 ## Khi chạy không tương tác (`claude -p`, CI)
 
 **Gọi mọi script của plugin bằng công cụ Bash, mỗi lần MỘT lệnh đơn** - không ghép bằng `&&`, `;`,
@@ -132,3 +175,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/read-doc.mjs" references/<tên-file>.md
 ```
 
 Không bỏ qua hướng dẫn rồi đoán - một bước làm thiếu hướng dẫn trông y hệt một bước làm đúng.
+
+Nguồn là link thiết kế: công cụ đọc link cũng phải được cho phép trước khi chạy không tương tác; bị
+từ chối thì báo đúng câu từ chối cho người dùng, không đổi sang gõ lại nội dung thiết kế. Bước chép
+vào `design/` đã đi qua `design-source.mjs` (miễn hỏi), nên không cần quyền chép file riêng.
