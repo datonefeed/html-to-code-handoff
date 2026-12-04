@@ -1,6 +1,6 @@
 {
   "name": "html-to-code-handoff",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Chuyển bản thiết kế giao diện thành code frontend đúng và đủ hành vi: sinh bảng đối chiếu bằng script, dựng theo bảng, để một vai KHÁC chấm, rồi chạy và xem tận mắt từng trạng thái.",
   "author": {
     "name": "Phạm Thành Đạt",
