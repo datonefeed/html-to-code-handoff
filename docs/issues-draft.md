@@ -6,7 +6,8 @@
 Mỗi mục nói rõ **sửa file nào** và **đạt khi nào**. Không mục nào đòi hiểu cả gói mới làm được.
 
 Luật chung cho mọi đóng góp ở đây: **thêm hành vi là thêm bài kiểm, và bài kiểm phải đỏ được.**
-Trước khi gửi, tạm làm sai chỗ bài kiểm mới canh rồi chạy lại - nó phải đỏ. Dán kết quả lần đỏ đó
+Trước khi gửi, chứng minh bài kiểm đỏ được: viết nó trước và thấy nó đỏ trên mã cũ, HOẶC tạm làm sai chỗ nó canh rồi
+chạy lại. Dán kết quả lần đỏ đó
 vào mô tả thay đổi.
 
 ---
@@ -147,10 +148,11 @@ Bảng đối chiếu ghi `TODO` kèm câu hỏi cho người quyết. Chưa ai 
 **Nhãn:** `good first issue`
 
 `design/<file>` đã có dưới dạng thư mục thì `import` văng `EISDIR` kèm stack, thoát 1 cả khi có `--exit-zero`
-(known-issues K21). Chưa chép gì nên không mất dữ liệu, nhưng câu báo vô dụng.
+(known-issues K22). Chưa chép gì nên không mất dữ liệu, nhưng câu báo vô dụng.
 
 **Đạt khi:**
-- câu báo gọn nói file nào vướng; `--exit-zero` thì thoát 0;
+- câu báo gọn nói file nào vướng; `--exit-zero` thì thoát 0; `--force` cũng từ chối (không thể ghi một file đè lên
+  một thư mục);
 - có bài kiểm, đỏ khi bỏ phần mới.
 
 ---
