@@ -1,0 +1,40 @@
+name: Ví dụ bẫy mới
+description: Một hành vi trong bản thiết kế mà người dựng (hay agent) hay bỏ sót
+labels: ["example"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ví dụ phải là thiết kế TỰ DỰNG, miền trung tính - không chép thiết kế của công ty hay khách hàng, không dán link
+        artifact.
+  - type: textarea
+    id: design
+    attributes:
+      label: Đoạn thiết kế (HTML / mã hành vi nhúng) - càng ngắn càng tốt
+      render: html
+    validations:
+      required: true
+  - type: textarea
+    id: missed
+    attributes:
+      label: Hành vi hay bị bỏ sót
+      description: Một câu, nói theo người dùng thấy gì.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Vì sao hay sót
+      description: Nó nằm ở đâu mà người đọc lướt không thấy (một khoá ít gặp, một mốc giờ, một quyền, một ô phụ thuộc…)?
+    validations:
+      required: true
+  - type: dropdown
+    id: caught
+    attributes:
+      label: Plugin hiện có bắt được không?
+      options:
+        - Không biết
+        - Có - scan sinh ra dòng cho nó
+        - Không - scan không sinh dòng nào
+    validations:
+      required: true

@@ -46,8 +46,9 @@ sau khi tự chạy bài kiểm thì `--trace` nhắc từng dòng chưa có mã
   nhưng không khôi phục: (a) `import --force` khi `design/sources.json` hỏng thay file trước rồi mới báo
   sổ hỏng; (b) một file đích chỉ-đọc làm lệnh văng lỗi (thoát 1 cả khi có `--exit-zero`), file trước nó
   đã bị thay, sổ không cập nhật. *Cách tránh:* chạy `verify` sau mỗi `import`; giữ `design/` trong git.
-- **K16 (vừa, `design-source.mjs`).** `--to` nằm trong `--from` (hay trùng nó) không bị từ chối: lần chạy
-  thứ hai chép lại chính bản đã chép vào `design/design/…` và báo đã đưa file. *Cách tránh:* để `--from`
+- **K16 (vừa, `design-source.mjs`).** `--to` nằm trong `--from` (hay trùng nó) không bị từ chối: lần chạy đầu thoát 0 và ghi `design/` cùng sổ
+  nguồn vào NGAY TRONG thư mục nguồn; lần sau bị từ chối với câu lạc đề ("Nguồn có file design/sources.json - trùng
+  tên…") thay vì nói hai thư mục phải rời nhau. *Cách tránh:* để `--from`
   là thư mục công cụ đã lưu, `--to` là `design` của dự án - hai thư mục rời nhau.
 - **K17 (vừa, `design-source.mjs`).** Liên kết (symlink / junction): trong `--from` thì bị bỏ qua im lặng
   (có `--expect` cho file đó thì đỏ); trong `design/` trỏ ra ngoài thì file được ghi theo liên kết, ra
@@ -56,21 +57,25 @@ sau khi tự chạy bài kiểm thì `--trace` nhắc từng dòng chưa có mã
   lỗi thay vì báo "sổ hỏng"; `--to ""` ghi vào thư mục đang đứng; tên file khác dạng Unicode (NFC / NFD)
   đỏ nhưng câu báo in hai tên trông y hệt.
 
+- **K19 (thử nghiệm).** Đường `scan <link thiết kế>` dựa vào hành vi quan sát được, chưa có trong tài liệu
+  chính thức (công cụ đọc artifact lưu file ra đĩa và báo mã băm) - có thể đổi mà không báo. Hỏng thì hỏng
+  ồn: dừng, hoặc "chưa đối chiếu" ghi ngay trong bảng. *Đường bảo đảm:* tải file gốc. Xem
+  [decisions/0005](decisions/0005-ngoai-le-duong-link-thiet-ke.md).
 - **K20 (nhẹ).** `scan-design` báo "không có trong sổ nguồn" khi đường dẫn khác hoa / thường trên Windows
   (nhắc oan, không xanh giả). **Bộ kiểm của người đóng góp:**
   bộ kiểm dùng chung "không link artifact có id" không bắt: file UTF-16, host viết hoa (`Claude.ai`), link
   trong JSON có `/` thoát, link mã hoá phần trăm (`%2F`). Chỉ là lưới an toàn cho dán nhầm thông thường.
 - **K21 (nhẹ).** `design/sources.json` bị thay bằng `[]`, `{}` hay `null` thì bị coi là file khác của dự án - bảng
-  không NHẮC (sổ có khoá `v` hoặc `sources` mà sai khuôn thì có NHẮC). Đỏ oan: bản thiết kế có file dữ liệu tên
-  `sources.json` (ở bất kỳ thư mục nào) thì `import` từ chối cả lượt - chép tay file đó vào `design/`; một `sources.json`
-  khác của dự án có khoá `sources` đặt trên đường đi lên của file thiết kế thì bảng NHẮC "sai khuôn" oan. Ba skill dặn sửa
-  bảng bằng Edit nhưng `allowed-tools` không miễn hỏi Edit: chạy không tương tác cần cho phép Edit (vd `acceptEdits`). `design/<file>` đã có dưới dạng THƯ MỤC thì `import` văng lỗi `EISDIR` (thoát 1 cả khi có `--exit-zero`; chưa
-  chép gì). Hook link: chỉ tắt khi biến đúng bằng `0`; vẫn chèn chỉ dẫn khi link nằm trong khối code; bỏ qua link
+  không NHẮC (sổ có khoá `v` hoặc `sources` mà sai khuôn thì có NHẮC).
+- **K22 (nhẹ).** `design/<file>` đã có dưới dạng THƯ MỤC thì `import` văng lỗi `EISDIR` (thoát 1 cả khi có
+  `--exit-zero`; chưa chép gì).
+- **K23 (nhẹ, đỏ oan).** Bản thiết kế có file dữ liệu tên `sources.json` (ở bất kỳ thư mục nào) thì `import` từ chối
+  cả lượt - chép tay file đó vào `design/`. Một `sources.json` khác của dự án có khoá `sources` nằm trên đường đi lên
+  của file thiết kế thì bảng NHẮC "sai khuôn" oan.
+- **K24 (nhẹ).** Ba skill dặn sửa bảng bằng Edit nhưng `allowed-tools` không miễn hỏi Edit: chạy không tương tác cần
+  cho phép Edit (vd `acceptEdits`).
+- **K25 (nhẹ).** Hook link: chỉ tắt khi biến đúng bằng `0`; vẫn chèn chỉ dẫn khi link nằm trong khối code; bỏ qua link
   có host viết hoa (`Claude.ai`) hay stdin có BOM - hook chỉ là gợi ý.
-- **K19 (thử nghiệm).** Đường `scan <link thiết kế>` dựa vào hành vi quan sát được, chưa có trong tài liệu
-  chính thức (công cụ đọc artifact lưu file ra đĩa và báo mã băm) - có thể đổi mà không báo. Hỏng thì hỏng
-  ồn: dừng, hoặc "chưa đối chiếu" ghi ngay trong bảng. *Đường bảo đảm:* tải file gốc. Xem
-  [decisions/0005](decisions/0005-ngoai-le-duong-link-thiet-ke.md).
 
 K15-K18 tìm ra ở lượt kiểm độc lập của bản nhận link thiết kế; hai lỗi nặng cùng lượt (sổ ghi "đã đối
 chiếu" cho cả nguồn khi `--expect` chỉ phủ một phần; `SOURCES.JSON` khác hoa / thường chép đè sổ nguồn)
