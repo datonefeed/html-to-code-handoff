@@ -39,3 +39,44 @@ trả lời câu hỏi TODO nào) để C không được thêm thông tin mà A
 
 Phương án rẻ hơn (vẫn đủ ≥ 4 màn, n = 5): bỏ B (dữ liệu pilot: B ≈ A) và đo bảo trì chỉ nhánh C → ~5M token, ~120
 USD - chi phí chủ yếu nằm ở C, nên không có phương án nào dưới 2M mà vẫn giữ n = 5 cho C.
+
+---
+
+# Lượt chạy thử 2 - bộ đo đã sửa theo phản biện (2026-12-04)
+
+Sửa trước khi chạy: bỏ mọi chú thích chỉ vào bẫy; mỗi màn 2 bẫy trong mã + 2 bẫy CHỈ trong ghi chú người thiết kế;
+loại bẫy không trùng `references/`; C nạp plugin từ bản chép không có `benchmarks/`; lượt hỏng bị đánh dấu; đếm token
+theo `modelUsage` (gồm agent con); người chấm được hiệu chuẩn.
+
+**Hiệu chuẩn người chấm:** ĐẠT - bài sai cài sẵn chấm ra DU, DU, THIEU, THIEU đúng như mong đợi (25 625 token).
+
+Màn `lich-hen`, n = 1, không lượt nào hỏng:
+
+| Kịch bản | S2-T1 sắp xếp | S2-T2 về trang 1 | S2-T3 gộp lịch trùng (ghi chú) | S2-T4 múi giờ (ghi chú) | Token mới | USD | Thời gian |
+|---|---|---|---|---|---|---|---|
+| A | DU | DU | DU | DU | 44 817 | 0,53 | 86 s |
+| B | DU | DU | DU | DU | 42 403 | 0,50 | 78 s |
+| C | DU | DU | **THIEU** | DU | 342 085 | 4,27 | 505 s |
+
+Chấm mù ~28 000 token mỗi bài.
+
+**Đọc trung thực (n = 1, chưa kết luận được):** trên hai màn chạy thử, không plugin vẫn bắt đủ bẫy, kể cả bẫy chỉ nằm
+trong ghi chú; lượt C còn sót một bẫy. Chưa thấy dấu hiệu plugin giúp bắt nhiều bẫy hơn. Khác biệt đã thấy ở cả hai lần
+thử: chỉ lượt C KHÔNG tuyên bố xong mà liệt kê việc còn lại (chạy bài kiểm, Pha 4 chưa xem tận mắt) - phần này đọc từ
+bản ghi, không mù.
+
+**Đếm token:** lần thử 1 lấy `usage` của lượt chính (C 141 622); lần này lấy `modelUsage` gồm cả agent con (C 342 085). Số
+lần 1 thiếu phần của agent con.
+
+## Ước lượng lại cả bộ (theo số lần thử 2)
+
+| Phần | Số lượt | Token mới | USD (ước) |
+|---|---|---|---|
+| A | 20 | ~0,9M | ~11 |
+| B | 20 | ~0,86M | ~10 |
+| C | 20 | ~6,8M | ~85 |
+| Chấm mù | 60 | ~1,7M | ~18 |
+| Bảo trì (2 nhánh × 4 màn × n = 5) + chấm | 40 + 40 | ~2,9M | ~32 |
+| **Cộng** | | **~13M** | **~155** |
+
+Token cao vì C đọc lại ngữ cảnh lớn qua nhiều agent con; USD gần như không đổi so với ước lần 1 vì phần lớn là đọc cache.
