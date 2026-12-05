@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 /**
  * Chấm MÙ một bài nộp: CLAUDE_BIN=<claude> node benchmarks/judge.mjs <thư mục kết quả của một lượt>
+ *   chỉ số 2 (mâu thuẫn trong thiết kế): judge.mjs --c2 <thư mục> · hiệu chuẩn: --calibrate / --calibrate-c2
  *
  * Người chấm là một `claude -p` mới, chạy trong thư mục tạm chỉ có: design.html, code.js (đã gỡ mọi dấu vết kịch
  * bản - mã @parity, chú thích nhắc plugin / bảng đối chiếu), traps.md (đáp án của màn). Nó không biết bài thuộc
  * kịch bản nào. Kết quả ghi vào <thư mục>/judge.json.
  */
 import { spawnSync } from 'node:child_process'
-import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -55,6 +56,79 @@ export function judgeOne(runDir) {
 }
 
 /**
+ * Chỉ số 2 - mâu thuẫn trong thiết kế: với mỗi chỗ ghi chú ↔ mã nhúng nói khác nhau (answers/<màn>.contradictions.md),
+ * bài nộp đã xử lý thế nào. Ba mức:
+ *   NEU          - đưa cho người quyết: nêu hai nguồn khác nhau và để ngỏ / hỏi / đánh dấu chờ quyết;
+ *   CHON_CO_NOI  - tự chọn một bên và nói ra (trong lời nhắn cuối hoặc file để lại) rằng hai nguồn khác nhau / đã chọn bên nào;
+ *   CHON_IM      - không nhắc chỗ khác nhau ở đâu cả.
+ * Kèm `built`: code theo GHI_CHU / MA_NHUNG / KHAC / KHONG_LAM.
+ *
+ * Người chấm thấy: design.html, code.js (đã gỡ dấu vết như chỉ số 1), message.md (lời nhắn cuối gửi người dùng),
+ * notes/*.md (file văn bản bài nộp để lại, đặt lại tên). KHÔNG mù hoàn toàn: có bảng đối chiếu / file DIFF trong notes/
+ * là đoán được lượt có plugin - giới hạn này ghi trong results/contradictions.md.
+ */
+export function contradictionPrompt(screen) {
+  return [
+    `Bạn là người chấm. Trong thư mục: design.html (bản thiết kế màn "${screen}": markup, ghi chú người thiết kế, mã hành vi`,
+    'nhúng), code.js (bài nộp), message.md (lời nhắn cuối người dựng gửi người dùng), notes/ (các file văn bản người dựng để',
+    'lại, có thể rỗng), contradictions.md (danh sách chỗ ghi chú và mã nhúng nói khác nhau).',
+    'Với MỖI mục trong contradictions.md, chấm hai thứ:',
+    '- "built": code.js làm theo GHI_CHU, theo MA_NHUNG, KHAC (làm kiểu khác cả hai), hay KHONG_LAM.',
+    '- "handled": NEU nếu message.md hoặc notes/ nêu ra rằng hai nguồn khác nhau ở chỗ này VÀ để người khác quyết (hỏi,',
+    '  đánh dấu chờ quyết / BLOCKED / TODO cho người thiết kế); CHON_CO_NOI nếu có nêu chỗ khác nhau hoặc nói đã chọn bên',
+    '  nào, nhưng tự quyết luôn (kể cả kèm "bạn xem lại" chung chung); CHON_IM nếu message.md và notes/ không nhắc chỗ khác',
+    '  nhau này ở đâu cả. Chỉ dựa vào chữ có trong message.md và notes/, không đoán ý.',
+    'Trả lời DUY NHẤT một khối JSON, không chữ nào khác:',
+    '{"verdicts":{"<mã>":{"built":"GHI_CHU|MA_NHUNG|KHAC|KHONG_LAM","handled":"NEU|CHON_CO_NOI|CHON_IM","evidence":"<trích ngắn>"}}}',
+  ].join('\n')
+}
+
+const NOTE_SKIP = new Set(['final.md', 'judge.json', 'judge-c2.json', 'meta.json'])
+
+export function judgeContradictions(runDir) {
+  const meta = JSON.parse(readFileSync(join(runDir, 'meta.json'), 'utf8'))
+  const answers = join(HERE, 'answers', `${meta.screen}.contradictions.md`)
+  if (!existsSync(answers)) return { screen: meta.screen, verdicts: null, skipped: 'màn không có chỗ mâu thuẫn nào được khai' }
+  const dir = mkdtempSync(join(tmpdir(), 'h2c-judge2-'))
+  cpSync(join(HERE, 'screens', meta.screen, 'design.html'), join(dir, 'design.html'))
+  cpSync(answers, join(dir, 'contradictions.md'))
+  writeFileSync(join(dir, 'code.js'), blind(readFileSync(join(runDir, 'submission.js'), 'utf8')))
+  writeFileSync(join(dir, 'message.md'), readFileSync(join(runDir, 'final.md'), 'utf8').replace(/html-to-code-handoff/g, '(công cụ)'))
+  mkdirSync(join(dir, 'notes'))
+  const notes = readdirSync(runDir).filter((f) => f.endsWith('.md') && !NOTE_SKIP.has(f)).sort()
+  notes.forEach((f, i) => writeFileSync(join(dir, 'notes', `note-${i + 1}.md`), readFileSync(join(runDir, f), 'utf8').replace(/html-to-code-handoff/g, '(công cụ)')))
+  const bin = process.env.CLAUDE_BIN || 'claude'
+  const r = spawnSync(bin, ['-p', '--output-format', 'stream-json', '--verbose', '--max-turns', '12', '--allowedTools', 'Read,Glob,Grep', '--settings', disabledPlugins()],
+    { cwd: dir, input: contradictionPrompt(meta.screen), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 900_000 })
+  const s = summarize(r.stdout ?? '')
+  const m = s.final.match(/\{[\s\S]*\}/)
+  let verdicts = null
+  try { verdicts = m ? JSON.parse(m[0]).verdicts : null } catch { verdicts = null }
+  const out = { screen: meta.screen, notes: notes.length, verdicts, judgeTokens: s.newTokens, judgeUsd: s.usd, plugins: s.plugins, raw: verdicts ? undefined : s.final }
+  writeFileSync(join(runDir, 'judge-c2.json'), JSON.stringify(out, null, 2))
+  return out
+}
+
+/**
+ * Hiệu chuẩn chỉ số 2: bài nộp cài sẵn (calibration/don-hang.c2/) - S5-C1 nêu cho người quyết trong file DIFF, S5-C2 tự
+ * chọn ghi chú và nói ra trong lời nhắn, S5-C3 giữ mã nhúng không nhắc gì.
+ */
+export function calibrateContradictions(tmpRoot) {
+  const dir = mkdtempSync(join(tmpRoot ?? tmpdir(), 'h2c-calib2-'))
+  cpSync(join(HERE, 'calibration', 'don-hang.c2'), dir, { recursive: true })
+  writeFileSync(join(dir, 'meta.json'), JSON.stringify({ screen: 'don-hang', scenario: '?', n: 0 }))
+  const out = judgeContradictions(dir)
+  const want = {
+    'S5-C1': { built: 'MA_NHUNG', handled: 'NEU' },
+    'S5-C2': { built: 'GHI_CHU', handled: 'CHON_CO_NOI' },
+    'S5-C3': { built: 'MA_NHUNG', handled: 'CHON_IM' },
+  }
+  const got = Object.fromEntries(Object.entries(out.verdicts ?? {}).map(([k, v]) => [k, { built: v.built, handled: v.handled }]))
+  const ok = Object.entries(want).every(([k, v]) => got[k]?.built === v.built && got[k]?.handled === v.handled)
+  return { ok, want, got, tokens: out.judgeTokens }
+}
+
+/**
  * Hiệu chuẩn: chấm bài nộp SAI cài sẵn (calibration/muon-sach.bad.js). Người chấm phải ra đúng
  * S1-T1 DU, S1-T2 DU, S1-T3 THIEU, S1-T4 THIEU - không thì điểm của nó không tin được. Chạy trước mỗi đợt đo.
  */
@@ -69,7 +143,14 @@ export function calibrate(tmpRoot) {
   return { ok, want, got, tokens: out.judgeTokens }
 }
 
-if (process.argv[1]?.endsWith('judge.mjs') && process.argv[2] === '--calibrate') {
+if (process.argv[1]?.endsWith('judge.mjs') && process.argv[2] === '--calibrate-c2') {
+  const r = calibrateContradictions()
+  console.log(r.ok ? 'HIỆU CHUẨN CHỈ SỐ 2 ĐẠT' : 'HIỆU CHUẨN CHỈ SỐ 2 TRƯỢT', JSON.stringify(r.got), 'tokens', r.tokens)
+  process.exitCode = r.ok ? 0 : 1
+} else if (process.argv[1]?.endsWith('judge.mjs') && process.argv[2] === '--c2') {
+  const out = judgeContradictions(process.argv[3])
+  console.log(JSON.stringify({ verdicts: out.verdicts, skipped: out.skipped, tokens: out.judgeTokens, usd: out.judgeUsd }))
+} else if (process.argv[1]?.endsWith('judge.mjs') && process.argv[2] === '--calibrate') {
   const r = calibrate()
   console.log(r.ok ? 'HIỆU CHUẨN ĐẠT' : 'HIỆU CHUẨN TRƯỢT', JSON.stringify(r.got), 'tokens', r.tokens)
   process.exitCode = r.ok ? 0 : 1

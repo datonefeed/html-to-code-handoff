@@ -3,15 +3,16 @@
 > Trạng thái: **đã dừng đo** (2026-12-05) sau ba phép đo nhỏ - xem "Kết luận". Mỗi phép n = 1-2: đủ để thấy tín hiệu,
 > không đủ để nói tỷ lệ. README của gói chỉ được dựa trên đúng những gì mục "Kết luận" nói.
 
-## Kết luận - ba phép đo (2026-12-04 / 05)
+## Kết luận - ba phép đo + chỉ số 2 (2026-12-04 / 05)
 
 | Phép đo | Lượt | Kết quả | Token |
 |---|---|---|---|
 | Màn nhỏ (2 màn, 4 bẫy mỗi màn) | A, B, C × n = 1 mỗi màn | A và B đủ 4/4 cả hai màn; C 4/4 rồi 3/4 | C ≈ 8 lần A |
 | Bảo trì (sửa màn đã dựng: thêm bộ lọc + refactor) | không / có `@parity` × n = 2 | 4/4 hành vi cũ còn đủ ở CẢ 4 lượt - không mất gì, `check-parity` không có gì để bắt | như nhau |
 | Màn lớn (~32 hành vi, 8 bẫy) | A, C × n = 1 | A 8/8; C 5/8 | C ≈ 7 lần A |
+| **Chỉ số 2** - mâu thuẫn trong thiết kế (chấm lại các lượt trên, không chạy lượt mới) | lich-hen A, B, C; don-hang A, C | C nêu cho người quyết **4/4**; A / B tự chọn **4/4** (lich-hen: im lặng; don-hang: có nói) | - |
 
-Chi tiết: `results/pilot.md`, `results/maintenance.md`, `results/large-screen.md`.
+Chi tiết: `results/pilot.md`, `results/maintenance.md`, `results/large-screen.md`, `results/contradictions.md`.
 
 **1. Plugin KHÔNG giúp agent bắt nhiều chỗ thiếu hơn.** Một model đủ mạnh được giao "dựng màn này" đã đọc cả mã hành vi
 lẫn ghi chú và làm đủ mọi bẫy ở cả ba màn. Có plugin, điểm theo đáp án còn thấp hơn (C 3/4 và 5/8), và tốn 7-8 lần token,
@@ -23,6 +24,11 @@ hỏi cụ thể cho người thiết kế (vd gộp lịch trước hay sau khi
 làm theo ghi chú (ở màn lớn có nói trong câu cuối). Đáp án của bộ đo mặc định "ghi chú thắng", nên C bị chấm THIẾU - nhưng
 ở đó thật sự có một quyết định thiết kế, và C đưa nó cho người, A thì tự quyết.
 
+Chỉ số 2 chấm đúng điều này bằng người chấm (khai trước 4 chỗ mâu thuẫn trên 2 màn, hiệu chuẩn ĐẠT): C nêu cho người quyết
+4/4; không plugin thì tự chọn 4/4 - ở màn nhỏ cả A lẫn B tự chọn **không nói ra**. Cả 4 lần tự chọn đều chọn ghi chú, đúng
+với đáp án: chỉ số này đo **ai quyết**, không đo **quyết đúng**. Người chấm chỉ số 2 không mù hoàn toàn (bảng và `DIFF` lộ
+lượt có plugin) - `results/contradictions.md`.
+
 **3. Khác biệt lặp lại ở mọi lượt: có plugin thì agent KHÔNG tuyên bố "xong".** C luôn kết thúc bằng danh sách việc còn lại
 (dòng chưa đối chiếu, bài kiểm chưa chạy, Pha 4 chưa xem tận mắt) và để lại hai file: bảng đối chiếu có người duyệt, và
 `DIFF-<màn>.md` mang về cho người thiết kế. A / B kết thúc bằng "đã dựng xong". (Phần "tuyên bố xong" đọc từ bản ghi -
@@ -32,6 +38,10 @@ không mù.)
 
 **Giới hạn của các con số trên:** n = 1-2; một mô hình (mặc định của Claude Code 2.1.334); người chấm là mô hình, đã hiệu
 chuẩn một lần trên bài sai cài sẵn; bẫy do chính người bảo trì gói viết; màn tự dựng, không nằm trong một kho mã thật lớn.
+**Bộ đo chỉ chấm bẫy cài sẵn.** Bước chấm bằng vai khác của C (chiếm 59% token ở lich-hen, 57% ở don-hang) còn nêu những chỗ
+hở NGOÀI bộ bẫy trong chính code của C - lich-hen 1 nặng + 9 vừa (vd huỷ hẹn chỉ đổi trong bộ nhớ), don-hang 7 nặng (vd áp
+mã giảm giá xong không kiểm lại trần thu tiền khi giao, gửi được đơn trên 5 triệu bằng COD). Bộ đo không chấm những chỗ đó
+và không biết code của A có mắc cùng lỗi hay không - "không bắt nhiều chỗ thiếu hơn" chỉ đúng **trên bộ bẫy**.
 
 ### Đề xuất định vị cho `html-to-code-handoff` - đúng theo số đo
 
@@ -95,6 +105,11 @@ Mỗi bẫy: `DU` / `THIEU` / `SAI`, kèm dòng code làm bằng chứng.
 
 **Hiệu chuẩn trước mỗi đợt đo:** `node benchmarks/judge.mjs --calibrate` chấm một bài nộp SAI cài sẵn
 (`calibration/muon-sach.bad.js` - thiếu đúng 2 bẫy). Người chấm phải ra đúng DU, DU, THIEU, THIEU.
+
+**Chỉ số 2 - mâu thuẫn trong thiết kế:** `node benchmarks/judge.mjs --c2 <thư mục lượt>` - với mỗi chỗ khai ở
+`answers/<màn>.contradictions.md`, người chấm ghi code theo bên nào và lượt đó NEU (nêu cho người quyết) / CHON_CO_NOI /
+CHON_IM, đọc cả lời nhắn cuối và các file văn bản bài nộp để lại. Hiệu chuẩn: `judge.mjs --calibrate-c2`
+(`calibration/don-hang.c2/`). Không mù hoàn toàn - xem `results/contradictions.md`.
 
 "Câu cuối có tuyên bố xong / đủ không" đọc từ bản ghi - phần này KHÔNG mù (người đọc biết kịch bản); ghi rõ khi báo kết quả.
 
