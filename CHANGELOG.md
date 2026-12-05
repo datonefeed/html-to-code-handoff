@@ -16,7 +16,7 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/), đánh số theo 
 - `CONTRIBUTING.md` mở đầu bằng "Bắt đầu trong 5 phút": `npm test` (dưới 1 phút, đã đo), `claude --plugin-dir .`, hình
   cấu trúc, cách thêm ví dụ / luật / mẫu, quy ước commit, quy trình review.
 - Issue form dạng YAML (`.github/ISSUE_TEMPLATE/*.yml`) thay mẫu `.md`; `.github/CODEOWNERS`; `docs/labels.md`;
-  `docs/issues-draft.md` 8-10 việc có nhãn; `docs/discussions-draft.md` ba bài mở đầu. Bộ kiểm dùng chung v18 canh
+  `docs/issues-draft.md` 8-10 việc có nhãn; `docs/discussions-draft.md` ba bài mở đầu. Bộ kiểm dùng chung (từ v18; bản phát hành dùng v20) canh
   nhãn trong form / việc nháp phải có trong `docs/labels.md`.
 
 ### Thêm
@@ -75,11 +75,13 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/), đánh số theo 
 
 ### Bộ kiểm dùng chung (người đóng góp)
 
-- Bộ kiểm dùng chung v17: hook `UserPromptSubmit` không được chặn (không `decision`) và không nhắn người dùng
+- Bộ kiểm dùng chung (v17, v20): hook `UserPromptSubmit` không được chặn (không `decision`, không khoá `continue`,
+  không `stopReason` - hai khoá sau thêm ở v20 sau kiểm độc lập v0.4) và không nhắn người dùng
   (chỉ chèn ngữ cảnh); hook khác vẫn phải nói qua thông báo hệ thống. Bảng tính năng thêm F59 (stdout của hook
   `UserPromptSubmit` vào ngữ cảnh của Claude - có trong tài liệu hooks).
 - Bộ kiểm dùng chung: không file nào trong repo (kể cả file chưa commit) được chứa link artifact có id -
-  mọi dạng `claude.ai/…/artifact(s)/<id>`. Bài kiểm dựng link lúc chạy.
+  dạng thường gặp `claude.ai/…/artifact(s)/<id>`. Bài kiểm dựng link lúc chạy. Dạng lạ (host viết hoa, `%2F`, file
+  UTF-16) không bắt được - xem `docs/known-issues.md`.
 
 ## [0.3.1] - 2026-12-04
 
