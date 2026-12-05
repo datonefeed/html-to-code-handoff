@@ -142,6 +142,21 @@ người dùng** (và chép cả `scripts/check-parity.mjs` vào kho của họ 
 
 Đừng tự chấm bài mình. Lý do: [two-roles.md](../../references/two-roles.md).
 
+### Trừ khi bảng chọn quy trình nhẹ
+
+Phần chèn ở đầu skill có dòng **`NHẮC Quy trình nhẹ`** nghĩa là người duyệt đã ghi `| Quy trình | nhẹ … |` khi ký bảng
+- họ chọn bỏ Pha 3 cho màn nhỏ này. Khi đó:
+
+1. Năm luật cứng ở trên **giữ nguyên**, kể cả luật 5 và cách xử lý chỗ thiết kế tự mâu thuẫn (`BLOCKED` + Danh sách lệch).
+2. Trước khi báo, **tự đối chiếu một lượt**: với từng dòng của bảng, chỉ ra đoạn code làm hành vi đó; dòng nào không chỉ ra
+   được thì nó là `MISSING`, không phải `DONE`.
+3. Báo cuối **không nói "xong"**: liệt kê dòng chưa `DONE`, lệnh kiểm còn chờ chạy, và một câu nói thẳng *"Quy trình nhẹ:
+   chưa có vai khác chấm code (Pha 3 bỏ qua theo bảng). Muốn soát thì chạy `/html-to-code-handoff:review $0`."* Không đề
+   nghị Pha 3 như bước bắt buộc - người duyệt đã quyết.
+
+Dòng ghi chữ khác `đủ` / `nhẹ` thì phần chèn báo `LỖI` - xử lý như mọi `LỖI` ở trên: DỪNG, nhờ người duyệt sửa. **Không tự
+đổi dòng `Quy trình`**, theo chiều nào cũng vậy.
+
 ---
 
 **Điền và sửa bảng đối chiếu bằng công cụ Edit**, từng chỗ một. Không tự viết script sửa hàng loạt

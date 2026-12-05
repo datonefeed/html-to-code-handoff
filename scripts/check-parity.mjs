@@ -126,6 +126,10 @@ const HELP = `check-parity.mjs - kiểm bảng đối chiếu đã điền
                  DỰNG tự đánh, nên mặc định nó KHÔNG qua cổng - bật cờ này là dự án nhận
                  rằng mọi dòng DIFF ở Danh sách lệch đã có người quyết.
 
+  Dòng | Quy trình | đủ | hoặc | Quy trình | nhẹ - <lý do> | trong bảng thông tin: "nhẹ" là
+  người duyệt bảng chọn bỏ Pha 3 (vai khác chấm) cho một màn nhỏ - luôn in NHẮC, kể cả
+  --quiet. Ghi chữ khác "đủ" / "nhẹ", hay hai dòng, là LỖI. Không có dòng = đủ.
+
   MÃ THOÁT: 0 bảng dùng được · 1 còn chỗ hở · 2 không đọc được file hay định dạng.`
 
 /**
@@ -442,7 +446,7 @@ export function parseParity(text) {
   const missing = rows.filter((r) => r.status === 'MISSING')
   const counts = Object.fromEntries(STATUSES.map((s) => [s, rows.filter((r) => r.status === s).length]))
 
-  return { rows, issues, todo, missing, counts, checklist, contract: readContractLine(text), reviewer: readReviewer(text), testRun: readTestRun(text), testRunCount: countTestRuns(text), diffMentions: [...diffMentions], fencedRows }
+  return { rows, issues, todo, missing, counts, checklist, contract: readContractLine(text), reviewer: readReviewer(text), testRun: readTestRun(text), testRunCount: countTestRuns(text), process: readProcess(text), processCount: countProcessRows(text), diffMentions: [...diffMentions], fencedRows }
 }
 
 /* ------------------------------------------------------------------ hợp đồng file */
@@ -508,6 +512,40 @@ export function readReviewer(text) {
  */
 export function readTestRun(text) {
   return readInfoRow(text, /^ch[aạ]y\s*ki[eể]m$/i)
+}
+
+const PROCESS_LABEL = /^quy\s*tr[iì]nh$/i
+
+/**
+ * Đọc dòng `| Quy trình | đủ |` hoặc `| Quy trình | nhẹ - <lý do> |` trong bảng thông tin.
+ *
+ * VÌ SAO CÓ (v0.4): quy trình đủ tốn ~7-8 lần token so với dựng thẳng, phần lớn ở Pha 3 (vai khác chấm), mà trên màn nhỏ
+ * benchmark không thấy nó bắt thêm bẫy nào. Chế độ nhẹ bỏ Pha 3. Quyết định bỏ một lớp soát phải nằm ở chỗ NGƯỜI DUYỆT
+ * ký - chính bảng này - chứ không nằm trong lời nhắn của agent: agent tự chọn bớt bước soát của mình là đúng kiểu tự
+ * chấm bài mà gói sinh ra để chặn. Xem docs/decisions/0006-che-do-nhe.md.
+ */
+export function readProcess(text) {
+  return readInfoRow(text, PROCESS_LABEL)
+}
+
+/** Số dòng `| Quy trình |` trong bảng thông tin - hai dòng thì không biết dòng nào là thật. */
+export function countProcessRows(text) {
+  return readInfoRow(text, PROCESS_LABEL, true).length
+}
+
+/**
+ * Chế độ quy trình từ giá trị ô: 'du' | 'nhe', hoặc null khi ô ghi một chữ khác. Chữ ĐẦU TIÊN quyết định, phần sau là
+ * lý do. Không có dòng, hay ô trống / chưa điền → 'du': thiếu khai thì đi đường soát nhiều hơn, không bao giờ ít hơn.
+ * Chữ lạ ("light", "nhanh") → null → LỖI: người ghi rõ ràng muốn một chế độ, và đoán thay họ theo hướng nào cũng sai.
+ */
+export function processMode(value) {
+  if (value === null || value === undefined) return 'du'
+  const v = value.normalize('NFC').trim()
+  if (!isFilled(v)) return 'du'
+  const word = v.split(/[\s\-–(:,.;]+/)[0].toLowerCase()
+  if (word === 'đủ' || word === 'du') return 'du'
+  if (word === 'nhẹ' || word === 'nhe') return 'nhe'
+  return null
 }
 
 /** Số dòng `| Chạy kiểm |` trong bảng thông tin. Hai dòng thì không biết dòng nào là thật - bản v0.3.0
@@ -810,9 +848,19 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
      xoá sau khi chạy). Người đọc sau - kể cả `review` - đọc danh sách đó như sự thật. */
   const staleDeviation = result.rows.filter((r) => r.status === 'DONE' && result.diffMentions.includes(r.id))
 
+  /* Dòng `Quy trình`: ghi sai thì ĐỎ (không đoán chế độ thay người ghi); `nhẹ` thì luôn NHẮC, kể cả --quiet - cổng
+     xanh của một màn đi đường nhẹ không được trông giống hệt cổng xanh của một màn đã có vai khác soát. */
+  const mode = processMode(result.process)
+  const processProblem =
+    (result.processCount ?? 0) > 1
+      ? `có ${result.processCount} dòng | Quy trình | trong bảng thông tin - giữ đúng một dòng`
+      : mode === null
+        ? `| Quy trình | phải bắt đầu bằng "đủ" hoặc "nhẹ", đang là "${result.process}"`
+        : null
+
   const ok =
     hard.length === 0 && !todoBlocks && !missingBlocks && contract.ok && !traceBlocks && !reviewBlocks &&
-    !doneBlocks
+    !doneBlocks && processProblem === null
 
   /*
    * Sai hợp đồng thì DỪNG TRƯỚC KHI in bất kỳ con số nào. Bản trước in "57 dòng: DONE 0 · …" rồi
@@ -838,6 +886,14 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
   }
 
   if (contract.level === 'nhac') console.log(`  NHẮC ${contract.message}`)
+
+  if (processProblem !== null) console.log(`  LỖI  ${processProblem}`)
+  else if (mode === 'nhe') {
+    console.log(
+      '  NHẮC Quy trình nhẹ: Pha 3 (một vai khác chấm code) được bỏ qua theo lựa chọn ghi trong bảng - bảng xanh ' +
+        'KHÔNG có nghĩa là đã có người thứ hai soát. Muốn soát thì chạy Pha 3 (review) cho màn này'
+    )
+  }
 
   if (requireDone && notDone.length > 0) {
     const diffPart = allowDiff ? '' : ` · DIFF ${result.counts.DIFF}`

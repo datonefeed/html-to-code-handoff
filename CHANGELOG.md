@@ -14,6 +14,13 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/), đánh số theo 
 
 ### Thêm
 
+- **Chế độ nhẹ cho màn nhỏ** ([quyết định 0006](docs/decisions/0006-che-do-nhe.md)). Dòng mới `| Quy trình | đủ |` trong
+  bảng thông tin (`scan` sinh sẵn `đủ`). Người duyệt bảng đổi thành `nhẹ - <lý do>` khi ký thì bỏ Pha 3 (vai khác chấm):
+  `convert` tự đối chiếu từng dòng với code rồi báo "chưa có vai khác chấm code", không nói "xong". `check-parity` in
+  `NHẮC Quy trình nhẹ` mỗi lần chạy, kể cả `--quiet`; chữ khác `đủ` / `nhẹ` hay hai dòng là LỖI. `scan` chỉ ĐỀ XUẤT chế độ
+  nhẹ khi bảng có khoảng 20 dòng trở xuống - không agent nào được tự đổi dòng đó. Lý do: benchmark cho thấy quy trình
+  đủ tốn ~7-8 lần token, hơn nửa ở Pha 3, mà trên bộ bẫy của màn nhỏ không bắt thêm gì (`benchmarks/`).
+
 - `scan`, `review`, `convert` dặn **điền và sửa bảng đối chiếu bằng công cụ Edit**, không tự viết script sửa hàng
   loạt (`node -e`, `sed`…) - lệnh ngoài chỉ dẫn bị từ chối khi chạy không tương tác, và sửa hàng loạt dễ ghi đè cột đã
   điền. Câu này được bài kiểm giữ.

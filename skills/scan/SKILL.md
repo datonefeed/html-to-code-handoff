@@ -118,6 +118,10 @@ Người duyệt xong thì **chính họ** ghi `<tên> - <YYYY-MM-DD>` vào dòn
 còn `(chưa duyệt)`. Đừng tự ghi tên thay người duyệt - làm thế là tự chấm bài mình. Làm một mình thì **bạn** là người
 duyệt: đọc lại cả bảng như người khác viết, rồi mới ghi tên mình.
 
+Bảng có **khoảng 20 dòng hành vi trở xuống** thì nói thêm một câu: người duyệt có thể chọn chế độ nhẹ (bỏ Pha 3) bằng
+cách đổi dòng `| Quy trình | đủ |` thành `| Quy trình | nhẹ - <lý do> |` khi ký - kèm số dòng và cái giá: không có vai
+khác đọc code, nên lỗi ngoài bảng không ai bắt. **Không tự đổi dòng đó** - chỉ người duyệt đổi.
+
 ---
 
 ### 5. Bảng này nằm ở đâu, và có nên vào git không

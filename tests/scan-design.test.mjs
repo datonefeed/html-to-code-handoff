@@ -102,6 +102,15 @@ test('bảng xuất ra có sẵn hai dòng chờ người ghi: Người duyệt 
   assert.equal(readTestRun(md), '(chưa chạy)', 'bộ đọc phải tìm thấy dòng Chạy kiểm do scan sinh ra')
 })
 
+test('bảng xuất ra có dòng Quy trình = đủ, đúng chỗ bộ đọc tìm - người duyệt đổi sang "nhẹ" nếu muốn', async () => {
+  /* Sinh sẵn "đủ": thiếu quyết định thì đi đường soát nhiều hơn (docs/decisions/0006-che-do-nhe.md). */
+  const { readProcess, processMode } = await import('../scripts/check-parity.mjs')
+  const md = toMarkdown(scanDesign(html), 'expense-claim.html')
+  assert.ok(md.includes('| Quy trình | đủ |'))
+  assert.equal(readProcess(md), 'đủ')
+  assert.equal(processMode(readProcess(md)), 'du')
+})
+
 test('ký tự gạch đứng trong nhãn không làm vỡ bảng markdown', () => {
   const tricky = `<main><button data-action="a|b">Lưu | Gửi</button></main>`
   const md = toMarkdown(scanDesign(tricky), 'tricky.html')
