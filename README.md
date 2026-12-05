@@ -21,11 +21,12 @@ code disagree - for the designer to decide.** A Claude Code plugin.
 
 ## Why - three lines, with numbers
 
-- **Nothing is settled quietly.** Every behaviour in the design becomes a row that a person signs off, and every row ends
-  as done, missing, a deliberate deviation, or blocked on someone else - never just "looks finished".
+- **It leaves a record instead of a "done".** Each behaviour in the design becomes a row with a status that a person
+  signs off. In the benchmark the plugin ended all 4 of its runs with "not done yet" and a list of what was unverified;
+  a plain agent opened 3 of 6 runs with "done" (no run could execute tests - part of the reason).
 - **Contradictions go to a person.** Where the design's notes and its own code disagreed, the plugin handed all 4 such
-  places to a human in the benchmark; a plain agent picked a side itself in all 6 cases, and on the small screens said
-  nothing about it.
+  places to a human in the benchmark; a plain agent picked a side itself in all 6 cases, and on the small screen (3 runs)
+  said nothing about it. Not fully blind-judged; the 4 places were listed after seeing the runs.
 - **It costs more, and it does not catch more.** On planted gaps it found nothing a plain agent missed, at ~7-8x the tokens
   for the full process, or ~3.8x in light mode. Small benchmark, n = 1-2 per screen - see [Benchmark](#benchmark).
 
@@ -44,8 +45,8 @@ code is a file; nobody ever put the two side by side and counted.
 
 ## What this does
 
-Four phases, four commands. The method is the product; the scripts only make the gaps impossible
-to hide.
+Four phases, four commands. The method is the product; the scripts only make the gaps that the table
+records hard to hide.
 
 | Command | Phase | What it does |
 |---|---|---|
@@ -71,9 +72,9 @@ $ node scripts/scan-design.mjs examples/expense-claim/design/expense-claim.html 
 (The scanner prints in Vietnamese. In English: 57 rows from expense-claim.html - inputs 6 · clickables 5 · lookup maps 2
 (7 keys) · handlers 17 · conditionals 14 · screen data 5 · demo states 4 · messages 4.)
 
-**Seven keys across two lookup maps.** That count is the one thing in this package a machine knows
-and a person routinely gets wrong — a four-key map covered by three branches runs fine, passes
-every check, and loses a business rule.
+**Seven keys across two lookup maps.** That count is something a machine gets right and a person
+can easily get wrong - a four-key map covered by three branches runs fine, passes every check, and
+loses a business rule. (The benchmark deliberately left lookup maps out, so this is not measured.)
 
 The scanner **only ever reads the design file.** It never reads your code and never claims your
 code is complete. Putting the two numbers side by side is a human step, by design.
@@ -138,8 +139,9 @@ That column is the expensive part and the only part a script cannot do for you.
 Then open every state listed at the bottom of the table and look at it.
 
 **A small screen** (about 20 rows or fewer)? Whoever signs the table can change `| Quy trình | đủ |` to
-`| Quy trình | nhẹ - <reason> |`: phase 3 is skipped, at ~43% of the full cost (building directly is cheaper still). The agent never picks that itself, and
-`check-parity` prints a reminder on every run that no second role has read the code
+`| Quy trình | nhẹ - <reason> |`: phase 3 is skipped, at ~43% of the full cost in one measured run (building directly is
+cheaper still), and the self-check that replaces phase 3 was not exercised in that run. The skills tell the agent never
+to change that row itself, and `check-parity` prints a reminder on every run that no second role has read the code
 ([decision 0006](docs/decisions/0006-che-do-nhe.md)).
 
 **Got a link from a design tool's Hand off button?** Paste it. The plugin checks it is a design and offers
@@ -176,14 +178,16 @@ Trace codes are **optional**. Skip them and nothing else changes.
 
 ## Benchmark
 
-Small, blind-judged, and published with its raw method - [benchmarks/README.md](benchmarks/README.md). A plain agent
-against the plugin on screens it had never seen, n = 1-2 per screen, one model, traps written by the maintainer.
+Small, and published with its method - [benchmarks/README.md](benchmarks/README.md). A plain agent against the plugin
+on screens it had never seen, n = 1-2 per screen, one model, traps written by the maintainer. Planted gaps were
+blind-judged; the contradiction row was judged by a model that could tell which run used the plugin, its 4 places were
+listed after seeing the runs, and the "done" row was read from transcripts.
 
 | | Plain agent | Plugin, full process | Plugin, light mode |
 |---|---|---|---|
 | Planted gaps found, outside design contradictions | all | all | all (one small screen) |
 | Design contradictions handed to a person | 0 of 6 - picked a side itself | 4 of 4 | 1 of 1 |
-| Ends by saying the screen is done | 3 of 5 runs | 0 of 3 | 0 of 1 |
+| Opens by saying the screen is done | 3 of 6 runs | 0 of 3 | 0 of 1 |
 | Tokens, relative to a plain agent | 1x | ~7-8x | ~3.8x |
 
 What it does **not** show: that the plugin catches more gaps; that its second-role review (which did flag bugs outside
@@ -283,15 +287,15 @@ Turn it off: `/plugin disable html-to-code-handoff`, or delete `hooks/hooks.json
 
 - **The scanner matches text patterns, not a parsed syntax tree.** It fails *visibly* (odd rows in the table) rather than silently. See
   [references/limitations.md](references/limitations.md).
-- **It only reads the design.** It cannot tell you your code is complete. It makes gaps impossible
-  to hide; it does not find them for you.
+- **It only reads the design.** It cannot tell you your code is complete. It makes the gaps the
+  table records hard to hide; it does not find them for you.
 - **A green `check-parity` means the table has no holes.** It does not mean the screen is done.
 - **Nothing forces phase 3 through a separate agent.** That is a rule of the process, not of the
-  software — a model grading its own work will tell you it is complete.
+  software - a model grading its own work reads back its own intent, not the code.
 - `claude plugin eval` ships with 5 cases but **has never been run**; see `CHANGELOG.md`.
 
 **Non-interactive runs (`claude -p`, CI, one agent calling another).** Nobody is there to approve
-anything, so three things behave differently - measured, not assumed, by an independent trial run:
+anything, so three things behave differently - seen in independent trial runs (CHANGELOG), not assumed:
 
 - **Writing files is refused by default.** `scan` (filling in the table) and `convert` write into your project. Run with `--permission-mode acceptEdits`, or
   approve interactively. This plugin deliberately does **not** pre-grant `Write` or `Edit`: that

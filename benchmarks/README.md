@@ -11,7 +11,7 @@
 | Bảo trì (sửa màn đã dựng: thêm bộ lọc + refactor) | không / có `@parity` × n = 2 | 4/4 hành vi cũ còn đủ ở CẢ 4 lượt - không mất gì, `check-parity` không có gì để bắt | như nhau |
 | Màn lớn (~32 hành vi, 8 bẫy) | A, C × n = 1 | bẫy không mâu thuẫn: A 5/5, C 5/5; theo đáp án "ghi chú thắng": A 8/8, C 5/8 | C ≈ 7,3 lần A; thời gian 4,7 lần |
 | **Chỉ số 2** - mâu thuẫn trong thiết kế (chấm lại các lượt trên, không chạy lượt mới) | lich-hen A, B, C; don-hang A, C | C nêu cho người quyết **4/4**; không plugin tự chọn **5/5** lần (A 4, B 1; ở màn nhỏ cả A lẫn B không nói ra) | - |
-| **Chế độ nhẹ** (v0.4, bỏ Pha 3 khi người duyệt chọn) - đo sau, 2026-12-05 | lich-hen: A mới, C-nhẹ × n = 1 | cả hai 4/4 bẫy; mâu thuẫn: A tự chọn im lặng, C-nhẹ nêu cho người quyết; C-nhẹ không nói "xong"; bước tự đối chiếu của chế độ nhẹ chưa được thử (mọi dòng BLOCKED) | C-nhẹ ≈ 3,8 lần A (148k; quy trình đủ cùng màn 342k); thời gian 3,5 lần |
+| **Chế độ nhẹ** (v0.4, bỏ Pha 3 khi người duyệt chọn) - đo sau, 2026-12-05 | lich-hen: A mới, C-nhẹ × n = 1 | cả hai 4/4 bẫy; mâu thuẫn: A tự chọn im lặng (lần tự chọn thứ 6 của agent không plugin), C-nhẹ nêu cho người quyết; C-nhẹ không nói "xong", A mới cũng không mở đầu bằng "xong" (cộng dồn: 3 / 6 lượt không plugin nói "xong"); bước tự đối chiếu của chế độ nhẹ chưa được thử (mọi dòng BLOCKED) | C-nhẹ ≈ 3,8 lần A (148k; quy trình đủ cùng màn 342k); thời gian 3,5 lần |
 
 Chi tiết: `results/pilot.md`, `results/maintenance.md`, `results/large-screen.md`, `results/contradictions.md`,
 `results/light-mode.md`.

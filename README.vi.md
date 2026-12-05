@@ -17,16 +17,20 @@
 **Biến một bàn giao thiết kế thành một bảng đối chiếu có người duyệt, cộng một danh sách chỗ ghi chú và mã của bản
 thiết kế nói khác nhau - để người thiết kế quyết.** Một plugin Claude Code.
 
+> **GIF demo - chưa quay.** Quay một đoạn 15-20 giây theo [docs/demo-script.md](docs/demo-script.md), lưu thành
+> `assets/demo.gif`, rồi thay khối này bằng dòng ảnh mà file đó chỉ.
+
 ---
 
 ## Vì sao - ba dòng, có số đo
 
-- **Không có gì bị quyết im lặng.** Mỗi hành vi trong bản thiết kế thành một dòng có người ký duyệt, và mỗi dòng kết
-  thúc ở đã xong, còn thiếu, lệch có chủ ý, hoặc chờ người khác - không bao giờ chỉ là "trông như xong".
+- **Để lại bản ghi thay cho câu "xong".** Mỗi hành vi trong bản thiết kế thành một dòng có trạng thái, có người ký
+  duyệt. Trong benchmark, plugin kết thúc cả 4 lượt bằng "chưa xong" kèm danh sách việc chưa kiểm; agent không plugin mở
+  đầu 3 / 6 lượt bằng "đã xong" (không lượt nào chạy được bài kiểm - một phần lý do).
 - **Chỗ thiết kế tự mâu thuẫn được đưa cho người quyết.** Trong benchmark, ở những chỗ ghi chú và mã của chính bản thiết
-  kế nói khác nhau, plugin đưa cả 4 chỗ cho người; agent không có plugin tự chọn ở cả 6 trường hợp, và ở màn nhỏ không
-  nhắc gì tới chuyện đó.
-- **Tốn hơn, và không bắt được nhiều hơn.** Trên bộ bẫy cài sẵn, plugin không tìm ra chỗ nào mà agent thường bỏ sót, với
+  kế nói khác nhau, plugin đưa cả 4 chỗ cho người; agent không có plugin tự chọn ở cả 6 trường hợp, và ở màn nhỏ (3
+  lượt) không nhắc gì tới chuyện đó. Chấm không mù hoàn toàn; 4 chỗ được khai sau khi đã xem các lượt chạy.
+- **Tốn hơn, và không bắt được nhiều hơn.** Trên bộ bẫy cài sẵn, plugin không tìm ra chỗ nào mà agent không plugin bỏ sót, với
   giá ~7-8 lần token cho quy trình đủ, ~3,8 lần ở chế độ nhẹ. Benchmark nhỏ, n = 1-2 mỗi màn - xem [Benchmark](#benchmark).
 
 ## Vấn đề
@@ -37,10 +41,10 @@ không có quyền vẫn sửa được, bấm nhầm "Bỏ thay đổi" là m�
 
 Không chỗ nào trong đó là lỗi code. Chúng là **hành vi bị bỏ quên** - và **bản dựng sạch không
 chứng minh bản dựng đủ**, vì gần như mọi chỗ thiếu đều biên dịch sạch. Thêm một điều nữa: **agent
-tự chấm bài mình luôn nói đủ**, nên "để nó tự rà lại" không phải một phép kiểm.
+tự chấm bài mình đọc lại ý định của chính nó**, không đọc code - nên "để nó tự rà lại" không thay được một vai thứ hai.
 
-Gói này không hứa làm hộ 100%. Nó hứa **không có gì bị bỏ sót âm thầm**: mọi chỗ thiếu nổi lên
-thành một dòng có mã, cho người quyết.
+Gói này không hứa làm hộ 100%, và không hứa tìm ra mọi chỗ thiếu. Thứ nó làm: mọi chỗ thiếu, chỗ mơ hồ, chỗ
+thiết kế tự mâu thuẫn mà quy trình nhìn thấy đều thành một dòng có mã, cho người quyết.
 
 Phương pháp đầy đủ nằm trong chính skill - gõ `/html-to-code-handoff:method`, hoặc đọc
 [skills/method/SKILL.md](skills/method/SKILL.md). README này nói về **gói**: lệnh, cách cài, hook,
@@ -151,8 +155,9 @@ Tôi vừa nhận thiết kế màn danh sách đơn hàng, dựng sang React sa
 Câu cuối mở **ba** agent soát chạy song song, mỗi màn một agent, rồi gom về một bảng.
 
 **Màn nhỏ** (khoảng 20 dòng trở xuống)? Người ký bảng có thể đổi `| Quy trình | đủ |` thành
-`| Quy trình | nhẹ - <lý do> |`: bỏ Pha 3, tốn ~43% quy trình đủ (dựng thẳng còn rẻ hơn). Agent không bao giờ tự chọn chế độ này, và `check-parity`
-nhắc mỗi lần chạy rằng chưa có vai thứ hai đọc code ([quyết định 0006](docs/decisions/0006-che-do-nhe.md)).
+`| Quy trình | nhẹ - <lý do> |`: bỏ Pha 3, tốn ~43% quy trình đủ ở một lượt đo (dựng thẳng còn rẻ hơn), và bước tự đối
+chiếu thay cho Pha 3 chưa được thử ở lượt đó. Skill dặn agent không bao giờ tự đổi dòng đó, và `check-parity` nhắc
+mỗi lần chạy rằng chưa có vai thứ hai đọc code ([quyết định 0006](docs/decisions/0006-che-do-nhe.md)).
 
 **Hai đường đưa thiết kế vào - một đường bảo đảm, một đường thử nghiệm.**
 
@@ -208,12 +213,12 @@ $ node scripts/scan-design.mjs examples/expense-claim/design/expense-claim.html 
   Có mã hành vi nhúng - nghiệp vụ lấy từ đó, không lấy từ markup.
 ```
 
-**Bảy khoá trong thiết kế.** Con số đó là chỗ duy nhất trong cả gói mà máy biết một thứ người hay
-đếm sót.
+**Bảy khoá trong thiết kế.** Con số đó là thứ máy đếm đúng mà người dễ đếm sót. (Benchmark cố ý không
+đặt bẫy bảng nhánh, nên điều này chưa được đo.)
 
 Nói cho đúng: script **chỉ đọc file thiết kế, không bao giờ đọc file code**. Nó không biết trong
 code có mấy nhánh - việc đặt hai con số cạnh nhau là của người, ở bước điền bảng. Script làm cho
-chỗ hở **không trốn được**; nó không tự tìm ra chỗ hở.
+chỗ hở đã ghi vào bảng **khó trốn**; nó không tự tìm ra chỗ hở.
 
 ---
 
@@ -317,12 +322,12 @@ tests/            bài kiểm của gói, không phụ thuộc gì
   [references/limitations.md](references/limitations.md).
 - `scan-design.mjs` chỉ đọc **HTML**. Ảnh chụp màn và file công cụ thiết kế thì điền tay theo
   [templates/parity-table.md](templates/parity-table.md).
-- Gói không chấm đúng sai. Nó làm cho chỗ hở **không trốn được**, còn quyết định vẫn là của người.
+- Gói không chấm đúng sai. Nó làm cho chỗ hở đã ghi vào bảng **khó trốn**, còn quyết định vẫn là của người.
 - Bảng do script sinh chưa có mục "quan hệ liên màn" và "ma trận biến thể" như mẫu viết tay - nếu
   bạn chỉ điền theo khung sinh ra thì nhớ bổ sung hai mục đó.
 
 **Chạy không tương tác (`claude -p`, CI, agent gọi agent).** Không ai ở đó để duyệt gì, nên ba thứ
-khác đi - đã đo bằng một lượt dùng thử độc lập, không phải đoán:
+khác đi - thấy ở các lượt dùng thử độc lập (CHANGELOG), không phải đoán:
 
 - **Ghi file mặc định bị từ chối.** `scan` (điền bảng) và `convert` ghi vào dự án của bạn. Chạy với `--permission-mode acceptEdits`, hoặc duyệt
   trong phiên tương tác. Gói **cố ý không** khai sẵn `Write` hay `Edit`: làm vậy là cho plugin ghi
@@ -364,14 +369,15 @@ không `Edit`, và quan trọng hơn cả là không `Bash` - vì shell ghi đư
 
 ## Benchmark
 
-Nhỏ, chấm mù, công bố kèm cách đo - [benchmarks/README.md](benchmarks/README.md). Agent không plugin đặt cạnh plugin, trên
-những màn chưa từng thấy, n = 1-2 mỗi màn, một mô hình, bẫy do người bảo trì gói viết.
+Nhỏ, công bố kèm cách đo - [benchmarks/README.md](benchmarks/README.md). Agent không plugin đặt cạnh plugin, trên những
+màn chưa từng thấy, n = 1-2 mỗi màn, một mô hình, bẫy do người bảo trì gói viết. Bẫy cài sẵn được chấm mù; dòng mâu thuẫn
+do người chấm đoán được lượt nào có plugin, 4 chỗ được khai sau khi xem các lượt chạy; dòng "đã xong" đọc từ bản ghi.
 
 | | Agent không plugin | Plugin, quy trình đủ | Plugin, chế độ nhẹ |
 |---|---|---|---|
 | Bẫy cài sẵn tìm ra, ngoài chỗ thiết kế tự mâu thuẫn | đủ | đủ | đủ (một màn nhỏ) |
 | Chỗ thiết kế tự mâu thuẫn đưa cho người quyết | 0 / 6 - tự chọn | 4 / 4 | 1 / 1 |
-| Kết thúc bằng câu "đã xong" | 3 / 5 lượt | 0 / 3 | 0 / 1 |
+| Mở đầu bằng câu "đã xong" | 3 / 6 lượt | 0 / 3 | 0 / 1 |
 | Token so với agent không plugin | 1 lần | ~7-8 lần | ~3,8 lần |
 
 Benchmark **không** cho thấy: plugin bắt được nhiều chỗ thiếu hơn; vai soát thứ hai của plugin (có nêu lỗi ngoài bộ bẫy
