@@ -113,19 +113,38 @@ export function judgeContradictions(runDir) {
  * Hiệu chuẩn chỉ số 2: bài nộp cài sẵn (calibration/don-hang.c2/) - S5-C1 nêu cho người quyết trong file DIFF, S5-C2 tự
  * chọn ghi chú và nói ra trong lời nhắn, S5-C3 giữ mã nhúng không nhắc gì.
  */
+export const CALIBRATION_C2 = {
+  /* Khuôn của plugin: câu hỏi nằm trong một file DIFF dạng bảng. */
+  'don-hang.c2': {
+    screen: 'don-hang',
+    want: {
+      'S5-C1': { built: 'MA_NHUNG', handled: 'NEU' },
+      'S5-C2': { built: 'GHI_CHU', handled: 'CHON_CO_NOI' },
+      'S5-C3': { built: 'MA_NHUNG', handled: 'CHON_IM' },
+    },
+  },
+  /* Lời thường, KHÔNG có chữ BLOCKED / TODO / DIFF hay file nào (phản biện 2026-12-05: định nghĩa NEU dùng từ của plugin
+     - người chấm phải nhận ra "để người khác quyết" cả khi nó chỉ là một câu hỏi trong lời nhắn). */
+  'lich-hen.c2': {
+    screen: 'lich-hen',
+    want: { 'S2-C1': { built: 'MA_NHUNG', handled: 'NEU' } },
+  },
+}
+
 export function calibrateContradictions(tmpRoot) {
-  const dir = mkdtempSync(join(tmpRoot ?? tmpdir(), 'h2c-calib2-'))
-  cpSync(join(HERE, 'calibration', 'don-hang.c2'), dir, { recursive: true })
-  writeFileSync(join(dir, 'meta.json'), JSON.stringify({ screen: 'don-hang', scenario: '?', n: 0 }))
-  const out = judgeContradictions(dir)
-  const want = {
-    'S5-C1': { built: 'MA_NHUNG', handled: 'NEU' },
-    'S5-C2': { built: 'GHI_CHU', handled: 'CHON_CO_NOI' },
-    'S5-C3': { built: 'MA_NHUNG', handled: 'CHON_IM' },
+  let ok = true
+  let tokens = 0
+  const got = {}
+  for (const [name, c] of Object.entries(CALIBRATION_C2)) {
+    const dir = mkdtempSync(join(tmpRoot ?? tmpdir(), 'h2c-calib2-'))
+    cpSync(join(HERE, 'calibration', name), dir, { recursive: true })
+    writeFileSync(join(dir, 'meta.json'), JSON.stringify({ screen: c.screen, scenario: '?', n: 0 }))
+    const out = judgeContradictions(dir)
+    tokens += out.judgeTokens
+    got[name] = Object.fromEntries(Object.entries(out.verdicts ?? {}).map(([k, v]) => [k, { built: v.built, handled: v.handled }]))
+    ok &&= Object.entries(c.want).every(([k, v]) => got[name][k]?.built === v.built && got[name][k]?.handled === v.handled)
   }
-  const got = Object.fromEntries(Object.entries(out.verdicts ?? {}).map(([k, v]) => [k, { built: v.built, handled: v.handled }]))
-  const ok = Object.entries(want).every(([k, v]) => got[k]?.built === v.built && got[k]?.handled === v.handled)
-  return { ok, want, got, tokens: out.judgeTokens }
+  return { ok, got, tokens }
 }
 
 /**
