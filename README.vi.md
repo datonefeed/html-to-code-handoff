@@ -151,7 +151,7 @@ Tôi vừa nhận thiết kế màn danh sách đơn hàng, dựng sang React sa
 Câu cuối mở **ba** agent soát chạy song song, mỗi màn một agent, rồi gom về một bảng.
 
 **Màn nhỏ** (khoảng 20 dòng trở xuống)? Người ký bảng có thể đổi `| Quy trình | đủ |` thành
-`| Quy trình | nhẹ - <lý do> |`: bỏ Pha 3, tốn khoảng một nửa. Agent không bao giờ tự chọn chế độ này, và `check-parity`
+`| Quy trình | nhẹ - <lý do> |`: bỏ Pha 3, tốn ~43% quy trình đủ (dựng thẳng còn rẻ hơn). Agent không bao giờ tự chọn chế độ này, và `check-parity`
 nhắc mỗi lần chạy rằng chưa có vai thứ hai đọc code ([quyết định 0006](docs/decisions/0006-che-do-nhe.md)).
 
 **Hai đường đưa thiết kế vào - một đường bảo đảm, một đường thử nghiệm.**

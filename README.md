@@ -135,7 +135,7 @@ That column is the expensive part and the only part a script cannot do for you.
 Then open every state listed at the bottom of the table and look at it.
 
 **A small screen** (about 20 rows or fewer)? Whoever signs the table can change `| Quy trình | đủ |` to
-`| Quy trình | nhẹ - <reason> |`: phase 3 is skipped, at about half the cost. The agent never picks that itself, and
+`| Quy trình | nhẹ - <reason> |`: phase 3 is skipped, at ~43% of the full cost (building directly is cheaper still). The agent never picks that itself, and
 `check-parity` prints a reminder on every run that no second role has read the code
 ([decision 0006](docs/decisions/0006-che-do-nhe.md)).
 
