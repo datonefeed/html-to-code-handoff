@@ -1317,4 +1317,13 @@ test('Quy trình: dòng 3 ô, ô có gạch đứng thoát, bảng trong trích 
 
   const nfd = table([DONE_ROW], { info: [TEST_RUN, '| Quy trình | nhẹ |'] })
   assert.match(runCliFull(writeTemp('nfd.md', nfd)).out, /NHẮC Quy trình nhẹ/, 'nhãn viết NFD vẫn là nhãn Quy trình')
+
+  /* Kiểm độc lập v0.4: GFM không bắt buộc `|` ở đầu dòng, và người viết tay hay thêm dấu hai chấm sau nhãn. */
+  for (const row of ['Quy trình | nhẹ |', 'Quy trình | nhẹ', '| Quy trình: | nhẹ |']) {
+    const r = runCliFull(writeTemp('khong-gach-dau.md', table([DONE_ROW], { info: [TEST_RUN, row] })))
+    assert.match(r.out, /NHẮC Quy trình nhẹ/, `"${row}" phải được đọc là nhẹ`)
+  }
+  const second = runCliFull(writeTemp('hai-kieu.md', table([DONE_ROW], { info: [TEST_RUN, '| Quy trình | đủ |', 'Quy trình | nhẹ |'] })))
+  assert.equal(second.code, 1, second.out)
+  assert.match(second.out, /có 2 dòng \| Quy trình \|/)
 })

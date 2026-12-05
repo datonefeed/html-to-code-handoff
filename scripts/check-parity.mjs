@@ -514,7 +514,8 @@ export function readTestRun(text) {
   return readInfoRow(text, /^ch[aạ]y\s*ki[eể]m$/i)
 }
 
-const PROCESS_LABEL = /^quy\s*tr[iì]nh$/i
+/* Cho phép dấu hai chấm cuối nhãn (`| Quy trình: | nhẹ |`) - người viết tay hay thêm, và bỏ qua nó là im lặng đọc "đủ". */
+const PROCESS_LABEL = /^quy\s*tr[iì]nh\s*:?$/i
 
 /**
  * Đọc dòng `| Quy trình | đủ |` hoặc `| Quy trình | nhẹ - <lý do> |` trong bảng thông tin.
@@ -584,7 +585,13 @@ function readInfoRow(text, label, all = false, malformed = null) {
     /* Bảng thông tin trong trích dẫn `>` được đọc như bảng thường (docs/interop.md); `\|` là gạch đứng trong ô, không
        phải ranh giới ô (như bộ đọc dòng bảng); nhãn so ở dạng NFC. Bản v0.4 đầu bỏ qua cả ba - một người phản biện độc
        lập dựng được dòng `Quy trình` mà người đọc thấy "nhẹ" còn script im lặng đọc "đủ". */
-    const line = raw.replace(/^\s*(?:>\s?)+/, '').trim()
+    let line = raw.replace(/^\s*(?:>\s?)+/, '').trim()
+    /* GFM không bắt buộc `|` ở đầu / cuối dòng bảng: `Quy trình | nhẹ |` vẫn hiện là một dòng bảng. Bản trước bỏ qua dòng
+       đó - người đọc thấy "nhẹ", script im lặng đọc "đủ" (kiểm độc lập v0.4). Dòng có gạch đứng mà không mở bằng `|` thì
+       bọc lại rồi đọc như dòng thường. */
+    if (!line.startsWith('|') && line.replaceAll('\\|', '').includes('|')) {
+      line = '| ' + line + (line.endsWith('|') && !line.endsWith('\\|') ? '' : ' |')
+    }
     if (!line.startsWith('|')) continue
     const cells = line
       .replaceAll('\\|', '\u0000')
