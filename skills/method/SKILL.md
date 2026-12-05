@@ -56,6 +56,18 @@ Làm **một màn một lượt**. Gộp nhiều màn là chỗ đầu tiên b�
 
 Gõ lệnh của pha đang cần; không cần đọc hết tài liệu trước.
 
+### Màn nhỏ - chế độ nhẹ (người duyệt chọn, không phải agent)
+
+Quy trình đủ tốn khoảng 7-8 lần token so với dựng thẳng, hơn một nửa nằm ở Pha 3. Màn nhỏ - **khoảng 20 dòng hành vi
+trở xuống** lúc kiểm kê - người duyệt bảng có thể chọn bỏ Pha 3 bằng cách ghi `| Quy trình | nhẹ - <lý do> |` khi ký
+bảng. Ngưỡng lấy từ benchmark của gói: hai màn nhỏ đã đo có 20-22 dòng và Pha 3 không bắt thêm bẫy nào; màn lớn có 47.
+
+- **Giữ nguyên:** Pha 1, cổng người duyệt, năm trạng thái, chỗ mâu thuẫn trong thiết kế đưa cho người quyết, luật
+  "chưa chạy kiểm thì chưa `DONE`", và câu "chưa xong" khi còn dòng chưa đối chiếu.
+- **Mất:** lớp vai khác đọc code - lớp duy nhất tìm ra lỗi NGOÀI bảng (benchmark: ở màn nhỏ vai soát vẫn nêu 1 chỗ nặng
+  ngoài bộ bẫy). `check-parity` in NHẮC mỗi lần chạy để không ai tưởng màn đã có người thứ hai soát.
+- **Agent không tự chọn chế độ này** - chỉ được đề xuất kèm số dòng. Tự bớt bước chấm bài mình là đúng thứ gói này chặn.
+
 ---
 
 ## Năm trạng thái - phân biệt "phải sửa" với "chờ người quyết"

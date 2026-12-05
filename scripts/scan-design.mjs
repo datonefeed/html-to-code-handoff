@@ -645,6 +645,9 @@ export function toMarkdown(result, sourceName, { sourceWarning = null } = {}) {
   /* Chạy kiểm: chỗ ghi bằng chứng đã chạy bộ kiểm, để DONE không còn là chữ tự khai trần. Thiếu nó
      thì `check-parity --require-done` đỏ khi có dòng DONE - xem docs/interop.md mục 1. */
   L.push('| Chạy kiểm | (chưa chạy) |')
+  /* Quy trình: NGƯỜI DUYỆT chọn khi ký bảng - "đủ" (có Pha 3, vai khác chấm) hay "nhẹ" (bỏ Pha 3, cho màn nhỏ).
+     Sinh sẵn "đủ" để thiếu quyết định thì đi đường soát nhiều hơn - xem docs/decisions/0006-che-do-nhe.md. */
+  L.push('| Quy trình | đủ |')
   L.push('')
   if (!result.hasBehaviourSource) {
     L.push(

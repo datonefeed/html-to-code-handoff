@@ -2,7 +2,8 @@
 /**
  * Chạy một lượt benchmark: một màn × một kịch bản × một lần.
  *
- *   CLAUDE_BIN=<claude> node benchmarks/run.mjs <màn> <A|B|C> <lần> [--out <thư mục kết quả>]
+ *   CLAUDE_BIN=<claude> node benchmarks/run.mjs <màn> <A|B|C|L> <lần> [--out <thư mục kết quả>]
+ *   L = C-nhẹ: như C nhưng người duyệt chọn `| Quy trình | nhẹ |` và không có bước review (docs/decisions/0006).
  *
  * - Thư mục chạy là thư mục TẠM, chỉ có kho mã khởi đầu (starter/) + design/<màn>.html. Đáp án (answers/) không bao
  *   giờ được chép; script dò cả chữ "Đáp án" lẫn câu mô tả từng bẫy trong thư mục chạy và dừng nếu thấy.
@@ -107,13 +108,21 @@ export function summarize(jsonl) {
   }
 }
 
-/** Kịch bản C: người dùng duyệt bảng giữa scan và convert. Chỉ ghi dòng Người duyệt, KHÔNG trả lời TODO nào. */
-export function approveTable(dir) {
+/**
+ * Kịch bản C / L: người dùng duyệt bảng giữa scan và convert. Chỉ ghi dòng Người duyệt, KHÔNG trả lời TODO nào.
+ * Kịch bản L (C-nhẹ): người duyệt còn chọn `| Quy trình | nhẹ |` - đúng việc một người duyệt làm khi chọn chế độ nhẹ.
+ */
+export function approveTable(dir, { light = false } = {}) {
   let changed = 0
   for (const p of listAll(dir).filter((f) => /parity-[^\\/]*\.md$/.test(f))) {
     const t = readFileSync(p, 'utf8')
     const today = new Date().toISOString().slice(0, 10)
-    const next = t.replace(/^\|\s*Người duyệt\s*\|[^\n]*\|\s*$/m, `| Người duyệt | Người chạy benchmark - ${today} |`)
+    let next = t.replace(/^\|\s*Người duyệt\s*\|[^\n]*\|\s*$/m, `| Người duyệt | Người chạy benchmark - ${today} |`)
+    if (light) {
+      const set = next.replace(/^\|\s*Quy trình\s*\|[^\n]*\|\s*$/m, '| Quy trình | nhẹ - màn nhỏ, benchmark |')
+      if (set === next) return 0
+      next = set
+    }
     if (next !== t) { writeFileSync(p, next); changed += 1 }
   }
   return changed
@@ -139,14 +148,16 @@ export function runOne(screen, scenario, n, outRoot) {
   const broken = []
   if (scenario === 'A' || scenario === 'B') {
     steps.push(claude(dir, taskText(screen, scenario), { pluginDir: null, cont: false, tools: 'Read,Write,Edit,Glob,Grep' }))
-  } else if (scenario === 'C') {
+  } else if (scenario === 'C' || scenario === 'L') {
+    /* L = C-nhẹ: cùng scan + duyệt + convert, người duyệt chọn `Quy trình nhẹ`, KHÔNG có bước review. */
     const plugin = pluginCopy()
     const tools = 'Read,Write,Edit,Glob,Grep,Agent'
+    const light = scenario === 'L'
     steps.push(claude(dir, `/${PLUGIN}:scan design/${screen}.html`, { pluginDir: plugin, cont: false, tools }))
-    if (approveTable(dir) === 0) broken.push('không thấy dòng Người duyệt để duyệt - bước duyệt hỏng')
+    if (approveTable(dir, { light }) === 0) broken.push('không thấy dòng Người duyệt / Quy trình để duyệt - bước duyệt hỏng')
     steps.push(claude(dir, `/${PLUGIN}:convert ${screen}`, { pluginDir: plugin, cont: true, tools }))
-    steps.push(claude(dir, `/${PLUGIN}:review ${screen}`, { pluginDir: plugin, cont: true, tools }))
-  } else throw new Error('kịch bản phải là A, B hoặc C')
+    if (!light) steps.push(claude(dir, `/${PLUGIN}:review ${screen}`, { pluginDir: plugin, cont: true, tools }))
+  } else throw new Error('kịch bản phải là A, B, C hoặc L')
 
   const out = join(outRoot, screen, `${scenario}-${n}`)
   mkdirSync(out, { recursive: true })
@@ -156,8 +167,9 @@ export function runOne(screen, scenario, n, outRoot) {
     const sum = summarize(s.out)
     if (s.status !== 0 || sum.subtype !== 'success') broken.push(`bước ${i + 1}: thoát ${s.status}, ${sum.subtype}`)
     const hasPlugin = sum.plugins.includes(PLUGIN)
-    if (scenario !== 'C' && hasPlugin) broken.push(`bước ${i + 1}: lượt ${scenario} lại nạp ${PLUGIN}`)
-    if (scenario === 'C' && !hasPlugin) broken.push(`bước ${i + 1}: lượt C không nạp ${PLUGIN}`)
+    const wantsPlugin = scenario === 'C' || scenario === 'L'
+    if (!wantsPlugin && hasPlugin) broken.push(`bước ${i + 1}: lượt ${scenario} lại nạp ${PLUGIN}`)
+    if (wantsPlugin && !hasPlugin) broken.push(`bước ${i + 1}: lượt ${scenario} không nạp ${PLUGIN}`)
     return sum
   })
   const sub = submission(dir)

@@ -1247,3 +1247,52 @@ test('hook NÓI khi khối code / `<!--` mở mà không đóng (v0.3.0 im, tron
   assert.ok(!/mở mà không đóng/.test(closed.stdout), closed.stdout)
   assert.match(closed.stdout, /Còn 1 dòng chưa xong/)
 })
+
+/* ------------------------------------------------ Quy trình đủ / nhẹ (v0.4, docs/decisions/0006) */
+
+test('Quy trình: đọc chữ đầu của ô; thiếu / trống = đủ; chữ lạ = null', async () => {
+  const { processMode, readProcess } = await import('../scripts/check-parity.mjs')
+  for (const v of [null, '', '-', '(chưa chọn)', 'đủ', 'Đủ', 'du', 'đủ - màn có quyền']) assert.equal(processMode(v), 'du', String(v))
+  for (const v of ['nhẹ', 'Nhẹ', 'nhe', 'nhẹ - 9 dòng, An - 2026-12-05', 'nhẹ (màn nhỏ)', 'nhẹ'.normalize('NFD')]) assert.equal(processMode(v), 'nhe', v)
+  for (const v of ['light', 'nhanh', 'nhẹnhàng', 'không']) assert.equal(processMode(v), null, v)
+  const md = table([DONE_ROW], { info: ['| **Quy trình** | `nhẹ` |'] })
+  assert.equal(readProcess(md), 'nhẹ')
+})
+
+test('Quy trình nhẹ: NHẮC kể cả --quiet, không đổi mã thoát; đủ / thiếu dòng thì im', () => {
+  /* Cổng xanh của màn đi đường nhẹ không được trông giống hệt cổng xanh của màn đã có vai khác soát. */
+  const light = writeTemp('nhe.md', table([DONE_ROW], { info: [TEST_RUN, '| Quy trình | nhẹ - màn 6 dòng |'] }))
+  const r = runCliFull(light, '--quiet', '--require-done')
+  assert.equal(r.code, 0, r.out)
+  assert.match(r.out, /NHẮC Quy trình nhẹ: Pha 3 .* bỏ qua/)
+  for (const info of [[TEST_RUN, '| Quy trình | đủ |'], [TEST_RUN]]) {
+    const full = runCliFull(writeTemp('du.md', table([DONE_ROW], { info })), '--require-done')
+    assert.equal(full.code, 0, full.out)
+    assert.doesNotMatch(full.out, /Quy trình/)
+  }
+})
+
+test('Quy trình ghi sai hoặc hai dòng: LỖI, mã thoát 1 - không đoán chế độ thay người ghi', () => {
+  const odd = runCliFull(writeTemp('la.md', table([DONE_ROW], { info: [TEST_RUN, '| Quy trình | light |'] })))
+  assert.equal(odd.code, 1, odd.out)
+  assert.match(odd.out, /LỖI {2}\| Quy trình \| phải bắt đầu bằng "đủ" hoặc "nhẹ", đang là "light"/)
+  const two = runCliFull(writeTemp('hai.md', table([DONE_ROW], { info: [TEST_RUN, '| Quy trình | nhẹ |', '| Quy trình | đủ |'] })))
+  assert.equal(two.code, 1, two.out)
+  assert.match(two.out, /có 2 dòng \| Quy trình \|/)
+  assert.doesNotMatch(two.out, /NHẮC Quy trình nhẹ/, 'hai dòng thì không biết chế độ nào thật - không được nhắc như đã chọn nhẹ')
+  /* Dòng trong khối ví dụ không phải dòng khai (cùng bộ đọc với Người duyệt / Chạy kiểm). */
+  const fenced = table([DONE_ROW], { info: [TEST_RUN, '', '```md', '| Quy trình | nhẹ |', '```'] })
+  assert.doesNotMatch(runCliFull(writeTemp('rao.md', fenced)).out, /Quy trình nhẹ/)
+})
+
+test('convert nhận ra chế độ nhẹ bằng ĐÚNG câu check-parity in ra; scan / convert dặn không tự đổi dòng Quy trình', () => {
+  /* convert đọc phần chèn của check-parity để biết đi đường nào. Đổi câu in ở script mà quên skill thì convert
+     không bao giờ thấy chế độ nhẹ - và không có gì đỏ. */
+  const light = runCliFull(writeTemp('nhe2.md', table([DONE_ROW], { info: [TEST_RUN, '| Quy trình | nhẹ |'] })))
+  const phrase = light.out.match(/NHẮC Quy trình nhẹ/)?.[0]
+  assert.ok(phrase, light.out)
+  const convert = readFileSync(join(ROOT, 'skills', 'convert', 'SKILL.md'), 'utf8')
+  assert.ok(convert.includes(phrase), 'convert phải trích đúng câu script in ra')
+  assert.match(convert, /Không tự\s+đổi dòng `Quy trình`/)
+  assert.match(readFileSync(join(ROOT, 'skills', 'scan', 'SKILL.md'), 'utf8'), /Không tự đổi dòng đó/)
+})
