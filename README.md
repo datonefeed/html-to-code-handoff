@@ -68,6 +68,9 @@ $ node scripts/scan-design.mjs examples/expense-claim/design/expense-claim.html 
   hàm xử lý 17 · điều kiện 14 · dữ liệu màn 5 · state demo 4 · thông báo 4
 ```
 
+(The scanner prints in Vietnamese. In English: 57 rows from expense-claim.html - inputs 6 · clickables 5 · lookup maps 2
+(7 keys) · handlers 17 · conditionals 14 · screen data 5 · demo states 4 · messages 4.)
+
 **Seven keys across two lookup maps.** That count is the one thing in this package a machine knows
 and a person routinely gets wrong — a four-key map covered by three branches runs fine, passes
 every check, and loses a business rule.
