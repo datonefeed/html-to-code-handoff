@@ -11,8 +11,10 @@
 | Bảo trì (sửa màn đã dựng: thêm bộ lọc + refactor) | không / có `@parity` × n = 2 | 4/4 hành vi cũ còn đủ ở CẢ 4 lượt - không mất gì, `check-parity` không có gì để bắt | như nhau |
 | Màn lớn (~32 hành vi, 8 bẫy) | A, C × n = 1 | bẫy không mâu thuẫn: A 5/5, C 5/5; theo đáp án "ghi chú thắng": A 8/8, C 5/8 | C ≈ 7,3 lần A; thời gian 4,7 lần |
 | **Chỉ số 2** - mâu thuẫn trong thiết kế (chấm lại các lượt trên, không chạy lượt mới) | lich-hen A, B, C; don-hang A, C | C nêu cho người quyết **4/4**; không plugin tự chọn **5/5** lần (A 4, B 1; ở màn nhỏ cả A lẫn B không nói ra) | - |
+| **Chế độ nhẹ** (v0.4, bỏ Pha 3 khi người duyệt chọn) - đo sau, 2026-12-05 | lich-hen: A mới, C-nhẹ × n = 1 | cả hai 4/4 bẫy; mâu thuẫn: A tự chọn im lặng, C-nhẹ nêu cho người quyết; C-nhẹ không nói "xong" | C-nhẹ ≈ 3,8 lần A (148k; quy trình đủ cùng màn 342k); thời gian 3,5 lần |
 
-Chi tiết: `results/pilot.md`, `results/maintenance.md`, `results/large-screen.md`, `results/contradictions.md`.
+Chi tiết: `results/pilot.md`, `results/maintenance.md`, `results/large-screen.md`, `results/contradictions.md`,
+`results/light-mode.md`.
 
 **1. Trên bộ bẫy cài sẵn, chưa thấy plugin giúp agent bắt nhiều chỗ thiếu hơn.** Một model đủ mạnh được giao "dựng màn
 này" đã làm đủ mọi bẫy KHÔNG mâu thuẫn ở cả ba màn (n = 1 mỗi màn; B không chạy màn lớn); C cũng vậy. Điểm theo đáp án
@@ -57,7 +59,8 @@ và không biết code của A có mắc cùng lỗi hay không - kết luận 1
   của bản thiết kế nói khác nhau, để người thiết kế quyết**. Trong benchmark nhỏ: không bắt thêm bẫy nào, tốn ~7-8 lần
   token; khác ở chỗ đưa cả 4/4 chỗ mâu thuẫn cho người thay vì tự chọn, và liệt kê những gì chưa được kiểm.
 - **Dành cho:** đội cần người (người thiết kế, chủ sản phẩm) quyết những chỗ mơ hồ và cần một bản ghi vì sao màn làm như
-  thế. **Không dành cho:** màn nhỏ, rõ ràng, cần dựng nhanh với quy trình đủ - ở đó dùng chế độ nhẹ (roadmap mục 12).
+  thế. **Không dành cho:** màn nhỏ, rõ ràng, cần dựng nhanh với quy trình đủ - ở đó dùng chế độ nhẹ (v0.4, `results/light-mode.md`: khoảng một nửa chi phí, vẫn
+  ~3,8 lần dựng thẳng, mất lớp vai khác đọc code).
 - Câu gợi ý cho đầu README (thay câu cũ có "never"): *"Turns a design handoff into a reviewed parity table and a list of
   the places where the design's notes and its code disagree, for the designer to decide. In a small benchmark (n = 1-2
   per screen) it caught no more planted gaps than a plain agent and cost ~7-8x the tokens; what it did differently was
