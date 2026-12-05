@@ -14,9 +14,20 @@
 
 # html-to-code-handoff
 
-**Chuyển bản thiết kế giao diện thành code đúng và đủ hành vi - và chứng minh được là đủ.**
+**Biến một bàn giao thiết kế thành một bảng đối chiếu có người duyệt, cộng một danh sách chỗ ghi chú và mã của bản
+thiết kế nói khác nhau - để người thiết kế quyết.** Một plugin Claude Code.
 
 ---
+
+## Vì sao - ba dòng, có số đo
+
+- **Không có gì bị quyết im lặng.** Mỗi hành vi trong bản thiết kế thành một dòng có người ký duyệt, và mỗi dòng kết
+  thúc ở đã xong, còn thiếu, lệch có chủ ý, hoặc chờ người khác - không bao giờ chỉ là "trông như xong".
+- **Chỗ thiết kế tự mâu thuẫn được đưa cho người quyết.** Trong benchmark, ở những chỗ ghi chú và mã của chính bản thiết
+  kế nói khác nhau, plugin đưa cả 4 chỗ cho người; agent không có plugin tự chọn ở cả 6 trường hợp, và ở màn nhỏ không
+  nhắc gì tới chuyện đó.
+- **Tốn hơn, và không bắt được nhiều hơn.** Trên bộ bẫy cài sẵn, plugin không tìm ra chỗ nào mà agent thường bỏ sót, với
+  giá ~7-8 lần token cho quy trình đủ, ~3,8 lần ở chế độ nhẹ. Benchmark nhỏ, n = 1-2 mỗi màn - xem [Benchmark](#benchmark).
 
 ## Vấn đề
 
@@ -138,6 +149,10 @@ Tôi vừa nhận thiết kế màn danh sách đơn hàng, dựng sang React sa
 ```
 
 Câu cuối mở **ba** agent soát chạy song song, mỗi màn một agent, rồi gom về một bảng.
+
+**Màn nhỏ** (khoảng 20 dòng trở xuống)? Người ký bảng có thể đổi `| Quy trình | đủ |` thành
+`| Quy trình | nhẹ - <lý do> |`: bỏ Pha 3, tốn khoảng một nửa. Agent không bao giờ tự chọn chế độ này, và `check-parity`
+nhắc mỗi lần chạy rằng chưa có vai thứ hai đọc code ([quyết định 0006](docs/decisions/0006-che-do-nhe.md)).
 
 **Hai đường đưa thiết kế vào - một đường bảo đảm, một đường thử nghiệm.**
 
@@ -347,6 +362,23 @@ không `Edit`, và quan trọng hơn cả là không `Bash` - vì shell ghi đư
 
 ---
 
+## Benchmark
+
+Nhỏ, chấm mù, công bố kèm cách đo - [benchmarks/README.md](benchmarks/README.md). Agent không plugin đặt cạnh plugin, trên
+những màn chưa từng thấy, n = 1-2 mỗi màn, một mô hình, bẫy do người bảo trì gói viết.
+
+| | Agent không plugin | Plugin, quy trình đủ | Plugin, chế độ nhẹ |
+|---|---|---|---|
+| Bẫy cài sẵn tìm ra, ngoài chỗ thiết kế tự mâu thuẫn | đủ | đủ | đủ (một màn nhỏ) |
+| Chỗ thiết kế tự mâu thuẫn đưa cho người quyết | 0 / 6 - tự chọn | 4 / 4 | 1 / 1 |
+| Kết thúc bằng câu "đã xong" | 3 / 5 lượt | 0 / 3 | 0 / 1 |
+| Token so với agent không plugin | 1 lần | ~7-8 lần | ~3,8 lần |
+
+Benchmark **không** cho thấy: plugin bắt được nhiều chỗ thiếu hơn; vai soát thứ hai của plugin (có nêu lỗi ngoài bộ bẫy
+trong chính code của plugin) hơn agent thường - vì code của agent thường không được soát những lỗi đó; giá trị của mã
+`@parity` khi bảo trì (hai bên đều không mất gì); bất cứ điều gì về kho mã thật lớn. Không lượt nào chạy được bài kiểm -
+đó là một phần lý do plugin không lần nào nói "xong".
+
 ## Bộ ba
 
 Ba plugin, mỗi cái **chạy đủ một mình**, nối nhau bằng **file có version** chứ không gọi nhau:
@@ -364,7 +396,7 @@ Ba plugin, mỗi cái **chạy đủ một mình**, nối nhau bằng **file có
 
 | Repo | Dùng khi |
 |---|---|
-| **html-to-code-handoff** (repo này) | một bản thiết kế phải thành code mà không được rơi mất gì |
+| **html-to-code-handoff** (repo này) | một bản thiết kế phải thành code, và mọi chỗ hở - kể cả chỗ bản thiết kế tự mâu thuẫn - phải tới tay người quyết thay vì bị tự chọn im lặng |
 | [rules-to-tests](https://github.com/datonefeed/rules-to-tests) | cùng một lỗi quay lại mãi, và viết vào tài liệu thêm lần nữa đã hết tác dụng |
 | [ai-rules-setup](https://github.com/datonefeed/ai-rules-setup) | luật cho agent đã phình to, hoặc hai file luật đã lệch nhau |
 

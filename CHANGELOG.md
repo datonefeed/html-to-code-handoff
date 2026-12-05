@@ -4,6 +4,13 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/), đánh số theo 
 
 ## [Unreleased]
 
+### Đổi
+
+- **README nói đúng điều benchmark đo được.** Câu đầu đổi từ "không bỏ sót - và chứng minh được" thành: biến bàn giao
+  thiết kế thành bảng đối chiếu có người duyệt + danh sách chỗ ghi chú và mã của bản thiết kế nói khác nhau, để người
+  thiết kế quyết. Thêm mục "Why" ba dòng có số và mục "Benchmark" (gồm cả điều benchmark KHÔNG cho thấy: plugin không
+  bắt thêm bẫy nào, tốn ~7-8 lần token). Bảng "bộ ba" mô tả gói theo cùng cách ở cả ba repo.
+
 ### Cho người đóng góp
 
 - `CONTRIBUTING.md` mở đầu bằng "Bắt đầu trong 5 phút": `npm test` (dưới 1 phút, đã đo), `claude --plugin-dir .`, hình

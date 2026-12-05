@@ -12,12 +12,22 @@
 
 # html-to-code-handoff
 
-**Parity audit for design handoffs.** A Claude Code plugin that turns a UI design into frontend
-code *without silent omissions* — and proves it did.
+**Turns a design handoff into a reviewed parity table, plus a list of the places where the design's notes and its
+code disagree - for the designer to decide.** A Claude Code plugin.
 
 > **Demo GIF — not recorded yet.** Record a 15–20 second clip following
 > [docs/demo-script.md](docs/demo-script.md), save it as `assets/demo.gif`, and replace this
 > block with the image line that file shows.
+
+## Why - three lines, with numbers
+
+- **Nothing is settled quietly.** Every behaviour in the design becomes a row that a person signs off, and every row ends
+  as done, missing, a deliberate deviation, or blocked on someone else - never just "looks finished".
+- **Contradictions go to a person.** Where the design's notes and its own code disagreed, the plugin handed all 4 such
+  places to a human in the benchmark; a plain agent picked a side itself in all 6 cases, and on the small screens said
+  nothing about it.
+- **It costs more, and it does not catch more.** On planted gaps it found nothing a plain agent missed, at ~7-8x the tokens
+  for the full process, or ~3.8x in light mode. Small benchmark, n = 1-2 per screen - see [Benchmark](#benchmark).
 
 ## The problem
 
@@ -124,6 +134,15 @@ That column is the expensive part and the only part a script cannot do for you.
 
 Then open every state listed at the bottom of the table and look at it.
 
+**A small screen** (about 20 rows or fewer)? Whoever signs the table can change `| Quy trình | đủ |` to
+`| Quy trình | nhẹ - <reason> |`: phase 3 is skipped, at about half the cost. The agent never picks that itself, and
+`check-parity` prints a reminder on every run that no second role has read the code
+([decision 0006](docs/decisions/0006-che-do-nhe.md)).
+
+**Got a link from a design tool's Hand off button?** Paste it. The plugin checks it is a design and offers
+`/html-to-code-handoff:scan <link>` before any code is written - an experimental path; the guaranteed one is the design's
+original files. See [Design sources](#design-sources).
+
 There is a worked exercise in [`examples/expense-claim/`](examples/expense-claim/) with **four
 deliberate gaps** planted in the converted code. Three are findable by reading. The fourth is only
 findable by running — that one is the point.
@@ -152,6 +171,23 @@ node scripts/check-parity.mjs parity-checkout.md --trace src
 
 Trace codes are **optional**. Skip them and nothing else changes.
 
+## Benchmark
+
+Small, blind-judged, and published with its raw method - [benchmarks/README.md](benchmarks/README.md). A plain agent
+against the plugin on screens it had never seen, n = 1-2 per screen, one model, traps written by the maintainer.
+
+| | Plain agent | Plugin, full process | Plugin, light mode |
+|---|---|---|---|
+| Planted gaps found, outside design contradictions | all | all | all (one small screen) |
+| Design contradictions handed to a person | 0 of 6 - picked a side itself | 4 of 4 | 1 of 1 |
+| Ends by saying the screen is done | 3 of 5 runs | 0 of 3 | 0 of 1 |
+| Tokens, relative to a plain agent | 1x | ~7-8x | ~3.8x |
+
+What it does **not** show: that the plugin catches more gaps; that its second-role review (which did flag bugs outside
+the planted traps in the plugin's own code) beats a plain agent, since the plain agent's code was not checked for those;
+any value from `@parity` trace codes during maintenance (nothing was lost either way); anything about large real
+codebases. No run could execute tests, which is part of why the plugin never said "done".
+
 ## Part of a trio
 
 Three plugins that each run alone and connect through **versioned files**, never by calling each
@@ -170,7 +206,7 @@ other:
 
 | Repo | Use it when |
 |---|---|
-| **html-to-code-handoff** (this one) | A design has to become code and nothing may be dropped quietly |
+| **html-to-code-handoff** (this one) | A design has to become code, and every gap - including places where the design contradicts itself - must reach a person instead of being settled quietly |
 | [rules-to-tests](https://github.com/datonefeed/rules-to-tests) | The same mistake keeps coming back and writing it down again has stopped working |
 | [ai-rules-setup](https://github.com/datonefeed/ai-rules-setup) | Agent rules have sprawled, or two rule files have drifted apart |
 
