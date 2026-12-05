@@ -29,7 +29,9 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/), đánh số theo 
   đủ tốn ~7-8 lần token, hơn nửa ở Pha 3, mà trên bộ bẫy của màn nhỏ không bắt thêm gì (`benchmarks/`). Đo trên
   một màn nhỏ: chế độ nhẹ tốn ~43% quy trình đủ, vẫn ~3,8 lần dựng thẳng (`benchmarks/results/light-mode.md`).
 - Bảng thông tin của bảng đối chiếu (`Người duyệt`, `Chạy kiểm`, `Quy trình`) nay được đọc cả khi nằm trong trích dẫn `>`,
-  với `\|` là gạch đứng trong ô và nhãn so ở dạng NFC - như `docs/interop.md` đã hứa. Dòng `Quy trình` sai số ô là LỖI;
+  với `\|` là gạch đứng trong ô và nhãn so ở dạng NFC - như `docs/interop.md` đã hứa; dòng không mở bằng `|` được đọc khi
+  nằm LIỀN trong bảng (đúng GFM - câu văn có gạch đứng đứng riêng thì không); nhãn có dấu hai chấm cuối là cùng nhãn;
+  khối code thụt lề và `<pre>` bị bỏ qua; `Người duyệt` còn chỗ giữ chỗ `<…>` không tính là đã duyệt; nhận "Qui trình". Dòng `Quy trình` sai số ô là LỖI;
   dòng nhắc chế độ nhẹ mang tên file (chạy `--quiet` trên nhiều bảng vẫn biết màn nào đi đường nhẹ).
 
 - `scan`, `review`, `convert` dặn **điền và sửa bảng đối chiếu bằng công cụ Edit**, không tự viết script sửa hàng

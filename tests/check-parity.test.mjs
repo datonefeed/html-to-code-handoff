@@ -1326,4 +1326,33 @@ test('Quy trình: dòng 3 ô, ô có gạch đứng thoát, bảng trong trích 
   const second = runCliFull(writeTemp('hai-kieu.md', table([DONE_ROW], { info: [TEST_RUN, '| Quy trình | đủ |', 'Quy trình | nhẹ |'] })))
   assert.equal(second.code, 1, second.out)
   assert.match(second.out, /có 2 dòng \| Quy trình \|/)
+  for (const row of ['| Qui trình | nhẹ |', '| Quy trình： | nhẹ |']) {
+    assert.match(runCliFull(writeTemp('qui.md', table([DONE_ROW], { info: [TEST_RUN, row] }))).out, /NHẮC Quy trình nhẹ/, row)
+  }
+})
+
+test('dòng văn có gạch đứng ở đầu file KHÔNG phải dòng bảng thông tin - không được thành chữ ký hay dấu chạy kiểm', () => {
+  /* Lượt kiểm 2 v0.4: bản sửa đầu bọc mọi dòng có `|` thành dòng bảng, và một câu văn làm --require-review /
+     --require-done thoát 0. Theo GFM, dòng không mở bằng `|` chỉ là dòng bảng khi nằm liền trong một bảng đang mở. */
+  const pre = (lines, info = []) =>
+    ['# Bảng', '', ...lines, '', META(CONTRACT, info), HEAD, DONE_ROW, '', '## Danh sách lệch', '(không)', ''].join('\n')
+  const prose = [
+    ['Người duyệt | ghi tên khi duyệt xong'],
+    ['Ghi chú cho người duyệt:', 'Người duyệt | <tên> - <ngày>', 'rồi mới chuyển sang Pha 2.'],
+    ['`Người duyệt | An - 2026-12-01`'],
+    ['Ví dụ:', '', '    | Người duyệt | An - 2026-12-01 |'],
+    ['<pre>', '| Người duyệt | An - 2026-12-01 |', '</pre>'],
+  ]
+  for (const lines of prose) {
+    const r = runCliFull(writeTemp('van.md', pre(lines)), '--require-review')
+    assert.equal(r.code, 1, `${lines.join(' / ')}\n${r.out}`)
+  }
+  const runProse = runCliFull(writeTemp('van2.md', pre(['Chạy kiểm | npm test · 12/12 xanh · An - 2026-12-03'])), '--require-done')
+  assert.equal(runProse.code, 1, runProse.out)
+  /* Chỗ giữ chỗ không phải tên người duyệt. */
+  const holder = runCliFull(writeTemp('giu-cho.md', table([DONE_ROW], { info: [TEST_RUN, '| Người duyệt | <tên> - <YYYY-MM-DD> |'] })), '--require-review')
+  assert.equal(holder.code, 1, holder.out)
+  /* Nhãn có dấu hai chấm là cùng một dòng: hai dòng Chạy kiểm thì phải báo. */
+  const twoRuns = runCliFull(writeTemp('hai-chay.md', table([DONE_ROW], { info: [TEST_RUN, '| Chạy kiểm: | npm test · 3/12 ĐỎ · An - 2026-12-03 |'] })), '--require-done')
+  assert.equal(twoRuns.code, 1, twoRuns.out)
 })

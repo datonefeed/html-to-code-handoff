@@ -66,7 +66,8 @@ sau khi tự chạy bài kiểm thì `--trace` nhắc từng dòng chưa có mã
   bộ kiểm dùng chung "không link artifact có id" không bắt: file UTF-16, host viết hoa (`Claude.ai`), link
   trong JSON có `/` thoát, link mã hoá phần trăm (`%2F`). Chỉ là lưới an toàn cho dán nhầm thông thường.
 - **K21 (nhẹ).** `design/sources.json` bị thay bằng `[]`, `{}` hay `null` thì bị coi là file khác của dự án - bảng
-  không NHẮC (sổ có khoá `v` hoặc `sources` mà sai khuôn thì có NHẮC).
+  không NHẮC (sổ có khoá `v` hoặc `sources` mà sai khuôn thì có NHẮC). Cùng lớp: sổ bị sửa tay thành khoá viết hoa
+  (`{"Sources":[]}`, `{"V":1,"Sources":[]}`) - kiểm độc lập v0.4 chỉ ra; tương đương xoá sổ.
 - **K22 (nhẹ).** `design/<file>` đã có dưới dạng THƯ MỤC thì `import` văng lỗi `EISDIR` (thoát 1 cả khi có
   `--exit-zero`; chưa chép gì).
 - **K23 (nhẹ, đỏ oan).** Bản thiết kế có file dữ liệu tên `sources.json` (ở bất kỳ thư mục nào) thì `import` từ chối
@@ -76,6 +77,8 @@ sau khi tự chạy bài kiểm thì `--trace` nhắc từng dòng chưa có mã
   cho phép Edit (vd `acceptEdits`).
 - **K25 (nhẹ).** Hook link: chỉ tắt khi biến đúng bằng `0`; vẫn chèn chỉ dẫn khi link nằm trong khối code; bỏ qua link
   có host viết hoa (`Claude.ai`) hay stdin có BOM - hook chỉ là gợi ý.
+- **K26 (nhẹ).** Dòng `| Quy trình | đủ / nhẹ |` (người duyệt chưa chọn, để nguyên hai chữ) được đọc là `đủ` theo chữ
+  đầu, không báo - đi theo hướng soát nhiều hơn, không phải xanh giả (kiểm độc lập v0.4).
 
 K15-K18 tìm ra ở lượt kiểm độc lập của bản nhận link thiết kế; hai lỗi nặng cùng lượt (sổ ghi "đã đối
 chiếu" cho cả nguồn khi `--expect` chỉ phủ một phần; `SOURCES.JSON` khác hoa / thường chép đè sổ nguồn)

@@ -514,8 +514,9 @@ export function readTestRun(text) {
   return readInfoRow(text, /^ch[aạ]y\s*ki[eể]m$/i)
 }
 
-/* Cho phép dấu hai chấm cuối nhãn (`| Quy trình: | nhẹ |`) - người viết tay hay thêm, và bỏ qua nó là im lặng đọc "đủ". */
-const PROCESS_LABEL = /^quy\s*tr[iì]nh\s*:?$/i
+/* "Quy trình" hay "Qui trình" - cả hai cách viết đều dùng; bỏ qua một cách là im lặng đọc "đủ". Dấu hai chấm cuối nhãn
+   được bộ đọc bỏ trước khi so (áp cho mọi nhãn). */
+const PROCESS_LABEL = /^qu[yi]\s*tr[iì]nh$/i
 
 /**
  * Đọc dòng `| Quy trình | đủ |` hoặc `| Quy trình | nhẹ - <lý do> |` trong bảng thông tin.
@@ -574,31 +575,54 @@ function readInfoRow(text, label, all = false, malformed = null) {
   let fence = null
   let comment = false
   const found = []
+  let inTable = false
+  let pre = false
   for (const raw of text.split(/\r?\n/)) {
     const f = fenceStep(fence, raw)
     fence = f.state
-    if (f.skip) continue
+    if (f.skip) {
+      inTable = false
+      continue
+    }
     const c = commentStep(comment, raw)
     comment = c.open
-    if (c.skip) continue
+    if (c.skip) {
+      inTable = false
+      continue
+    }
     if (/^##\s/.test(raw)) break
+    /* Khối `<pre>` là ví dụ, không phải bảng (lượt kiểm 2 v0.4). */
+    if (pre || /^\s*<pre[\s>]/i.test(raw)) {
+      pre = !/<\/pre>/i.test(raw)
+      inTable = false
+      continue
+    }
     /* Bảng thông tin trong trích dẫn `>` được đọc như bảng thường (docs/interop.md); `\|` là gạch đứng trong ô, không
        phải ranh giới ô (như bộ đọc dòng bảng); nhãn so ở dạng NFC. Bản v0.4 đầu bỏ qua cả ba - một người phản biện độc
        lập dựng được dòng `Quy trình` mà người đọc thấy "nhẹ" còn script im lặng đọc "đủ". */
-    let line = raw.replace(/^\s*(?:>\s?)+/, '').trim()
-    /* GFM không bắt buộc `|` ở đầu / cuối dòng bảng: `Quy trình | nhẹ |` vẫn hiện là một dòng bảng. Bản trước bỏ qua dòng
-       đó - người đọc thấy "nhẹ", script im lặng đọc "đủ" (kiểm độc lập v0.4). Dòng có gạch đứng mà không mở bằng `|` thì
-       bọc lại rồi đọc như dòng thường. */
-    if (!line.startsWith('|') && line.replaceAll('\\|', '').includes('|')) {
+    const unquoted = raw.replace(/^\s*(?:>\s?)+/, '')
+    /* Khối code thụt từ 4 dấu cách, ngoài một bảng đang mở, là ví dụ. */
+    if (!inTable && /^( {4}|\t)/.test(unquoted)) continue
+    let line = unquoted.trim()
+    if (!line.startsWith('|')) {
+      /* GFM: dòng không mở bằng `|` (vd `Quy trình | nhẹ |`) chỉ là dòng bảng khi nằm LIỀN trong một bảng đang mở - chưa
+         gặp dòng trống hay dòng khác. Bản sửa đầu bọc MỌI dòng có gạch đứng, và câu văn "Người duyệt | ghi tên khi duyệt
+         xong" thành chữ ký - `--require-review` xanh giả (lượt kiểm 2 v0.4). Dòng văn đứng riêng vẫn bị bỏ qua. */
+      if (!inTable || !line.replaceAll('\\|', '').includes('|')) {
+        inTable = false
+        continue
+      }
       line = '| ' + line + (line.endsWith('|') && !line.endsWith('\\|') ? '' : ' |')
     }
-    if (!line.startsWith('|')) continue
+    inTable = true
     const cells = line
       .replaceAll('\\|', '\u0000')
       .split('|')
       .slice(1, -1)
       .map((c) => c.trim().replaceAll('\u0000', '|'))
-    if (!label.test((cells[0] ?? '').replace(/[*_`]/g, '').normalize('NFC').trim())) continue
+    /* Nhãn: bỏ định dạng, NFC, bỏ dấu hai chấm cuối (cả dấu toàn góc) - `| Chạy kiểm: | … |` là cùng một dòng. */
+    const name = (cells[0] ?? '').replace(/[*_`]/g, '').normalize('NFC').trim().replace(/\s*[:：]$/, '')
+    if (!label.test(name)) continue
     if (cells.length !== 2) {
       malformed?.push(line)
       continue
@@ -616,7 +640,7 @@ export function isFilled(value) {
 }
 
 /** true khi dòng Người duyệt có tên thật. */
-export const isReviewed = isFilled
+export const isReviewed = (value) => isFilled(value) && !/<[^>]*>/.test(value)
 
 /**
  * Vì sao dòng `| Chạy kiểm |` CHƯA là dấu đã chạy kiểm - hoặc null khi nó đúng khuôn
