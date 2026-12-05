@@ -115,8 +115,10 @@ theo, và lúc đó sửa đắt gấp nhiều lần.
 
 Người duyệt xong thì **chính họ** ghi `<tên> - <YYYY-MM-DD>` vào dòng `| Người duyệt | (chưa duyệt) |`
 ở đầu bảng. Pha 2 kiểm dòng đó bằng script (`check-parity --require-review`) và không chạy khi nó
-còn `(chưa duyệt)`. Đừng tự ghi tên thay người duyệt - làm thế là tự chấm bài mình. Làm một mình thì **bạn** là người
-duyệt: đọc lại cả bảng như người khác viết, rồi mới ghi tên mình.
+còn `(chưa duyệt)`. Đừng tự ghi tên thay người duyệt - làm thế là tự chấm bài mình. Người dùng làm một mình thì
+**chính người dùng** là người duyệt: họ đọc lại cả bảng như người khác viết, rồi mới ghi tên mình. Agent không bao giờ
+ghi dòng `Người duyệt` hay dòng `Quy trình`, kể cả khi người dùng bảo "cứ duyệt giúp" - khi đó nói lại rằng dòng đó là
+chữ ký của người, và chỉ chỗ để họ tự ghi.
 
 Bảng có **khoảng 20 dòng hành vi trở xuống** thì nói thêm một câu: người duyệt có thể chọn chế độ nhẹ (bỏ Pha 3) bằng
 cách đổi dòng `| Quy trình | đủ |` thành `| Quy trình | nhẹ - <lý do> |` khi ký - kèm số dòng và cái giá: không có vai
