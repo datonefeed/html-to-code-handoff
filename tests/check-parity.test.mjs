@@ -1247,3 +1247,112 @@ test('hook NÓI khi khối code / `<!--` mở mà không đóng (v0.3.0 im, tron
   assert.ok(!/mở mà không đóng/.test(closed.stdout), closed.stdout)
   assert.match(closed.stdout, /Còn 1 dòng chưa xong/)
 })
+
+/* ------------------------------------------------ Quy trình đủ / nhẹ (v0.4, docs/decisions/0006) */
+
+test('Quy trình: đọc chữ đầu của ô; thiếu / trống = đủ; chữ lạ = null', async () => {
+  const { processMode, readProcess } = await import('../scripts/check-parity.mjs')
+  for (const v of [null, '', '-', '(chưa chọn)', 'đủ', 'Đủ', 'du', 'đủ - màn có quyền']) assert.equal(processMode(v), 'du', String(v))
+  for (const v of ['nhẹ', 'Nhẹ', 'nhe', 'nhẹ - 9 dòng, An - 2026-12-05', 'nhẹ (màn nhỏ)', 'nhẹ'.normalize('NFD')]) assert.equal(processMode(v), 'nhe', v)
+  for (const v of ['light', 'nhanh', 'nhẹnhàng', 'không']) assert.equal(processMode(v), null, v)
+  const md = table([DONE_ROW], { info: ['| **Quy trình** | `nhẹ` |'] })
+  assert.equal(readProcess(md), 'nhẹ')
+})
+
+test('Quy trình nhẹ: NHẮC kể cả --quiet, không đổi mã thoát; đủ / thiếu dòng thì im', () => {
+  /* Cổng xanh của màn đi đường nhẹ không được trông giống hệt cổng xanh của màn đã có vai khác soát. */
+  const light = writeTemp('nhe.md', table([DONE_ROW], { info: [TEST_RUN, '| Quy trình | nhẹ - màn 6 dòng |'] }))
+  const r = runCliFull(light, '--quiet', '--require-done')
+  assert.equal(r.code, 0, r.out)
+  assert.match(r.out, /NHẮC Quy trình nhẹ \(.*nhe\.md\): Pha 3 .* bỏ qua/, '--quiet không in tên file - dòng nhắc phải tự mang tên file')
+  for (const info of [[TEST_RUN, '| Quy trình | đủ |'], [TEST_RUN]]) {
+    const full = runCliFull(writeTemp('du.md', table([DONE_ROW], { info })), '--require-done')
+    assert.equal(full.code, 0, full.out)
+    assert.doesNotMatch(full.out, /Quy trình/)
+  }
+})
+
+test('Quy trình ghi sai hoặc hai dòng: LỖI, mã thoát 1 - không đoán chế độ thay người ghi', () => {
+  const odd = runCliFull(writeTemp('la.md', table([DONE_ROW], { info: [TEST_RUN, '| Quy trình | light |'] })))
+  assert.equal(odd.code, 1, odd.out)
+  assert.match(odd.out, /LỖI {2}\| Quy trình \| phải bắt đầu bằng "đủ" hoặc "nhẹ", đang là "light"/)
+  const two = runCliFull(writeTemp('hai.md', table([DONE_ROW], { info: [TEST_RUN, '| Quy trình | nhẹ |', '| Quy trình | đủ |'] })))
+  assert.equal(two.code, 1, two.out)
+  assert.match(two.out, /có 2 dòng \| Quy trình \|/)
+  assert.doesNotMatch(two.out, /NHẮC Quy trình nhẹ/, 'hai dòng thì không biết chế độ nào thật - không được nhắc như đã chọn nhẹ')
+  /* Dòng trong khối ví dụ không phải dòng khai (cùng bộ đọc với Người duyệt / Chạy kiểm). */
+  const fenced = table([DONE_ROW], { info: [TEST_RUN, '', '```md', '| Quy trình | nhẹ |', '```'] })
+  assert.doesNotMatch(runCliFull(writeTemp('rao.md', fenced)).out, /Quy trình nhẹ/)
+})
+
+test('convert nhận ra chế độ nhẹ bằng ĐÚNG câu check-parity in ra; scan / convert dặn không tự đổi dòng Quy trình', () => {
+  /* convert đọc phần chèn của check-parity để biết đi đường nào. Đổi câu in ở script mà quên skill thì convert
+     không bao giờ thấy chế độ nhẹ - và không có gì đỏ. */
+  const light = runCliFull(writeTemp('nhe2.md', table([DONE_ROW], { info: [TEST_RUN, '| Quy trình | nhẹ |'] })))
+  const phrase = light.out.match(/NHẮC Quy trình nhẹ/)?.[0]
+  assert.ok(phrase, light.out)
+  const convert = readFileSync(join(ROOT, 'skills', 'convert', 'SKILL.md'), 'utf8')
+  assert.ok(convert.includes(phrase), 'convert phải trích đúng câu script in ra')
+  assert.match(convert, /Không tự\s+đổi dòng `Quy trình`/)
+  assert.match(readFileSync(join(ROOT, 'skills', 'scan', 'SKILL.md'), 'utf8'), /Không tự đổi dòng đó/)
+})
+
+test('Quy trình: dòng 3 ô, ô có gạch đứng thoát, bảng trong trích dẫn, nhãn NFD - không dòng nào được im lặng đọc thành đủ', () => {
+  /* Phản biện 2026-12-05: cả bốn kiểu này làm người đọc thấy "nhẹ" mà script im lặng đọc "đủ" - cổng xanh của màn đi
+     đường nhẹ lại trông giống hệt màn đã có vai khác soát. */
+  const three = runCliFull(writeTemp('ba-o.md', table([DONE_ROW], { info: [TEST_RUN, '| Quy trình | nhẹ | màn nhỏ |'] })))
+  assert.equal(three.code, 1, three.out)
+  assert.match(three.out, /phải có đúng hai ô/)
+
+  const escaped = table([DONE_ROW], { info: [TEST_RUN, '| Quy trình | nhẹ - a \\| b |'] })
+  const e = runCliFull(writeTemp('thoat.md', escaped))
+  assert.equal(e.code, 0, e.out)
+  assert.match(e.out, /NHẮC Quy trình nhẹ/, 'gạch đứng thoát là chữ trong ô, không phải ranh giới ô')
+
+  const quoted = [
+    '# Bảng', '', '> | | |', '> |---|---|', '> | Nguồn thiết kế | `x.html` |', `> | Hợp đồng | ${CONTRACT} |`,
+    `> ${TEST_RUN}`, '> | Quy trình | nhẹ |', '', HEAD, DONE_ROW, '', '## Danh sách lệch', '(không)', '',
+  ].join('\n')
+  assert.match(runCliFull(writeTemp('trich.md', quoted)).out, /NHẮC Quy trình nhẹ/, 'bảng thông tin trong trích dẫn đọc như bảng thường')
+
+  const nfd = table([DONE_ROW], { info: [TEST_RUN, '| Quy trình | nhẹ |'] })
+  assert.match(runCliFull(writeTemp('nfd.md', nfd)).out, /NHẮC Quy trình nhẹ/, 'nhãn viết NFD vẫn là nhãn Quy trình')
+
+  /* Kiểm độc lập v0.4: GFM không bắt buộc `|` ở đầu dòng, và người viết tay hay thêm dấu hai chấm sau nhãn. */
+  for (const row of ['Quy trình | nhẹ |', 'Quy trình | nhẹ', '| Quy trình: | nhẹ |']) {
+    const r = runCliFull(writeTemp('khong-gach-dau.md', table([DONE_ROW], { info: [TEST_RUN, row] })))
+    assert.match(r.out, /NHẮC Quy trình nhẹ/, `"${row}" phải được đọc là nhẹ`)
+  }
+  const second = runCliFull(writeTemp('hai-kieu.md', table([DONE_ROW], { info: [TEST_RUN, '| Quy trình | đủ |', 'Quy trình | nhẹ |'] })))
+  assert.equal(second.code, 1, second.out)
+  assert.match(second.out, /có 2 dòng \| Quy trình \|/)
+  for (const row of ['| Qui trình | nhẹ |', '| Quy trình： | nhẹ |']) {
+    assert.match(runCliFull(writeTemp('qui.md', table([DONE_ROW], { info: [TEST_RUN, row] }))).out, /NHẮC Quy trình nhẹ/, row)
+  }
+})
+
+test('dòng văn có gạch đứng ở đầu file KHÔNG phải dòng bảng thông tin - không được thành chữ ký hay dấu chạy kiểm', () => {
+  /* Lượt kiểm 2 v0.4: bản sửa đầu bọc mọi dòng có `|` thành dòng bảng, và một câu văn làm --require-review /
+     --require-done thoát 0. Theo GFM, dòng không mở bằng `|` chỉ là dòng bảng khi nằm liền trong một bảng đang mở. */
+  const pre = (lines, info = []) =>
+    ['# Bảng', '', ...lines, '', META(CONTRACT, info), HEAD, DONE_ROW, '', '## Danh sách lệch', '(không)', ''].join('\n')
+  const prose = [
+    ['Người duyệt | ghi tên khi duyệt xong'],
+    ['Ghi chú cho người duyệt:', 'Người duyệt | <tên> - <ngày>', 'rồi mới chuyển sang Pha 2.'],
+    ['`Người duyệt | An - 2026-12-01`'],
+    ['Ví dụ:', '', '    | Người duyệt | An - 2026-12-01 |'],
+    ['<pre>', '| Người duyệt | An - 2026-12-01 |', '</pre>'],
+  ]
+  for (const lines of prose) {
+    const r = runCliFull(writeTemp('van.md', pre(lines)), '--require-review')
+    assert.equal(r.code, 1, `${lines.join(' / ')}\n${r.out}`)
+  }
+  const runProse = runCliFull(writeTemp('van2.md', pre(['Chạy kiểm | npm test · 12/12 xanh · An - 2026-12-03'])), '--require-done')
+  assert.equal(runProse.code, 1, runProse.out)
+  /* Chỗ giữ chỗ không phải tên người duyệt. */
+  const holder = runCliFull(writeTemp('giu-cho.md', table([DONE_ROW], { info: [TEST_RUN, '| Người duyệt | <tên> - <YYYY-MM-DD> |'] })), '--require-review')
+  assert.equal(holder.code, 1, holder.out)
+  /* Nhãn có dấu hai chấm là cùng một dòng: hai dòng Chạy kiểm thì phải báo. */
+  const twoRuns = runCliFull(writeTemp('hai-chay.md', table([DONE_ROW], { info: [TEST_RUN, '| Chạy kiểm: | npm test · 3/12 ĐỎ · An - 2026-12-03 |'] })), '--require-done')
+  assert.equal(twoRuns.code, 1, twoRuns.out)
+})

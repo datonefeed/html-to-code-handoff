@@ -12,12 +12,23 @@
 
 # html-to-code-handoff
 
-**Parity audit for design handoffs.** A Claude Code plugin that turns a UI design into frontend
-code *without silent omissions* — and proves it did.
+**Turns a design handoff into a reviewed parity table, plus a list of the places where the design's notes and its
+code disagree - for the designer to decide.** A Claude Code plugin.
 
 > **Demo GIF — not recorded yet.** Record a 15–20 second clip following
 > [docs/demo-script.md](docs/demo-script.md), save it as `assets/demo.gif`, and replace this
 > block with the image line that file shows.
+
+## Why - three lines, with numbers
+
+- **It leaves a record instead of a "done".** Each behaviour in the design becomes a row with a status that a person
+  signs off. In the benchmark the plugin ended all 4 of its runs with "not done yet" and a list of what was unverified;
+  a plain agent opened 3 of 6 runs with "done" (no run could execute tests - part of the reason).
+- **Contradictions go to a person.** Where the design's notes and its own code disagreed, the plugin handed all 4 such
+  places to a human in the benchmark; a plain agent picked a side itself in all 6 cases, and on the small screen (3 runs)
+  said nothing about it. Not fully blind-judged; the 4 places were listed after seeing the runs.
+- **It costs more, and it does not catch more.** On planted gaps it found nothing a plain agent missed, at ~7-8x the tokens
+  for the full process, or ~3.8x in light mode. Small benchmark, n = 1-2 per screen - see [Benchmark](#benchmark).
 
 ## The problem
 
@@ -34,8 +45,8 @@ code is a file; nobody ever put the two side by side and counted.
 
 ## What this does
 
-Four phases, four commands. The method is the product; the scripts only make the gaps impossible
-to hide.
+Four phases, four commands. The method is the product; the scripts only make the gaps that the table
+records hard to hide.
 
 | Command | Phase | What it does |
 |---|---|---|
@@ -58,9 +69,12 @@ $ node scripts/scan-design.mjs examples/expense-claim/design/expense-claim.html 
   hàm xử lý 17 · điều kiện 14 · dữ liệu màn 5 · state demo 4 · thông báo 4
 ```
 
-**Seven keys across two lookup maps.** That count is the one thing in this package a machine knows
-and a person routinely gets wrong — a four-key map covered by three branches runs fine, passes
-every check, and loses a business rule.
+(The scanner prints in Vietnamese. In English: 57 rows from expense-claim.html - inputs 6 · clickables 5 · lookup maps 2
+(7 keys) · handlers 17 · conditionals 14 · screen data 5 · demo states 4 · messages 4.)
+
+**Seven keys across two lookup maps.** That count is something a machine gets right and a person
+can easily get wrong - a four-key map covered by three branches runs fine, passes every check, and
+loses a business rule. (The benchmark deliberately left lookup maps out, so this is not measured.)
 
 The scanner **only ever reads the design file.** It never reads your code and never claims your
 code is complete. Putting the two numbers side by side is a human step, by design.
@@ -93,6 +107,21 @@ claude --plugin-dir ./html-to-code-handoff
 
 Needs Node 18 or newer. No npm install — the scripts use only what ships with Node.
 
+### "Host key verification failed" when installing or updating
+
+Claude Code fetches the plugin with git. It tries SSH first and falls back to HTTPS when SSH fails -
+but not when your machine has never seen GitHub's SSH host key: then it stops at
+`No ED25519 host key is known for github.com … Host key verification failed`. Add the key once,
+after checking its fingerprint against GitHub's official page ("GitHub's SSH key fingerprints"):
+
+```bash
+ssh-keyscan -t ed25519 github.com > github.key
+ssh-keygen -lf github.key        # must print the ED25519 fingerprint published by GitHub
+cat github.key >> ~/.ssh/known_hosts
+```
+
+Do not add the key if the fingerprint differs. Then run the install or `claude plugin update` again.
+
 ## Quick start
 
 ```bash
@@ -108,6 +137,16 @@ That column is the expensive part and the only part a script cannot do for you.
 ```
 
 Then open every state listed at the bottom of the table and look at it.
+
+**A small screen** (about 20 rows or fewer)? Whoever signs the table can change `| Quy trình | đủ |` to
+`| Quy trình | nhẹ - <reason> |`: phase 3 is skipped, at ~43% of the full cost in one measured run (building directly is
+cheaper still), and the self-check that replaces phase 3 was not exercised in that run. The skills tell the agent never
+to change that row itself, and `check-parity` prints a reminder on every run that no second role has read the code
+([decision 0006](docs/decisions/0006-che-do-nhe.md)).
+
+**Got a link from a design tool's Hand off button?** Paste it. The plugin checks it is a design and offers
+`/html-to-code-handoff:scan <link>` before any code is written - an experimental path; the guaranteed one is the design's
+original files. See [Design sources](#design-sources).
 
 There is a worked exercise in [`examples/expense-claim/`](examples/expense-claim/) with **four
 deliberate gaps** planted in the converted code. Three are findable by reading. The fourth is only
@@ -137,6 +176,25 @@ node scripts/check-parity.mjs parity-checkout.md --trace src
 
 Trace codes are **optional**. Skip them and nothing else changes.
 
+## Benchmark
+
+Small, and published with its method - [benchmarks/README.md](benchmarks/README.md). A plain agent against the plugin
+on screens it had never seen, n = 1-2 per screen, one model, traps written by the maintainer. Planted gaps were
+blind-judged; the contradiction row was judged by a model that could tell which run used the plugin, its 4 places were
+listed after seeing the runs, and the "done" row was read from transcripts.
+
+| | Plain agent | Plugin, full process | Plugin, light mode |
+|---|---|---|---|
+| Planted gaps found, outside design contradictions | all | all | all (one small screen) |
+| Design contradictions handed to a person | 0 of 6 - picked a side itself | 4 of 4 | 1 of 1 |
+| Opens by saying the screen is done | 3 of 6 runs | 0 of 3 | 0 of 1 |
+| Tokens, relative to a plain agent | 1x | ~7-8x | ~3.8x |
+
+What it does **not** show: that the plugin catches more gaps; that its second-role review (which did flag bugs outside
+the planted traps in the plugin's own code) beats a plain agent, since the plain agent's code was not checked for those;
+any value from `@parity` trace codes during maintenance (nothing was lost either way); anything about large real
+codebases. No run could execute tests, which is part of why the plugin never said "done".
+
 ## Part of a trio
 
 Three plugins that each run alone and connect through **versioned files**, never by calling each
@@ -155,7 +213,7 @@ other:
 
 | Repo | Use it when |
 |---|---|
-| **html-to-code-handoff** (this one) | A design has to become code and nothing may be dropped quietly |
+| **html-to-code-handoff** (this one) | A design has to become code, and every gap - including places where the design contradicts itself - must reach a person instead of being settled quietly |
 | [rules-to-tests](https://github.com/datonefeed/rules-to-tests) | The same mistake keeps coming back and writing it down again has stopped working |
 | [ai-rules-setup](https://github.com/datonefeed/ai-rules-setup) | Agent rules have sprawled, or two rule files have drifted apart |
 
@@ -186,18 +244,42 @@ does not depend on any design tool's MCP server, and nothing in it calls the net
 a `claude.ai` artifact link to a public repo: it only opens for members of the organization it was
 shared with.
 
+**Two ways in - one guaranteed, one experimental.**
+
+- **Guaranteed: the original files.** Download the design's original files (or the project archive)
+  into your repo and run `/html-to-code-handoff:scan <file.html>` on each screen.
+- **Experimental: the design link.** Just paste the design's link into Claude Code - alone, inside the
+  "Implement this design in this codebase: …" prompt of the hand-off button, or in your own words. The
+  hand-off button is not always shown; **Copy link** is enough. The plugin notices the link, checks that it
+  is a design (a doc or a slide deck is left alone, without a word), and asks you to run
+  `/html-to-code-handoff:scan <link>` before any code is written. That command asks Claude Code to read the
+  design from the link, save the files as they are, and import them into `design/` with
+  `scripts/design-source.mjs`, which checks each file against the hash the source reports and records
+  `design/sources.json`. The official docs say Claude can read a shared artifact from its URL; that the
+  reading tool **saves files to disk and reports hashes** is observed behaviour, not documented - see
+  [decision 0005](docs/decisions/0005-ngoai-le-duong-link-thiet-ke.md). When it cannot save files, the
+  skill stops and points you to the original files. When there is no hash, the import says
+  "not checked", and every parity table built from such a file carries that warning at the top.
+
 ## What the hook does, and how to turn it off
 
-One hook, on `Stop`. It checks whether a parity table in the working directory still has unfinished
-rows and prints a one-line reminder if so.
+Two hooks.
+
+- **`Stop`** checks whether a parity table in the working directory still has unfinished rows and
+  prints a one-line reminder if so.
+- **`UserPromptSubmit`** - when your message contains a `claude.ai` artifact link, it adds a short
+  instruction to Claude's context (not shown to you): check whether the link is a design, and if so go
+  through the parity table before writing code; if it is not a design, say nothing about it. It does
+  not open the link and never blocks your message. Turn it off on its own with the environment variable
+  `HTML_TO_CODE_HANDOFF_LINK_HINT=0`.
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/hooks/parity-reminder.mjs"
 ```
 
-It **never blocks** (always exits 0, on every branch including errors), **never writes** anything
-into your project, and **never touches the network**. It stays silent until a `parity-*.md` file
-exists, so installing the plugin changes nothing until you opt in by running `scan`.
+Both **never block** (always exit 0, on every branch including errors), **never write** anything
+into your project, and **never touch the network**. The `Stop` hook stays silent until a
+`parity-*.md` file exists; the link hook stays silent unless a message contains an artifact link.
 
 Turn it off: `/plugin disable html-to-code-handoff`, or delete `hooks/hooks.json` from your copy.
 
@@ -205,15 +287,15 @@ Turn it off: `/plugin disable html-to-code-handoff`, or delete `hooks/hooks.json
 
 - **The scanner matches text patterns, not a parsed syntax tree.** It fails *visibly* (odd rows in the table) rather than silently. See
   [references/limitations.md](references/limitations.md).
-- **It only reads the design.** It cannot tell you your code is complete. It makes gaps impossible
-  to hide; it does not find them for you.
+- **It only reads the design.** It cannot tell you your code is complete. It makes the gaps the
+  table records hard to hide; it does not find them for you.
 - **A green `check-parity` means the table has no holes.** It does not mean the screen is done.
 - **Nothing forces phase 3 through a separate agent.** That is a rule of the process, not of the
-  software — a model grading its own work will tell you it is complete.
+  software - a model grading its own work reads back its own intent, not the code.
 - `claude plugin eval` ships with 5 cases but **has never been run**; see `CHANGELOG.md`.
 
 **Non-interactive runs (`claude -p`, CI, one agent calling another).** Nobody is there to approve
-anything, so three things behave differently - measured, not assumed, by an independent trial run:
+anything, so three things behave differently - seen in independent trial runs (CHANGELOG), not assumed:
 
 - **Writing files is refused by default.** `scan` (filling in the table) and `convert` write into your project. Run with `--permission-mode acceptEdits`, or
   approve interactively. This plugin deliberately does **not** pre-grant `Write` or `Edit`: that

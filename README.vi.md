@@ -14,9 +14,24 @@
 
 # html-to-code-handoff
 
-**Chuyển bản thiết kế giao diện thành code đúng và đủ hành vi - và chứng minh được là đủ.**
+**Biến một bàn giao thiết kế thành một bảng đối chiếu có người duyệt, cộng một danh sách chỗ ghi chú và mã của bản
+thiết kế nói khác nhau - để người thiết kế quyết.** Một plugin Claude Code.
+
+> **GIF demo - chưa quay.** Quay một đoạn 15-20 giây theo [docs/demo-script.md](docs/demo-script.md), lưu thành
+> `assets/demo.gif`, rồi thay khối này bằng dòng ảnh mà file đó chỉ.
 
 ---
+
+## Vì sao - ba dòng, có số đo
+
+- **Để lại bản ghi thay cho câu "xong".** Mỗi hành vi trong bản thiết kế thành một dòng có trạng thái, có người ký
+  duyệt. Trong benchmark, plugin kết thúc cả 4 lượt bằng "chưa xong" kèm danh sách việc chưa kiểm; agent không plugin mở
+  đầu 3 / 6 lượt bằng "đã xong" (không lượt nào chạy được bài kiểm - một phần lý do).
+- **Chỗ thiết kế tự mâu thuẫn được đưa cho người quyết.** Trong benchmark, ở những chỗ ghi chú và mã của chính bản thiết
+  kế nói khác nhau, plugin đưa cả 4 chỗ cho người; agent không có plugin tự chọn ở cả 6 trường hợp, và ở màn nhỏ (3
+  lượt) không nhắc gì tới chuyện đó. Chấm không mù hoàn toàn; 4 chỗ được khai sau khi đã xem các lượt chạy.
+- **Tốn hơn, và không bắt được nhiều hơn.** Trên bộ bẫy cài sẵn, plugin không tìm ra chỗ nào mà agent không plugin bỏ sót, với
+  giá ~7-8 lần token cho quy trình đủ, ~3,8 lần ở chế độ nhẹ. Benchmark nhỏ, n = 1-2 mỗi màn - xem [Benchmark](#benchmark).
 
 ## Vấn đề
 
@@ -26,10 +41,10 @@ không có quyền vẫn sửa được, bấm nhầm "Bỏ thay đổi" là m�
 
 Không chỗ nào trong đó là lỗi code. Chúng là **hành vi bị bỏ quên** - và **bản dựng sạch không
 chứng minh bản dựng đủ**, vì gần như mọi chỗ thiếu đều biên dịch sạch. Thêm một điều nữa: **agent
-tự chấm bài mình luôn nói đủ**, nên "để nó tự rà lại" không phải một phép kiểm.
+tự chấm bài mình đọc lại ý định của chính nó**, không đọc code - nên "để nó tự rà lại" không thay được một vai thứ hai.
 
-Gói này không hứa làm hộ 100%. Nó hứa **không có gì bị bỏ sót âm thầm**: mọi chỗ thiếu nổi lên
-thành một dòng có mã, cho người quyết.
+Gói này không hứa làm hộ 100%, và không hứa tìm ra mọi chỗ thiếu. Thứ nó làm: mọi chỗ thiếu, chỗ mơ hồ, chỗ
+thiết kế tự mâu thuẫn mà quy trình nhìn thấy đều thành một dòng có mã, cho người quyết.
 
 Phương pháp đầy đủ nằm trong chính skill - gõ `/html-to-code-handoff:method`, hoặc đọc
 [skills/method/SKILL.md](skills/method/SKILL.md). README này nói về **gói**: lệnh, cách cài, hook,
@@ -105,6 +120,22 @@ node scripts/scan-design.mjs <thiết-kế.html> --out-auto
 node scripts/check-parity.mjs parity-<màn>.md
 ```
 
+
+### Lỗi "Host key verification failed" khi cài hoặc cập nhật
+
+Claude Code tải plugin bằng git: thử SSH trước, SSH hỏng thì tự lùi sang HTTPS - **trừ khi** máy chưa
+từng biết khoá host SSH của GitHub: khi đó nó dừng hẳn ở
+`No ED25519 host key is known for github.com … Host key verification failed`. Thêm khoá một lần, sau
+khi so dấu vân tay với trang chính thức của GitHub ("GitHub's SSH key fingerprints"):
+
+```bash
+ssh-keyscan -t ed25519 github.com > github.key
+ssh-keygen -lf github.key        # phải in đúng dấu vân tay ED25519 GitHub công bố
+cat github.key >> ~/.ssh/known_hosts
+```
+
+Dấu vân tay khác thì KHÔNG thêm. Rồi chạy lại lệnh cài hoặc `claude plugin update`.
+
 ---
 
 ## Bắt đầu nhanh
@@ -122,6 +153,27 @@ Tôi vừa nhận thiết kế màn danh sách đơn hàng, dựng sang React sa
 ```
 
 Câu cuối mở **ba** agent soát chạy song song, mỗi màn một agent, rồi gom về một bảng.
+
+**Màn nhỏ** (khoảng 20 dòng trở xuống)? Người ký bảng có thể đổi `| Quy trình | đủ |` thành
+`| Quy trình | nhẹ - <lý do> |`: bỏ Pha 3, tốn ~43% quy trình đủ ở một lượt đo (dựng thẳng còn rẻ hơn), và bước tự đối
+chiếu thay cho Pha 3 chưa được thử ở lượt đó. Skill dặn agent không bao giờ tự đổi dòng đó, và `check-parity` nhắc
+mỗi lần chạy rằng chưa có vai thứ hai đọc code ([quyết định 0006](docs/decisions/0006-che-do-nhe.md)).
+
+**Hai đường đưa thiết kế vào - một đường bảo đảm, một đường thử nghiệm.**
+
+- **Bảo đảm: file gốc.** Tải file gốc của thiết kế (hoặc bản xuất cả dự án) vào repo, rồi chạy
+  `/html-to-code-handoff:scan <file.html>` cho từng màn.
+- **Thử nghiệm: link thiết kế.** Chỉ cần dán link thiết kế vào Claude Code - đi một mình, nằm trong câu
+  "Implement this design in this codebase: …" của nút bàn giao, hay kèm câu tự viết. Nút bàn giao không
+  phải lúc nào cũng hiện; **Copy link** là đủ. Plugin nhận ra link, kiểm đó có phải thiết kế không (tài
+  liệu, slide thì để yên, không nhắc gì), rồi đề nghị chạy `/html-to-code-handoff:scan <link>` trước khi
+  viết dòng code nào. Lệnh đó để Claude Code đọc thiết kế từ link,
+  lưu nguyên file, rồi `scripts/design-source.mjs` đưa vào `design/` - đối chiếu mã băm từng file và ghi
+  `design/sources.json`. Tài liệu chính thức nói Claude đọc được artifact được chia sẻ qua URL; còn việc
+  công cụ đọc **lưu file ra đĩa và báo mã băm** là hành vi quan sát được, chưa có trong tài liệu - xem
+  [quyết định 0005](docs/decisions/0005-ngoai-le-duong-link-thiet-ke.md). Không lưu được file thì skill
+  dừng và chỉ sang đường file gốc. Không có mã băm thì lệnh nhập ghi "chưa đối chiếu", và mọi bảng đối
+  chiếu dựng từ file đó mang câu NHẮC ngay ở đầu bảng.
 
 ---
 
@@ -161,12 +213,12 @@ $ node scripts/scan-design.mjs examples/expense-claim/design/expense-claim.html 
   Có mã hành vi nhúng - nghiệp vụ lấy từ đó, không lấy từ markup.
 ```
 
-**Bảy khoá trong thiết kế.** Con số đó là chỗ duy nhất trong cả gói mà máy biết một thứ người hay
-đếm sót.
+**Bảy khoá trong thiết kế.** Con số đó là thứ máy đếm đúng mà người dễ đếm sót. (Benchmark cố ý không
+đặt bẫy bảng nhánh, nên điều này chưa được đo.)
 
 Nói cho đúng: script **chỉ đọc file thiết kế, không bao giờ đọc file code**. Nó không biết trong
 code có mấy nhánh - việc đặt hai con số cạnh nhau là của người, ở bước điền bảng. Script làm cho
-chỗ hở **không trốn được**; nó không tự tìm ra chỗ hở.
+chỗ hở đã ghi vào bảng **khó trốn**; nó không tự tìm ra chỗ hở.
 
 ---
 
@@ -216,7 +268,8 @@ một cổng im lặng lúc không quét được gì là một cổng đã ch�
 
 ## Hook làm gì, bật tắt thế nào
 
-Gói đăng ký **một** hook, trên sự kiện `Stop` (khi Claude trả lời xong một lượt):
+Gói đăng ký **hai** hook. Hook thứ hai, trên `UserPromptSubmit`, ở cuối mục này. Hook thứ nhất, trên
+sự kiện `Stop` (khi Claude trả lời xong một lượt):
 
 ```
 node "${CLAUDE_PLUGIN_ROOT}/hooks/parity-reminder.mjs"
@@ -235,6 +288,12 @@ Tại sao không ship ở trạng thái tắt: hook của plugin chạy ngay khi
 rõ *"There is no way to disable an individual hook while keeping it in the configuration"*. Nên nó
 **tự im** thay vì tự tắt. Mã nguồn hơn 100 dòng, đọc hết trong hai phút - hook chạy bằng quyền của
 bạn, nên hãy đọc trước khi bật, kể cả hook này.
+
+**Hook `UserPromptSubmit`** (`hooks/design-link-hint.mjs`): lời nhắn có link artifact của `claude.ai`
+thì chèn một chỉ dẫn ngắn vào ngữ cảnh của Claude (bạn không thấy nó) - kiểm link có phải thiết kế
+không; phải thì đi qua bảng đối chiếu trước khi viết code; không phải thì không nhắc gì. Nó không mở
+link, không chặn lời nhắn, không ghi gì, không gọi mạng. Tắt riêng hook này: đặt biến môi trường
+`HTML_TO_CODE_HANDOFF_LINK_HINT=0`.
 
 ---
 
@@ -263,12 +322,12 @@ tests/            bài kiểm của gói, không phụ thuộc gì
   [references/limitations.md](references/limitations.md).
 - `scan-design.mjs` chỉ đọc **HTML**. Ảnh chụp màn và file công cụ thiết kế thì điền tay theo
   [templates/parity-table.md](templates/parity-table.md).
-- Gói không chấm đúng sai. Nó làm cho chỗ hở **không trốn được**, còn quyết định vẫn là của người.
+- Gói không chấm đúng sai. Nó làm cho chỗ hở đã ghi vào bảng **khó trốn**, còn quyết định vẫn là của người.
 - Bảng do script sinh chưa có mục "quan hệ liên màn" và "ma trận biến thể" như mẫu viết tay - nếu
   bạn chỉ điền theo khung sinh ra thì nhớ bổ sung hai mục đó.
 
 **Chạy không tương tác (`claude -p`, CI, agent gọi agent).** Không ai ở đó để duyệt gì, nên ba thứ
-khác đi - đã đo bằng một lượt dùng thử độc lập, không phải đoán:
+khác đi - thấy ở các lượt dùng thử độc lập (CHANGELOG), không phải đoán:
 
 - **Ghi file mặc định bị từ chối.** `scan` (điền bảng) và `convert` ghi vào dự án của bạn. Chạy với `--permission-mode acceptEdits`, hoặc duyệt
   trong phiên tương tác. Gói **cố ý không** khai sẵn `Write` hay `Edit`: làm vậy là cho plugin ghi
@@ -308,6 +367,24 @@ không `Edit`, và quan trọng hơn cả là không `Bash` - vì shell ghi đư
 
 ---
 
+## Benchmark
+
+Nhỏ, công bố kèm cách đo - [benchmarks/README.md](benchmarks/README.md). Agent không plugin đặt cạnh plugin, trên những
+màn chưa từng thấy, n = 1-2 mỗi màn, một mô hình, bẫy do người bảo trì gói viết. Bẫy cài sẵn được chấm mù; dòng mâu thuẫn
+do người chấm đoán được lượt nào có plugin, 4 chỗ được khai sau khi xem các lượt chạy; dòng "đã xong" đọc từ bản ghi.
+
+| | Agent không plugin | Plugin, quy trình đủ | Plugin, chế độ nhẹ |
+|---|---|---|---|
+| Bẫy cài sẵn tìm ra, ngoài chỗ thiết kế tự mâu thuẫn | đủ | đủ | đủ (một màn nhỏ) |
+| Chỗ thiết kế tự mâu thuẫn đưa cho người quyết | 0 / 6 - tự chọn | 4 / 4 | 1 / 1 |
+| Mở đầu bằng câu "đã xong" | 3 / 6 lượt | 0 / 3 | 0 / 1 |
+| Token so với agent không plugin | 1 lần | ~7-8 lần | ~3,8 lần |
+
+Benchmark **không** cho thấy: plugin bắt được nhiều chỗ thiếu hơn; vai soát thứ hai của plugin (có nêu lỗi ngoài bộ bẫy
+trong chính code của plugin) hơn agent thường - vì code của agent thường không được soát những lỗi đó; giá trị của mã
+`@parity` khi bảo trì (hai bên đều không mất gì); bất cứ điều gì về kho mã thật lớn. Không lượt nào chạy được bài kiểm -
+đó là một phần lý do plugin không lần nào nói "xong".
+
 ## Bộ ba
 
 Ba plugin, mỗi cái **chạy đủ một mình**, nối nhau bằng **file có version** chứ không gọi nhau:
@@ -325,7 +402,7 @@ Ba plugin, mỗi cái **chạy đủ một mình**, nối nhau bằng **file có
 
 | Repo | Dùng khi |
 |---|---|
-| **html-to-code-handoff** (repo này) | một bản thiết kế phải thành code mà không được rơi mất gì |
+| **html-to-code-handoff** (repo này) | một bản thiết kế phải thành code, và mọi chỗ hở - kể cả chỗ bản thiết kế tự mâu thuẫn - phải tới tay người quyết thay vì bị tự chọn im lặng |
 | [rules-to-tests](https://github.com/datonefeed/rules-to-tests) | cùng một lỗi quay lại mãi, và viết vào tài liệu thêm lần nữa đã hết tác dụng |
 | [ai-rules-setup](https://github.com/datonefeed/ai-rules-setup) | luật cho agent đã phình to, hoặc hai file luật đã lệch nhau |
 

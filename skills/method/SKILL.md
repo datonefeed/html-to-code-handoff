@@ -1,7 +1,7 @@
 ---
 name: method
-description: Phương pháp chuyển bản thiết kế giao diện (HTML, bản xuất từ công cụ thiết kế, ảnh chụp màn) thành code frontend ĐÚNG và ĐỦ hành vi, không bỏ sót âm thầm. Bốn pha - kiểm kê, dựng, chấm bằng một vai khác, chạy và xem tận mắt - cùng năm trạng thái phân biệt "phải sửa" với "chờ người quyết". Dùng khi nhận handoff thiết kế, convert mockup hay prototype sang React/Vue/Svelte/HTML, dựng lại một màn theo bản thiết kế mới, hoặc rà một màn đã code xem có thiếu gì so với thiết kế.
-when_to_use: Khi người dùng nhắc design handoff, bàn giao thiết kế, convert thiết kế, mockup sang code, bản thiết kế HTML, prototype sang code, parity, kiểm kê màn, thiếu hành vi, đối chiếu thiết kế với code - hoặc khi người dùng đưa một file .html/ảnh chụp màn và bảo dựng lại thành code.
+description: Phương pháp chuyển bản thiết kế giao diện (HTML, bản xuất từ công cụ thiết kế, ảnh chụp màn) thành code frontend ĐÚNG và ĐỦ hành vi, không bỏ sót âm thầm. Bốn pha - kiểm kê, dựng, chấm bằng một vai khác, chạy và xem tận mắt - cùng năm trạng thái phân biệt "phải sửa" với "chờ người quyết". Dùng khi nhận handoff thiết kế, convert mockup hay prototype sang React/Vue/Svelte/HTML, dựng lại một màn theo bản thiết kế mới, hoặc rà một màn đã code xem có thiếu gì so với thiết kế. Cũng dùng khi lời nhắn có link thiết kế của claude.ai (dạng claude.ai/artifact/… hoặc claude.ai/code/artifact/…), kể cả link đứng một mình.
+when_to_use: Khi người dùng nhắc design handoff, bàn giao thiết kế, convert thiết kế, mockup sang code, bản thiết kế HTML, prototype sang code, parity, kiểm kê màn, thiếu hành vi, đối chiếu thiết kế với code - hoặc khi người dùng đưa một file .html/ảnh chụp màn và bảo dựng lại thành code - hoặc khi lời nhắn có link claude.ai/artifact/… hay claude.ai/code/artifact/… (link trần, kèm câu bàn giao "Implement this design in this codebase", hay kèm câu tự viết).
 effort: medium
 allowed-tools: Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/read-doc.mjs" *)
 ---
@@ -22,6 +22,25 @@ Vì vậy quy trình có **4 pha** và **2 vai**, và bước kiểm kê đi TR�
 
 ---
 
+## Lời nhắn có link thiết kế (claude.ai/artifact/… hoặc claude.ai/code/artifact/…)
+
+Người dùng thường chỉ dán link - có khi kèm câu bàn giao "Implement this design in this codebase: <link>
+… Read the design's files from that link…", có khi kèm một câu tự viết, có khi không kèm gì. Cả ba là
+cùng một tín hiệu bàn giao. Làm theo thứ tự:
+
+1. **Kiểm link có phải THIẾT KẾ không** - đọc danh sách file của nó bằng công cụ đọc artifact của
+   phiên: có `canvas.json` hoặc file `*.dc.html` là thiết kế. **Không phải** (tài liệu, slide, trang
+   khác) → bỏ qua cả mục này, làm theo lời nhắn như bình thường, **không nhắc gì** tới quy trình đối
+   chiếu. Không đọc được link → nói đúng ba khả năng (id sai, khác tổ chức, chưa được chia sẻ - câu trả
+   lời giống nhau) và đường thay thế: tải file gốc của thiết kế vào dự án.
+2. **Là thiết kế → chưa viết code.** Đề nghị người dùng chạy `/html-to-code-handoff:scan <link>` (skill
+   đó GHI FILE nên chỉ người dùng gọi được): nó đưa file thiết kế về `design/` kèm mã băm rồi lập bảng
+   đối chiếu từng màn. Nói một câu vì sao: "giống về hình" chưa phải xong - phải "đủ về hành vi". Đường
+   link là **thử nghiệm**; đường bảo đảm là file gốc của thiết kế.
+3. Bảng đã có và được duyệt → tiếp các pha dưới như mọi nguồn thiết kế khác.
+
+---
+
 ## Bốn pha - mỗi pha một lệnh
 
 Làm **một màn một lượt**. Gộp nhiều màn là chỗ đầu tiên bị rút gọn.
@@ -36,6 +55,18 @@ Làm **một màn một lượt**. Gộp nhiều màn là chỗ đầu tiên b�
 **Dừng sau Pha 1 cho người xem bảng.** Bảng sai thì code sai theo, sửa sau đắt hơn nhiều.
 
 Gõ lệnh của pha đang cần; không cần đọc hết tài liệu trước.
+
+### Màn nhỏ - chế độ nhẹ (người duyệt chọn, không phải agent)
+
+Quy trình đủ tốn khoảng 7-8 lần token so với dựng thẳng, hơn một nửa nằm ở Pha 3. Màn nhỏ - **khoảng 20 dòng hành vi
+trở xuống** lúc kiểm kê - người duyệt bảng có thể chọn bỏ Pha 3 bằng cách ghi `| Quy trình | nhẹ - <lý do> |` khi ký
+bảng. Ngưỡng lấy từ benchmark của gói: hai màn nhỏ đã đo có 20-22 dòng và Pha 3 không bắt thêm bẫy nào; màn lớn có 47.
+
+- **Giữ nguyên:** Pha 1, cổng người duyệt, năm trạng thái, chỗ mâu thuẫn trong thiết kế đưa cho người quyết, luật
+  "chưa chạy kiểm thì chưa `DONE`", và câu "chưa xong" khi còn dòng chưa đối chiếu.
+- **Mất:** lớp vai khác đọc code - lớp duy nhất tìm ra lỗi NGOÀI bảng (benchmark: ở màn nhỏ vai soát vẫn nêu 1 chỗ nặng
+  ngoài bộ bẫy). `check-parity` in NHẮC mỗi lần chạy để không ai tưởng màn đã có người thứ hai soát.
+- **Agent không tự chọn chế độ này** - chỉ được đề xuất kèm số dòng. Tự bớt bước chấm bài mình là đúng thứ gói này chặn.
 
 ---
 

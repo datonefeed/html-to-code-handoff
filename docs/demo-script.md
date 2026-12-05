@@ -75,3 +75,25 @@ Người xem đọc đúng dòng đó và hiểu ngay vì sao gói này tồn t�
 
 **Đừng quay**: màn hình cài đặt · lệnh `claude plugin install` · bất kỳ đoạn nào có người đọc tài
 liệu. Ba thứ đó đều đúng, và đều làm người xem bỏ đi.
+
+---
+
+## Kịch bản B (đường link thiết kế - thử nghiệm): `html-to-code-handoff`
+
+> **Chỗ trống cho ảnh động:** `assets/demo-link.gif` - chưa quay. Người bảo trì tự quay theo kịch bản dưới; chưa có
+> file thì README KHÔNG trỏ tới nó.
+
+Thông điệp cần truyền: *dán link thiết kế là đủ - gói kiểm hành vi trước khi viết code, và nói rõ còn thiếu gì.*
+
+| Giây | Trên màn hình | Ghi chú khi quay |
+|---|---|---|
+| 0-3 | dán một dòng: link thiết kế `https://claude.ai/artifact/…` (không kèm câu nào) | **che phần id của link** (khung mờ hoặc thay bằng `…`) - link chỉ người cùng tổ chức mở được, nhưng ai thấy ảnh cũng đọc được |
+| 3-6 | Claude trả lời: đây là thiết kế 3 màn, chưa viết code, đề nghị chạy `/html-to-code-handoff:scan <link>` | dừng 1 giây ở câu "chưa viết code" |
+| 6-10 | gõ lệnh scan; hiện "Đã đưa 4 file vào design/ … khớp cả 4", rồi dòng đếm của từng màn | cuộn đều, không dừng ở đường dẫn |
+| 10-14 | gõ `/html-to-code-handoff:review <màn>`, bảng chỗ hở hiện ra | để thấy cột "thiết kế ↔ code" |
+| 14-17 | dừng ở một dòng `MISSING` đọc được rõ và câu cuối "màn chưa xong - còn …" | **khung cuối** |
+
+Thiết kế dùng để quay: một thiết kế MẪU trung tính của chính người quay, cùng tổ chức với tài khoản Claude Code đang
+đăng nhập. **Không** dùng thiết kế thật của công ty hay khách hàng.
+
+**Đừng quay** cảnh không đọc được link (khác tổ chức, chưa chia sẻ) - đường đó đúng, nhưng là ca phụ.

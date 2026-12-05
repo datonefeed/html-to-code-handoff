@@ -126,6 +126,10 @@ const HELP = `check-parity.mjs - kiểm bảng đối chiếu đã điền
                  DỰNG tự đánh, nên mặc định nó KHÔNG qua cổng - bật cờ này là dự án nhận
                  rằng mọi dòng DIFF ở Danh sách lệch đã có người quyết.
 
+  Dòng | Quy trình | đủ | hoặc | Quy trình | nhẹ - <lý do> | trong bảng thông tin: "nhẹ" là
+  người duyệt bảng chọn bỏ Pha 3 (vai khác chấm) cho một màn nhỏ - luôn in NHẮC, kể cả
+  --quiet. Ghi chữ khác "đủ" / "nhẹ", hay hai dòng, là LỖI. Không có dòng = đủ.
+
   MÃ THOÁT: 0 bảng dùng được · 1 còn chỗ hở · 2 không đọc được file hay định dạng.`
 
 /**
@@ -442,7 +446,7 @@ export function parseParity(text) {
   const missing = rows.filter((r) => r.status === 'MISSING')
   const counts = Object.fromEntries(STATUSES.map((s) => [s, rows.filter((r) => r.status === s).length]))
 
-  return { rows, issues, todo, missing, counts, checklist, contract: readContractLine(text), reviewer: readReviewer(text), testRun: readTestRun(text), testRunCount: countTestRuns(text), diffMentions: [...diffMentions], fencedRows }
+  return { rows, issues, todo, missing, counts, checklist, contract: readContractLine(text), reviewer: readReviewer(text), testRun: readTestRun(text), testRunCount: countTestRuns(text), process: readProcess(text), processCount: countProcessRows(text), processMalformed: malformedProcessRows(text), diffMentions: [...diffMentions], fencedRows }
 }
 
 /* ------------------------------------------------------------------ hợp đồng file */
@@ -510,6 +514,50 @@ export function readTestRun(text) {
   return readInfoRow(text, /^ch[aạ]y\s*ki[eể]m$/i)
 }
 
+/* "Quy trình" hay "Qui trình" - cả hai cách viết đều dùng; bỏ qua một cách là im lặng đọc "đủ". Dấu hai chấm cuối nhãn
+   được bộ đọc bỏ trước khi so (áp cho mọi nhãn). */
+const PROCESS_LABEL = /^qu[yi]\s*tr[iì]nh$/i
+
+/**
+ * Đọc dòng `| Quy trình | đủ |` hoặc `| Quy trình | nhẹ - <lý do> |` trong bảng thông tin.
+ *
+ * VÌ SAO CÓ (v0.4): quy trình đủ tốn ~7-8 lần token so với dựng thẳng, phần lớn ở Pha 3 (vai khác chấm), mà trên màn nhỏ
+ * benchmark không thấy nó bắt thêm bẫy nào. Chế độ nhẹ bỏ Pha 3. Quyết định bỏ một lớp soát phải nằm ở chỗ NGƯỜI DUYỆT
+ * ký - chính bảng này - chứ không nằm trong lời nhắn của agent: agent tự chọn bớt bước soát của mình là đúng kiểu tự
+ * chấm bài mà gói sinh ra để chặn. Xem docs/decisions/0006-che-do-nhe.md.
+ */
+export function readProcess(text) {
+  return readInfoRow(text, PROCESS_LABEL)
+}
+
+/** Số dòng `| Quy trình |` trong bảng thông tin - hai dòng thì không biết dòng nào là thật. */
+export function countProcessRows(text) {
+  return readInfoRow(text, PROCESS_LABEL, true).length
+}
+
+/** Dòng có nhãn `Quy trình` mà không đúng hai ô (vd `| Quy trình | nhẹ | lý do |`): người đọc thấy một chế độ, script
+    không đọc được dòng đó - phải là LỖI, không được bỏ qua như một dòng lạ. */
+export function malformedProcessRows(text) {
+  const bad = []
+  readInfoRow(text, PROCESS_LABEL, true, bad)
+  return bad
+}
+
+/**
+ * Chế độ quy trình từ giá trị ô: 'du' | 'nhe', hoặc null khi ô ghi một chữ khác. Chữ ĐẦU TIÊN quyết định, phần sau là
+ * lý do. Không có dòng, hay ô trống / chưa điền → 'du': thiếu khai thì đi đường soát nhiều hơn, không bao giờ ít hơn.
+ * Chữ lạ ("light", "nhanh") → null → LỖI: người ghi rõ ràng muốn một chế độ, và đoán thay họ theo hướng nào cũng sai.
+ */
+export function processMode(value) {
+  if (value === null || value === undefined) return 'du'
+  const v = value.normalize('NFC').trim()
+  if (!isFilled(v)) return 'du'
+  const word = v.split(/[\s\-–(:,.;]+/)[0].toLowerCase()
+  if (word === 'đủ' || word === 'du') return 'du'
+  if (word === 'nhẹ' || word === 'nhe') return 'nhe'
+  return null
+}
+
 /** Số dòng `| Chạy kiểm |` trong bảng thông tin. Hai dòng thì không biết dòng nào là thật - bản v0.3.0
     lặng lẽ lấy dòng đầu, nên một dòng cũ xanh đứng trên che một dòng mới đỏ. */
 export function countTestRuns(text) {
@@ -523,23 +571,62 @@ export function countTestRuns(text) {
  * ở bất cứ đâu: một dòng `| Chạy kiểm | … |` nằm trong khối ví dụ, trong chú thích HTML hay trong
  * Danh sách lệch cũng được nhận (một người kiểm độc lập chỉ ra).
  */
-function readInfoRow(text, label, all = false) {
+function readInfoRow(text, label, all = false, malformed = null) {
   let fence = null
   let comment = false
   const found = []
+  let inTable = false
+  let pre = false
   for (const raw of text.split(/\r?\n/)) {
     const f = fenceStep(fence, raw)
     fence = f.state
-    if (f.skip) continue
+    if (f.skip) {
+      inTable = false
+      continue
+    }
     const c = commentStep(comment, raw)
     comment = c.open
-    if (c.skip) continue
+    if (c.skip) {
+      inTable = false
+      continue
+    }
     if (/^##\s/.test(raw)) break
-    const line = raw.trim()
-    if (!line.startsWith('|')) continue
-    const cells = line.split('|').slice(1, -1).map((c) => c.trim())
-    if (cells.length !== 2) continue
-    if (!label.test(cells[0].replace(/[*_`]/g, '').trim())) continue
+    /* Khối `<pre>` là ví dụ, không phải bảng (lượt kiểm 2 v0.4). */
+    if (pre || /^\s*<pre[\s>]/i.test(raw)) {
+      pre = !/<\/pre>/i.test(raw)
+      inTable = false
+      continue
+    }
+    /* Bảng thông tin trong trích dẫn `>` được đọc như bảng thường (docs/interop.md); `\|` là gạch đứng trong ô, không
+       phải ranh giới ô (như bộ đọc dòng bảng); nhãn so ở dạng NFC. Bản v0.4 đầu bỏ qua cả ba - một người phản biện độc
+       lập dựng được dòng `Quy trình` mà người đọc thấy "nhẹ" còn script im lặng đọc "đủ". */
+    const unquoted = raw.replace(/^\s*(?:>\s?)+/, '')
+    /* Khối code thụt từ 4 dấu cách, ngoài một bảng đang mở, là ví dụ. */
+    if (!inTable && /^( {4}|\t)/.test(unquoted)) continue
+    let line = unquoted.trim()
+    if (!line.startsWith('|')) {
+      /* GFM: dòng không mở bằng `|` (vd `Quy trình | nhẹ |`) chỉ là dòng bảng khi nằm LIỀN trong một bảng đang mở - chưa
+         gặp dòng trống hay dòng khác. Bản sửa đầu bọc MỌI dòng có gạch đứng, và câu văn "Người duyệt | ghi tên khi duyệt
+         xong" thành chữ ký - `--require-review` xanh giả (lượt kiểm 2 v0.4). Dòng văn đứng riêng vẫn bị bỏ qua. */
+      if (!inTable || !line.replaceAll('\\|', '').includes('|')) {
+        inTable = false
+        continue
+      }
+      line = '| ' + line + (line.endsWith('|') && !line.endsWith('\\|') ? '' : ' |')
+    }
+    inTable = true
+    const cells = line
+      .replaceAll('\\|', '\u0000')
+      .split('|')
+      .slice(1, -1)
+      .map((c) => c.trim().replaceAll('\u0000', '|'))
+    /* Nhãn: bỏ định dạng, NFC, bỏ dấu hai chấm cuối (cả dấu toàn góc) - `| Chạy kiểm: | … |` là cùng một dòng. */
+    const name = (cells[0] ?? '').replace(/[*_`]/g, '').normalize('NFC').trim().replace(/\s*[:：]$/, '')
+    if (!label.test(name)) continue
+    if (cells.length !== 2) {
+      malformed?.push(line)
+      continue
+    }
     const value = cells[1].replace(/[*_`]/g, '').trim()
     if (!all) return value
     found.push(value)
@@ -553,7 +640,7 @@ export function isFilled(value) {
 }
 
 /** true khi dòng Người duyệt có tên thật. */
-export const isReviewed = isFilled
+export const isReviewed = (value) => isFilled(value) && !/<[^>]*>/.test(value)
 
 /**
  * Vì sao dòng `| Chạy kiểm |` CHƯA là dấu đã chạy kiểm - hoặc null khi nó đúng khuôn
@@ -810,9 +897,21 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
      xoá sau khi chạy). Người đọc sau - kể cả `review` - đọc danh sách đó như sự thật. */
   const staleDeviation = result.rows.filter((r) => r.status === 'DONE' && result.diffMentions.includes(r.id))
 
+  /* Dòng `Quy trình`: ghi sai thì ĐỎ (không đoán chế độ thay người ghi); `nhẹ` thì luôn NHẮC, kể cả --quiet - cổng
+     xanh của một màn đi đường nhẹ không được trông giống hệt cổng xanh của một màn đã có vai khác soát. */
+  const mode = processMode(result.process)
+  const processProblem =
+    (result.processMalformed ?? []).length > 0
+      ? `dòng | Quy trình | phải có đúng hai ô (nhãn | giá trị) - không đọc được: ${result.processMalformed[0]}`
+      : (result.processCount ?? 0) > 1
+      ? `có ${result.processCount} dòng | Quy trình | trong bảng thông tin - giữ đúng một dòng`
+      : mode === null
+        ? `| Quy trình | phải bắt đầu bằng "đủ" hoặc "nhẹ", đang là "${result.process}"`
+        : null
+
   const ok =
     hard.length === 0 && !todoBlocks && !missingBlocks && contract.ok && !traceBlocks && !reviewBlocks &&
-    !doneBlocks
+    !doneBlocks && processProblem === null
 
   /*
    * Sai hợp đồng thì DỪNG TRƯỚC KHI in bất kỳ con số nào. Bản trước in "57 dòng: DONE 0 · …" rồi
@@ -838,6 +937,14 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
   }
 
   if (contract.level === 'nhac') console.log(`  NHẮC ${contract.message}`)
+
+  if (processProblem !== null) console.log(`  LỖI  ${processProblem}`)
+  else if (mode === 'nhe') {
+    console.log(
+      `  NHẮC Quy trình nhẹ (${file}): Pha 3 (một vai khác chấm code) được bỏ qua theo lựa chọn ghi trong bảng - bảng xanh ` +
+        'KHÔNG có nghĩa là đã có người thứ hai soát. Muốn soát thì chạy Pha 3 (review) cho màn này'
+    )
+  }
 
   if (requireDone && notDone.length > 0) {
     const diffPart = allowDiff ? '' : ` · DIFF ${result.counts.DIFF}`
