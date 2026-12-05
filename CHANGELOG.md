@@ -26,7 +26,11 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/), đánh số theo 
   `convert` tự đối chiếu từng dòng với code rồi báo "chưa có vai khác chấm code", không nói "xong". `check-parity` in
   `NHẮC Quy trình nhẹ` mỗi lần chạy, kể cả `--quiet`; chữ khác `đủ` / `nhẹ` hay hai dòng là LỖI. `scan` chỉ ĐỀ XUẤT chế độ
   nhẹ khi bảng có khoảng 20 dòng trở xuống - không agent nào được tự đổi dòng đó. Lý do: benchmark cho thấy quy trình
-  đủ tốn ~7-8 lần token, hơn nửa ở Pha 3, mà trên bộ bẫy của màn nhỏ không bắt thêm gì (`benchmarks/`).
+  đủ tốn ~7-8 lần token, hơn nửa ở Pha 3, mà trên bộ bẫy của màn nhỏ không bắt thêm gì (`benchmarks/`). Đo trên
+  một màn nhỏ: chế độ nhẹ tốn ~43% quy trình đủ, vẫn ~3,8 lần dựng thẳng (`benchmarks/results/light-mode.md`).
+- Bảng thông tin của bảng đối chiếu (`Người duyệt`, `Chạy kiểm`, `Quy trình`) nay được đọc cả khi nằm trong trích dẫn `>`,
+  với `\|` là gạch đứng trong ô và nhãn so ở dạng NFC - như `docs/interop.md` đã hứa. Dòng `Quy trình` sai số ô là LỖI;
+  dòng nhắc chế độ nhẹ mang tên file (chạy `--quiet` trên nhiều bảng vẫn biết màn nào đi đường nhẹ).
 
 - `scan`, `review`, `convert` dặn **điền và sửa bảng đối chiếu bằng công cụ Edit**, không tự viết script sửa hàng
   loạt (`node -e`, `sed`…) - lệnh ngoài chỉ dẫn bị từ chối khi chạy không tương tác, và sửa hàng loạt dễ ghi đè cột đã

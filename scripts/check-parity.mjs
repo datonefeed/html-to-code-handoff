@@ -446,7 +446,7 @@ export function parseParity(text) {
   const missing = rows.filter((r) => r.status === 'MISSING')
   const counts = Object.fromEntries(STATUSES.map((s) => [s, rows.filter((r) => r.status === s).length]))
 
-  return { rows, issues, todo, missing, counts, checklist, contract: readContractLine(text), reviewer: readReviewer(text), testRun: readTestRun(text), testRunCount: countTestRuns(text), process: readProcess(text), processCount: countProcessRows(text), diffMentions: [...diffMentions], fencedRows }
+  return { rows, issues, todo, missing, counts, checklist, contract: readContractLine(text), reviewer: readReviewer(text), testRun: readTestRun(text), testRunCount: countTestRuns(text), process: readProcess(text), processCount: countProcessRows(text), processMalformed: malformedProcessRows(text), diffMentions: [...diffMentions], fencedRows }
 }
 
 /* ------------------------------------------------------------------ hợp đồng file */
@@ -533,6 +533,14 @@ export function countProcessRows(text) {
   return readInfoRow(text, PROCESS_LABEL, true).length
 }
 
+/** Dòng có nhãn `Quy trình` mà không đúng hai ô (vd `| Quy trình | nhẹ | lý do |`): người đọc thấy một chế độ, script
+    không đọc được dòng đó - phải là LỖI, không được bỏ qua như một dòng lạ. */
+export function malformedProcessRows(text) {
+  const bad = []
+  readInfoRow(text, PROCESS_LABEL, true, bad)
+  return bad
+}
+
 /**
  * Chế độ quy trình từ giá trị ô: 'du' | 'nhe', hoặc null khi ô ghi một chữ khác. Chữ ĐẦU TIÊN quyết định, phần sau là
  * lý do. Không có dòng, hay ô trống / chưa điền → 'du': thiếu khai thì đi đường soát nhiều hơn, không bao giờ ít hơn.
@@ -561,7 +569,7 @@ export function countTestRuns(text) {
  * ở bất cứ đâu: một dòng `| Chạy kiểm | … |` nằm trong khối ví dụ, trong chú thích HTML hay trong
  * Danh sách lệch cũng được nhận (một người kiểm độc lập chỉ ra).
  */
-function readInfoRow(text, label, all = false) {
+function readInfoRow(text, label, all = false, malformed = null) {
   let fence = null
   let comment = false
   const found = []
@@ -573,11 +581,21 @@ function readInfoRow(text, label, all = false) {
     comment = c.open
     if (c.skip) continue
     if (/^##\s/.test(raw)) break
-    const line = raw.trim()
+    /* Bảng thông tin trong trích dẫn `>` được đọc như bảng thường (docs/interop.md); `\|` là gạch đứng trong ô, không
+       phải ranh giới ô (như bộ đọc dòng bảng); nhãn so ở dạng NFC. Bản v0.4 đầu bỏ qua cả ba - một người phản biện độc
+       lập dựng được dòng `Quy trình` mà người đọc thấy "nhẹ" còn script im lặng đọc "đủ". */
+    const line = raw.replace(/^\s*(?:>\s?)+/, '').trim()
     if (!line.startsWith('|')) continue
-    const cells = line.split('|').slice(1, -1).map((c) => c.trim())
-    if (cells.length !== 2) continue
-    if (!label.test(cells[0].replace(/[*_`]/g, '').trim())) continue
+    const cells = line
+      .replaceAll('\\|', '\u0000')
+      .split('|')
+      .slice(1, -1)
+      .map((c) => c.trim().replaceAll('\u0000', '|'))
+    if (!label.test((cells[0] ?? '').replace(/[*_`]/g, '').normalize('NFC').trim())) continue
+    if (cells.length !== 2) {
+      malformed?.push(line)
+      continue
+    }
     const value = cells[1].replace(/[*_`]/g, '').trim()
     if (!all) return value
     found.push(value)
@@ -852,7 +870,9 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
      xanh của một màn đi đường nhẹ không được trông giống hệt cổng xanh của một màn đã có vai khác soát. */
   const mode = processMode(result.process)
   const processProblem =
-    (result.processCount ?? 0) > 1
+    (result.processMalformed ?? []).length > 0
+      ? `dòng | Quy trình | phải có đúng hai ô (nhãn | giá trị) - không đọc được: ${result.processMalformed[0]}`
+      : (result.processCount ?? 0) > 1
       ? `có ${result.processCount} dòng | Quy trình | trong bảng thông tin - giữ đúng một dòng`
       : mode === null
         ? `| Quy trình | phải bắt đầu bằng "đủ" hoặc "nhẹ", đang là "${result.process}"`
@@ -890,7 +910,7 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
   if (processProblem !== null) console.log(`  LỖI  ${processProblem}`)
   else if (mode === 'nhe') {
     console.log(
-      '  NHẮC Quy trình nhẹ: Pha 3 (một vai khác chấm code) được bỏ qua theo lựa chọn ghi trong bảng - bảng xanh ' +
+      `  NHẮC Quy trình nhẹ (${file}): Pha 3 (một vai khác chấm code) được bỏ qua theo lựa chọn ghi trong bảng - bảng xanh ` +
         'KHÔNG có nghĩa là đã có người thứ hai soát. Muốn soát thì chạy Pha 3 (review) cho màn này'
     )
   }

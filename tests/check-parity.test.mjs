@@ -1264,7 +1264,7 @@ test('Quy trình nhẹ: NHẮC kể cả --quiet, không đổi mã thoát; đ�
   const light = writeTemp('nhe.md', table([DONE_ROW], { info: [TEST_RUN, '| Quy trình | nhẹ - màn 6 dòng |'] }))
   const r = runCliFull(light, '--quiet', '--require-done')
   assert.equal(r.code, 0, r.out)
-  assert.match(r.out, /NHẮC Quy trình nhẹ: Pha 3 .* bỏ qua/)
+  assert.match(r.out, /NHẮC Quy trình nhẹ \(.*nhe\.md\): Pha 3 .* bỏ qua/, '--quiet không in tên file - dòng nhắc phải tự mang tên file')
   for (const info of [[TEST_RUN, '| Quy trình | đủ |'], [TEST_RUN]]) {
     const full = runCliFull(writeTemp('du.md', table([DONE_ROW], { info })), '--require-done')
     assert.equal(full.code, 0, full.out)
@@ -1295,4 +1295,26 @@ test('convert nhận ra chế độ nhẹ bằng ĐÚNG câu check-parity in ra;
   assert.ok(convert.includes(phrase), 'convert phải trích đúng câu script in ra')
   assert.match(convert, /Không tự\s+đổi dòng `Quy trình`/)
   assert.match(readFileSync(join(ROOT, 'skills', 'scan', 'SKILL.md'), 'utf8'), /Không tự đổi dòng đó/)
+})
+
+test('Quy trình: dòng 3 ô, ô có gạch đứng thoát, bảng trong trích dẫn, nhãn NFD - không dòng nào được im lặng đọc thành đủ', () => {
+  /* Phản biện 2026-12-05: cả bốn kiểu này làm người đọc thấy "nhẹ" mà script im lặng đọc "đủ" - cổng xanh của màn đi
+     đường nhẹ lại trông giống hệt màn đã có vai khác soát. */
+  const three = runCliFull(writeTemp('ba-o.md', table([DONE_ROW], { info: [TEST_RUN, '| Quy trình | nhẹ | màn nhỏ |'] })))
+  assert.equal(three.code, 1, three.out)
+  assert.match(three.out, /phải có đúng hai ô/)
+
+  const escaped = table([DONE_ROW], { info: [TEST_RUN, '| Quy trình | nhẹ - a \\| b |'] })
+  const e = runCliFull(writeTemp('thoat.md', escaped))
+  assert.equal(e.code, 0, e.out)
+  assert.match(e.out, /NHẮC Quy trình nhẹ/, 'gạch đứng thoát là chữ trong ô, không phải ranh giới ô')
+
+  const quoted = [
+    '# Bảng', '', '> | | |', '> |---|---|', '> | Nguồn thiết kế | `x.html` |', `> | Hợp đồng | ${CONTRACT} |`,
+    `> ${TEST_RUN}`, '> | Quy trình | nhẹ |', '', HEAD, DONE_ROW, '', '## Danh sách lệch', '(không)', '',
+  ].join('\n')
+  assert.match(runCliFull(writeTemp('trich.md', quoted)).out, /NHẮC Quy trình nhẹ/, 'bảng thông tin trong trích dẫn đọc như bảng thường')
+
+  const nfd = table([DONE_ROW], { info: [TEST_RUN, '| Quy trình | nhẹ |'] })
+  assert.match(runCliFull(writeTemp('nfd.md', nfd)).out, /NHẮC Quy trình nhẹ/, 'nhãn viết NFD vẫn là nhãn Quy trình')
 })
