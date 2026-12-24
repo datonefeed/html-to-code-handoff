@@ -697,18 +697,40 @@ export function toMarkdown(result, sourceName, { sourceWarning = null } = {}) {
  * dòng. Chỉ cần một dòng có chữ trong cột đó, hoặc một trạng thái khác TODO, là đã có công người.
  */
 export function hasFilledBehaviour(text) {
-  for (const line of text.replaceAll('\r\n', '\n').split('\n')) {
-    if (!line.trim().startsWith('|')) continue
+  /*
+   * Đọc cột theo TÊN ở hàng tiêu đề, không theo vị trí. Bản cũ lấy ô cuối làm trạng thái, ô áp chót làm hành vi:
+   * bảng có thêm cột (references/existing-screen.md cho phép) hay ô trạng thái để trống bị coi là CHƯA điền, và
+   * `scan` ghi đè mất công người điền (bài thi bug nội bộ 2026-12-24).
+   *
+   * Chỉ một thứ được coi là "chưa điền": dòng có mã, trạng thái TODO, cột hành vi trống. Mọi thứ khác - trạng thái
+   * khác TODO kể cả để trống, dòng có mã mà không thuộc bảng nào có cột "Trạng thái" - đều tính là đã có công người:
+   * đoán sai về phía này chỉ tốn một lần gõ --force, đoán sai về phía kia là mất dữ liệu.
+   */
+  let statusCol = -1
+  let behaviourCol = -1
+  for (const raw of text.replaceAll('\r\n', '\n').split('\n')) {
+    const line = raw.trim()
+    if (!line.startsWith('|')) {
+      statusCol = -1
+      behaviourCol = -1
+      continue
+    }
     const cells = line
       .replaceAll('\\|', '\u0000')
       .split('|')
       .slice(1, -1)
-      .map((c) => c.trim())
-    if (cells.length < 3) continue
-    const status = cells[cells.length - 1]
-    const behaviour = cells[cells.length - 2]
-    if (/^(DONE|MISSING|DIFF|BLOCKED)$/i.test(status)) return true
-    if (/^TODO$/i.test(status) && behaviour.replace(/[-–—.\s]/g, '').length > 0) return true
+      .map((c) => c.replace(/[*_`]/g, '').trim())
+    const names = cells.map((c) => c.normalize('NFC').toLowerCase())
+    const s = names.indexOf('trạng thái')
+    if (s >= 0) {
+      statusCol = s
+      behaviourCol = names.findIndex((c) => c.startsWith('hành vi'))
+      continue
+    }
+    if (!/^[A-Za-z]+-?\d+$/.test(cells[0] ?? '')) continue // dòng kẻ, bảng thông tin, dòng không có mã
+    if (statusCol < 0) return true
+    if (!/^TODO$/i.test(cells[statusCol] ?? '')) return true
+    if (behaviourCol >= 0 && (cells[behaviourCol] ?? '').replace(/[-–—.\s]/g, '').length > 0) return true
   }
   return false
 }

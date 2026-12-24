@@ -79,6 +79,15 @@ sau khi tự chạy bài kiểm thì `--trace` nhắc từng dòng chưa có mã
   có host viết hoa (`Claude.ai`) hay stdin có BOM - hook chỉ là gợi ý.
 - **K26 (nhẹ).** Dòng `| Quy trình | đủ / nhẹ |` (người duyệt chưa chọn, để nguyên hai chữ) được đọc là `đủ` theo chữ
   đầu, không báo - đi theo hướng soát nhiều hơn, không phải xanh giả (kiểm độc lập v0.4).
+- **K27 (vừa).** `scan-design` chỉ nhận khoá bảng nhánh có dạng tên biến: bảng tra cứu khoá dạng chuỗi
+  (`{ "full-time": …, "part-time": … }`) mất khoá, còn dưới 2 khoá thì cả bảng nhánh biến mất khỏi bảng kiểm kê, không báo.
+  *Cách tránh:* soát bảng nhánh trong thiết kế bằng mắt, thêm dòng tay.
+- **K28 (nhẹ).** `scan-design` gắn "bắt buộc" cho trường có `aria-required="false"` (dò chữ `required` trên cả chuỗi
+  thuộc tính). *Cách tránh:* sửa tay dòng đó trong bảng.
+- **K29 (nhẹ).** `scan-design --exit-zero` vẫn đưa lỗi "cờ cần một giá trị" ra stderr, trái phần trợ giúp ("đưa MỌI
+  thông báo ra stdout"). Mã thoát vẫn đúng.
+
+K27-K29 tìm ra trong bài thi bug nội bộ (2026-12-24); các lỗi nặng cùng đợt đã sửa - xem CHANGELOG.
 
 K15-K18 tìm ra ở lượt kiểm độc lập của bản nhận link thiết kế; hai lỗi nặng cùng lượt (sổ ghi "đã đối
 chiếu" cho cả nguồn khi `--expect` chỉ phủ một phần; `SOURCES.JSON` khác hoa / thường chép đè sổ nguồn)

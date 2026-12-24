@@ -79,6 +79,11 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/), đánh số theo 
 
 - **Sổ nhớ của hook loại nhầm dự án vừa dùng** khi đầy 50 dự án, nên dự án đang làm bị nhắc lại y nguyên. Một
   phiên Claude đi tìm bug trong bài thi nội bộ chỉ ra (2026-12-24).
+- **`scan` ghi đè bảng đã điền tay** khi bảng có thêm cột (vd "Ghi chú") hoặc ô trạng thái để trống - mất công người
+  điền. Nay đọc cột theo tên; không nhận ra được thì coi là đã điền (đòi `--force`). Cùng bài thi.
+- **`check-parity` xanh giả ở hai chỗ** cùng bài thi tìm ra: một dòng mã sai khuôn có chữ "trạng thái" trong ô bị nuốt
+  thành hàng tiêu đề (dòng TODO không được đếm, các dòng sau đọc lệch cột); dòng `Chạy kiểm` chỉ soát tỉ số a/b đầu tiên
+  ("48/48, e2e 3/5" từng được tính là xanh). Lỗi vừa và nhẹ cùng đợt: `docs/known-issues.md` K27-K29.
 
 ### Bộ kiểm dùng chung (người đóng góp)
 

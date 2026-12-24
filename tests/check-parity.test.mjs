@@ -1390,3 +1390,45 @@ test('sổ nhớ của hook đầy: loại dự án CŨ nhất, không loại d�
   assert.notEqual(run(b), '', 'dự án thứ 51 đẩy một mục ra')
   assert.equal(run(a), '', 'mục bị đẩy ra không được là dự án vừa dùng')
 })
+
+/* ------------------------------------------- bài thi bug nội bộ 2026-12-24: xanh giả ở bộ đọc bảng */
+
+test('HỒI QUY: dòng mã sai khuôn có chữ "trạng thái" trong ô vẫn là LỖI, không bị nuốt thành hàng tiêu đề', () => {
+  /* Bản cũ coi mọi dòng có mã sai khuôn mà có ô CHỨA chữ "trạng thái" là hàng tiêu đề mới: dòng M1b bị nuốt, các
+     dòng sau đọc lệch cột, CLI in "Bảng dùng được" và thoát 0 trên một dòng TODO. */
+  const rows = [
+    '| M1 | Gửi | | 1 | gửi đơn đi | DONE |',
+    '| M1b | Gửi | | 2 | chuyển sang trạng thái SUBMITTED | TODO |',
+    '| M2 | Huỷ | | 3 | bấm huỷ thì hỏi lại | DONE |',
+  ]
+  const parsed = parseParity(table(rows, { info: [TEST_RUN] }))
+  assert.deepEqual(parsed.rows.map((r) => `${r.id}:${r.status}`), ['M1:DONE', 'M2:DONE'], 'M2 không được đọc lệch cột')
+  assert.ok(parsed.issues.some((x) => x.level === 'error' && /M1b/.test(`${x.id} ${x.message}`)), JSON.stringify(parsed.issues))
+  const r = runCliFull(writeTemp('m1b.md', table(rows, { info: [TEST_RUN] })))
+  assert.equal(r.code, 1, r.out)
+})
+
+test('HỒI QUY: lời ghi Chạy kiểm có MỘT tỉ số a/b với a ≠ b thì không phải chạy xanh, dù tỉ số đó không đứng đầu', () => {
+  /* docs/interop.md: "`a/b` hay `a of b` thì `a = b`". Bản cũ chỉ soát tỉ số ĐẦU TIÊN. */
+  for (const run of [
+    'npm test · unit 48/48 pass, e2e 3/5 pass · An - 2026-12-03',
+    'npm test · 48/48 xanh, e2e 2 of 3 · An - 2026-12-03',
+  ]) {
+    assert.notEqual(testRunProblem(run), null, run)
+  }
+  assert.equal(testRunProblem('npm test · unit 48/48 xanh, e2e 5/5 xanh · An - 2026-12-03'), null, 'mọi tỉ số khớp thì vẫn là xanh')
+})
+
+test('HỒI QUY: hai lớp chặn hàng tiêu đề giả - mỗi lớp có ca riêng của nó', () => {
+  const read = (bad) =>
+    parseParity(table(['| M1 | Gửi | | 1 | gửi đơn đi | DONE |', bad, '| M2 | Huỷ | | 3 | bấm huỷ thì hỏi lại | DONE |'], { info: [TEST_RUN] }))
+  /* Lớp 1 - tên cột phải BẮT ĐẦU bằng "Trạng thái": dòng không có ô giá trị trạng thái nào, ô chỉ NHẮC chữ đó. */
+  const noStatus = read('| M1b | Gửi | | 2 | chuyển sang trạng thái SUBMITTED |  |')
+  assert.deepEqual(noStatus.rows.map((r) => `${r.id}:${r.status}`), ['M1:DONE', 'M2:DONE'], 'lớp neo đầu tên cột')
+  /* Lớp 2 - hàng có ô là giá trị trạng thái là dòng dữ liệu: ô Mục bắt đầu đúng bằng chữ "Trạng thái". */
+  const startsWith = read('| M1c | Trạng thái đơn | | 2 | badge đổi màu | TODO |')
+  assert.deepEqual(startsWith.rows.map((r) => `${r.id}:${r.status}`), ['M1:DONE', 'M2:DONE'], 'lớp giá trị trạng thái')
+  for (const [p, id] of [[noStatus, 'M1b'], [startsWith, 'M1c']]) {
+    assert.ok(p.issues.some((x) => x.level === 'error' && new RegExp(id).test(`${x.id} ${x.message}`)), `${id}: ${JSON.stringify(p.issues)}`)
+  }
+})

@@ -303,9 +303,13 @@ export function parseParity(text) {
      * Hàng tiêu đề KHÔNG bắt đầu bằng một mã dòng - nếu không, một dòng dữ liệu có ô "Trạng thái"
      * ở cột Mục sẽ bị đọc nhầm thành tiêu đề.
      */
-    if (!/^[A-Za-z]+-?\d+$/.test(cells[0])) {
-      const s = cells.findIndex((c) => /tr[aạ]ng\s*th[aá]i/i.test(c))
-      if (cells.filter((c) => /tr[aạ]ng\s*th[aá]i/i.test(c)).length > 1) {
+    /* Tên cột phải BẮT ĐẦU bằng "Trạng thái", và hàng có một ô là giá trị trạng thái (TODO, DONE…) là dòng dữ liệu,
+       không phải tiêu đề. Bản cũ nhận mọi ô CHỨA chữ "trạng thái": dòng `M1b` (mã sai khuôn) có ô "…sang trạng thái
+       SUBMITTED" bị nuốt thành hàng tiêu đề, các dòng sau đọc lệch cột - bài thi bug nội bộ 2026-12-24. */
+    const isStatusHeader = (c) => /^tr[aạ]ng\s*th[aá]i/i.test(c.replace(/[*_`]/g, '').normalize('NFC').trim())
+    if (!/^[A-Za-z]+-?\d+$/.test(cells[0]) && !cells.some((c) => STATUSES.includes(c.replace(/[*_`]/g, '').toUpperCase()))) {
+      const s = cells.findIndex(isStatusHeader)
+      if (cells.filter(isStatusHeader).length > 1) {
         issues.push({
           level: 'error',
           id: '(tiêu đề)',
@@ -705,8 +709,10 @@ export function testRunProblem(value) {
   ) {
     return `kết quả "${result}" có lỗi / đỏ / không chạy - không phải chạy xanh`
   }
-  const ratio = result.match(/(\d+)\s*(?:\/|\bof\b|trên)\s*(\d+)/iu)
-  if (ratio && ratio[1] !== ratio[2]) return `kết quả "${result}" chưa đạt hết`
+  /* MỌI tỉ số, không chỉ cái đầu: "unit 48/48, e2e 3/5" là chưa đạt hết (bài thi bug nội bộ 2026-12-24). */
+  for (const ratio of result.matchAll(/(\d+)\s*(?:\/|\bof\b|trên)\s*(\d+)/giu)) {
+    if (Number(ratio[1]) !== Number(ratio[2])) return `kết quả "${result}" chưa đạt hết (${ratio[0]})`
+  }
   return null
 }
 
