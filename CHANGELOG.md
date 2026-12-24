@@ -75,6 +75,11 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/), đánh số theo 
   liệu) và F58 (tên công cụ đọc artifact - chưa xác nhận, nên skill không gọi đích danh; có bài kiểm canh).
   Bài kiểm mới: không file nào trong repo chứa link artifact có id.
 
+### Sửa
+
+- **Sổ nhớ của hook loại nhầm dự án vừa dùng** khi đầy 50 dự án, nên dự án đang làm bị nhắc lại y nguyên. Một
+  phiên Claude đi tìm bug trong bài thi nội bộ chỉ ra (2026-12-24).
+
 ### Bộ kiểm dùng chung (người đóng góp)
 
 - Bộ kiểm dùng chung (v17, v20): hook `UserPromptSubmit` không được chặn (không `decision`, không khoá `continue`,

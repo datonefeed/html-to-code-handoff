@@ -1356,3 +1356,37 @@ test('dòng văn có gạch đứng ở đầu file KHÔNG phải dòng bảng t
   const twoRuns = runCliFull(writeTemp('hai-chay.md', table([DONE_ROW], { info: [TEST_RUN, '| Chạy kiểm: | npm test · 3/12 ĐỎ · An - 2026-12-03 |'] })), '--require-done')
   assert.equal(twoRuns.code, 1, twoRuns.out)
 })
+
+test('sổ nhớ của hook đầy: loại dự án CŨ nhất, không loại dự án vừa dùng (trần 50 dự án)', () => {
+  /* Bài thi bug nội bộ (2026-12-24): ghi đè `{ ...seen, [cwd]: … }` giữ VỊ TRÍ cũ của khoá đã có, nên dự án
+     vừa dùng vẫn đứng đầu hàng, bị loại khi có dự án thứ 51, rồi bị nhắc lại y nguyên. */
+  const base = mkdtempSync(join(tmpdir(), 'hook-lru-'))
+  const data = join(base, 'data')
+  const run = (cwd) =>
+    spawnSync(process.execPath, [join(ROOT, 'hooks', 'parity-reminder.mjs')], {
+      cwd,
+      encoding: 'utf8',
+      env: { ...process.env, CLAUDE_PLUGIN_DATA: data },
+    }).stdout.trim()
+  const project = (name, n) => {
+    const d = join(base, name)
+    mkdirSync(d, { recursive: true })
+    const rows = Array.from({ length: n }, (_, i) => `| M${i + 1} | a | | 1 | x | TODO |`)
+    writeFileSync(join(d, 'parity-a.md'), [HEAD, ...rows].join('\n') + '\n', 'utf8')
+    return d
+  }
+
+  const a = project('a', 1)
+  assert.notEqual(run(a), '', 'lần đầu phải nói')
+  /* Thêm dự án lạ vào SAU dự án a cho sổ đầy đúng trần. */
+  const store = join(data, 'parity-reminder.json')
+  const book = JSON.parse(readFileSync(store, 'utf8'))
+  for (let i = Object.keys(book.byCwd).length; i < 50; i += 1) book.byCwd[`/la/${i}`] = { sig: 'x', session: null }
+  writeFileSync(store, JSON.stringify(book))
+
+  project('a', 2)
+  assert.notEqual(run(a), '', 'con số đổi - a giờ là dự án vừa dùng')
+  const b = project('b', 1)
+  assert.notEqual(run(b), '', 'dự án thứ 51 đẩy một mục ra')
+  assert.equal(run(a), '', 'mục bị đẩy ra không được là dự án vừa dùng')
+})
