@@ -94,6 +94,44 @@ function quoteStep(line, limit = Infinity) {
   return { text, depth }
 }
 
+/** Bản chép Y HỆT `blockWalker` của scripts/check-parity.mjs - bộ duyệt dòng dùng chung (gỡ `>`, khối code,
+    `<!-- -->`, đúng thứ tự). Cùng lý do, cùng bài kiểm canh. */
+function blockWalker() {
+  let fence = null
+  let comment = false
+  let fenceDepth = 0
+  let commentDepth = 0
+  const walker = {
+    fenceOpenedAt: -1,
+    commentOpenedAt: -1,
+    step(raw, lineNo) {
+      /* Khối mở trong trích dẫn đóng khi dòng này có ít tầng `>` hơn (xem quoteStep). */
+      const q = quoteStep(raw, fence !== null ? fenceDepth : comment ? commentDepth : Infinity)
+      if (fence !== null && q.depth < fenceDepth) {
+        fence = null
+        walker.fenceOpenedAt = -1
+      }
+      if (comment && q.depth < commentDepth) {
+        comment = false
+        walker.commentOpenedAt = -1
+      }
+      if (fence === null) fenceDepth = q.depth
+      if (!comment) commentDepth = q.depth
+      const f = fenceStep(fence, q.text)
+      fence = f.state
+      if (fence !== null && walker.fenceOpenedAt === -1) walker.fenceOpenedAt = lineNo
+      if (fence === null) walker.fenceOpenedAt = -1
+      if (f.skip) return { line: q.text, skip: 'fence' }
+      const c = commentStep(comment, q.text)
+      comment = c.open
+      if (comment && walker.commentOpenedAt === -1) walker.commentOpenedAt = lineNo
+      if (!comment) walker.commentOpenedAt = -1
+      return { line: q.text, skip: c.skip ? 'comment' : null }
+    },
+  }
+  return walker
+}
+
 /** Đếm dòng chưa xong trong một bảng markdown có cột "Trạng thái" ở hàng tiêu đề. Bỏ qua khối code
     và `<!-- -->`, và nhận dòng bảng thiếu `|` ở đầu - như check-parity. Trả `{ count, unclosed }`:
     `unclosed` khi hết file mà khối code / `<!--` vẫn mở - mọi dòng sau chỗ mở bị bỏ qua, nên con số
@@ -102,26 +140,15 @@ function countUnfinished(text) {
   const lines = text.replaceAll('\r\n', '\n').split('\n')
   let statusCol = -1
   let count = 0
-  let fence = null
-  let comment = false
-  let fenceDepth = 0
-  let commentDepth = 0
-  for (const raw of lines) {
-    const q = quoteStep(raw, fence !== null ? fenceDepth : comment ? commentDepth : Infinity)
-    let line = q.text
-    if (fence !== null && q.depth < fenceDepth) fence = null
-    if (comment && q.depth < commentDepth) comment = false
-    if (fence === null) fenceDepth = q.depth
-    if (!comment) commentDepth = q.depth
-    const f = fenceStep(fence, line)
-    fence = f.state
-    if (f.skip) {
+  const walk = blockWalker()
+  for (let i = 0; i < lines.length; i += 1) {
+    const b = walk.step(lines[i], i + 1)
+    let line = b.line
+    if (b.skip === 'fence') {
       statusCol = -1
       continue
     }
-    const c = commentStep(comment, line)
-    comment = c.open
-    if (c.skip) continue
+    if (b.skip) continue
     if (!line.trim().startsWith('|') && /^\s*[A-Za-z]+-?\d+\s*\|/.test(line)) {
       line = '| ' + line.trim() + (line.trim().endsWith('|') ? '' : ' |')
     }
@@ -143,7 +170,7 @@ function countUnfinished(text) {
     if (cells.every((c) => /^:?-{2,}:?$/.test(c))) continue
     if (UNFINISHED.test(cells[statusCol] ?? '')) count++
   }
-  return { count, unclosed: fence !== null || comment }
+  return { count, unclosed: walk.fenceOpenedAt !== -1 || walk.commentOpenedAt !== -1 }
 }
 
 /**

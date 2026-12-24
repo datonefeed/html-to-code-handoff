@@ -187,6 +187,53 @@ export function quoteStep(line, limit = Infinity) {
   return { text, depth }
 }
 
+/**
+ * Bộ duyệt dòng DÙNG CHUNG: gỡ trích dẫn (quoteStep), rồi nhận khối code (fenceStep), rồi khối `<!-- -->`
+ * (commentStep) - đúng thứ tự đó, giữ độ sâu trích dẫn của khối đang mở. `step(raw, lineNo)` trả `{ line, skip }`:
+ * `line` là dòng đã gỡ `>`; `skip` là 'fence' / 'comment' khi dòng thuộc khối (ví dụ, không phải nội dung), null khi
+ * không. `fenceOpenedAt` / `commentOpenedAt`: số dòng nơi khối đang mở bắt đầu, -1 khi không có khối nào mở - còn
+ * khác -1 sau dòng cuối nghĩa là khối không đóng.
+ *
+ * Ba bên dùng: bảng dòng (parseParity), dòng thông tin (readInfoRow) và hook. Trước đây mỗi bên tự ghép ba bước, và
+ * bộ đọc dòng thông tin nhận khối code TRƯỚC khi gỡ `>`: chữ ký nằm trong ví dụ `> ```` được tính là chữ ký (bài thi
+ * bug nội bộ 2026-12-24). Hook giữ bản chép Y HỆT; có bài kiểm đòi hai bản giống nhau.
+ */
+export function blockWalker() {
+  let fence = null
+  let comment = false
+  let fenceDepth = 0
+  let commentDepth = 0
+  const walker = {
+    fenceOpenedAt: -1,
+    commentOpenedAt: -1,
+    step(raw, lineNo) {
+      /* Khối mở trong trích dẫn đóng khi dòng này có ít tầng `>` hơn (xem quoteStep). */
+      const q = quoteStep(raw, fence !== null ? fenceDepth : comment ? commentDepth : Infinity)
+      if (fence !== null && q.depth < fenceDepth) {
+        fence = null
+        walker.fenceOpenedAt = -1
+      }
+      if (comment && q.depth < commentDepth) {
+        comment = false
+        walker.commentOpenedAt = -1
+      }
+      if (fence === null) fenceDepth = q.depth
+      if (!comment) commentDepth = q.depth
+      const f = fenceStep(fence, q.text)
+      fence = f.state
+      if (fence !== null && walker.fenceOpenedAt === -1) walker.fenceOpenedAt = lineNo
+      if (fence === null) walker.fenceOpenedAt = -1
+      if (f.skip) return { line: q.text, skip: 'fence' }
+      const c = commentStep(comment, q.text)
+      comment = c.open
+      if (comment && walker.commentOpenedAt === -1) walker.commentOpenedAt = lineNo
+      if (!comment) walker.commentOpenedAt = -1
+      return { line: q.text, skip: c.skip ? 'comment' : null }
+    },
+  }
+  return walker
+}
+
 /** Tách các dòng bảng dạng | M1 | ... | TRANGTHAI | */
 export function parseParity(text) {
   const rows = []
@@ -204,40 +251,21 @@ export function parseParity(text) {
   const badIds = []
   const strayRows = []
   const checklist = { total: 0, ticked: 0 }
-  let fence = null
-  let comment = false
-  let fenceOpenedAt = -1
-  let commentOpenedAt = -1
   const fencedRows = []
-  let fenceDepth = 0
-  let commentDepth = 0
+  const walk = blockWalker()
 
   for (let i = 0; i < lines.length; i += 1) {
-    /* Trích dẫn: xem quoteStep. Khối mở trong trích dẫn đóng khi dòng này có ít tầng `>` hơn. */
-    const q = quoteStep(lines[i], fence !== null ? fenceDepth : comment ? commentDepth : Infinity)
-    let line = q.text
-    if (fence !== null && q.depth < fenceDepth) {
-      fence = null
-      fenceOpenedAt = -1
-    }
-    if (comment && q.depth < commentDepth) {
-      comment = false
-      commentOpenedAt = -1
-    }
-    if (fence === null) fenceDepth = q.depth
-    if (!comment) commentDepth = q.depth
+    /* Trích dẫn, khối code, `<!-- -->`: bộ duyệt dòng dùng chung (blockWalker). */
+    const b = walk.step(lines[i], i + 1)
+    let line = b.line
 
     /* Nội dung khối code là VÍ DỤ, không phải bảng: một dòng `## Danh sách lệch` hay một dòng bảng
        trong khối ví dụ từng đổi trạng thái mục của bộ đọc. Nhận khối theo đúng luật CommonMark
        (fenceStep) - bản đầu bật / tắt ở MỌI dòng bắt đầu bằng ``` hay ~~~, nên một `~~~` nằm trong
        khối ``` làm lệch nhịp và giấu dòng TODO phía sau (người kiểm độc lập chỉ ra). */
-    const f = fenceStep(fence, line)
-    fence = f.state
-    if (fence !== null && fenceOpenedAt === -1) fenceOpenedAt = i + 1
-    if (fence === null) fenceOpenedAt = -1
-    if (f.skip) {
+    if (b.skip === 'fence') {
       /* Dòng giống dòng bảng (mã + ô trạng thái) nằm trong khối code: không đếm - nhưng NÓI RA. */
-      if (fence !== null && /^\s*\|?\s*[A-Za-z]+-?\d+\s*\|/.test(line) && STATUSES.some((s) => line.includes(s))) {
+      if (walk.fenceOpenedAt !== -1 && /^\s*\|?\s*[A-Za-z]+-?\d+\s*\|/.test(line) && STATUSES.some((s) => line.includes(s))) {
         fencedRows.push(i + 1)
       }
       inParityTable = false
@@ -246,11 +274,7 @@ export function parseParity(text) {
     /* Khối chú thích HTML: chỉ khi `<!--` ĐỨNG ĐẦU DÒNG (commentStep, theo CommonMark). Bản trước bỏ
        mọi dòng có `<!--` ở bất kỳ đâu - một chú thích nội dòng trong một ô, hay `<!--` trong mô tả
        HTML của bản thiết kế, làm cả dòng TODO biến mất (người kiểm so với bản cũ chỉ ra). */
-    const c = commentStep(comment, line)
-    comment = c.open
-    if (comment && commentOpenedAt === -1) commentOpenedAt = i + 1
-    if (!comment) commentOpenedAt = -1
-    if (c.skip) {
+    if (b.skip === 'comment') {
       if (/^\s*\|?\s*[A-Za-z]+-?\d+\s*\|/.test(line) && STATUSES.some((s) => line.includes(s))) fencedRows.push(i + 1)
       continue
     }
@@ -387,19 +411,19 @@ export function parseParity(text) {
   }
   /* Khối code / chú thích HTML mở mà không đóng tới hết file: mọi dòng sau nó không được đọc. Đúng
      CommonMark, nhưng im lặng thì một dòng gạch `~~~~` hay một ``` quên đóng giấu cả nửa bảng. */
-  if (fence !== null) {
+  if (walk.fenceOpenedAt !== -1) {
     issues.push({
       level: 'error',
       id: '(khối code)',
-      line: fenceOpenedAt,
+      line: walk.fenceOpenedAt,
       message: 'khối code mở ở đây mà không đóng tới hết file - mọi dòng sau nó KHÔNG được đọc',
     })
   }
-  if (comment) {
+  if (walk.commentOpenedAt !== -1) {
     issues.push({
       level: 'error',
       id: '(chú thích)',
-      line: commentOpenedAt,
+      line: walk.commentOpenedAt,
       message: 'khối <!-- mở ở đây mà không có --> tới hết file - mọi dòng sau nó KHÔNG được đọc',
     })
   }
@@ -450,7 +474,7 @@ export function parseParity(text) {
   const missing = rows.filter((r) => r.status === 'MISSING')
   const counts = Object.fromEntries(STATUSES.map((s) => [s, rows.filter((r) => r.status === s).length]))
 
-  return { rows, issues, todo, missing, counts, checklist, contract: readContractLine(text), reviewer: readReviewer(text), testRun: readTestRun(text), testRunCount: countTestRuns(text), process: readProcess(text), processCount: countProcessRows(text), processMalformed: malformedProcessRows(text), diffMentions: [...diffMentions], fencedRows }
+  return { rows, issues, todo, missing, counts, checklist, contract: readContractLine(text), reviewer: readReviewer(text), reviewerCount: countReviewers(text), testRun: readTestRun(text), testRunCount: countTestRuns(text), process: readProcess(text), processCount: countProcessRows(text), infoUnreadable: unreadableInfoRows(text), diffMentions: [...diffMentions], fencedRows }
 }
 
 /* ------------------------------------------------------------------ hợp đồng file */
@@ -501,7 +525,13 @@ export const NOT_REVIEWED = /^(?:\(?\s*ch[uư]a(?![\p{L}]).*|-+|—|todo|)$/iu
  * khác. Điều kiện vào một bước phải là thứ một script kiểm được, không phải thứ model phải đoán.
  */
 export function readReviewer(text) {
-  return readInfoRow(text, /^ng[uư][oờ]i\s*duy[eệ]t$/i)
+  return readInfoRow(text, REVIEWER_LABEL)
+}
+
+/** Số dòng `| Người duyệt |` trong bảng thông tin. Bộ đọc lấy dòng ĐẦU, nên hai dòng là một chữ ký có thể đến từ chỗ
+    khác (một bảng mẫu chép vào trích dẫn) đứng trên dòng "(chưa duyệt)" thật - hai dòng thì không tính là đã duyệt. */
+export function countReviewers(text) {
+  return readInfoRow(text, REVIEWER_LABEL, true).length
 }
 
 /**
@@ -515,12 +545,20 @@ export function readReviewer(text) {
  * `--require-done` không còn tin chữ DONE trần.
  */
 export function readTestRun(text) {
-  return readInfoRow(text, /^ch[aạ]y\s*ki[eể]m$/i)
+  return readInfoRow(text, TEST_RUN_LABEL)
 }
 
+const REVIEWER_LABEL = /^ng[uư][oờ]i\s*duy[eệ]t$/i
+const TEST_RUN_LABEL = /^ch[aạ]y\s*ki[eể]m$/i
 /* "Quy trình" hay "Qui trình" - cả hai cách viết đều dùng; bỏ qua một cách là im lặng đọc "đủ". Dấu hai chấm cuối nhãn
    được bộ đọc bỏ trước khi so (áp cho mọi nhãn). */
 const PROCESS_LABEL = /^qu[yi]\s*tr[iì]nh$/i
+/* Ba dòng thông tin script đọc, kèm tên hiện trong câu LỖI. */
+const INFO_LABELS = [
+  ['Người duyệt', REVIEWER_LABEL],
+  ['Chạy kiểm', TEST_RUN_LABEL],
+  ['Quy trình', PROCESS_LABEL],
+]
 
 /**
  * Đọc dòng `| Quy trình | đủ |` hoặc `| Quy trình | nhẹ - <lý do> |` trong bảng thông tin.
@@ -539,12 +577,23 @@ export function countProcessRows(text) {
   return readInfoRow(text, PROCESS_LABEL, true).length
 }
 
-/** Dòng có nhãn `Quy trình` mà không đúng hai ô (vd `| Quy trình | nhẹ | lý do |`): người đọc thấy một chế độ, script
-    không đọc được dòng đó - phải là LỖI, không được bỏ qua như một dòng lạ. */
-export function malformedProcessRows(text) {
-  const bad = []
-  readInfoRow(text, PROCESS_LABEL, true, bad)
-  return bad
+/**
+ * Dòng ở phần đầu file mang nhãn của bảng thông tin (Người duyệt, Chạy kiểm, Quy trình) mà script KHÔNG đọc được:
+ * không mở bằng `|` (`reason: 'pipe'`), hoặc không đúng hai ô (`reason: 'cells'`). Trả `[{ name, line, text, reason }]`
+ * theo thứ tự dòng.
+ *
+ * Người ghi tưởng đã khai - đã duyệt, đã chạy kiểm, chọn nhẹ - mà script không thấy. Bỏ qua im lặng thì `nhẹ` bị đọc
+ * "đủ" và người đọc với script hiểu bảng khác nhau; đọc lỏng thì lại mở đường cho chữ ký giả (xem readInfoRow). Nên:
+ * LỖI, kèm cách sửa.
+ */
+export function unreadableInfoRows(text) {
+  const out = []
+  for (const [name, label] of INFO_LABELS) {
+    const bad = []
+    readInfoRow(text, label, true, bad)
+    for (const b of bad) out.push({ name, ...b })
+  }
+  return out.sort((a, b) => a.line - b.line)
 }
 
 /**
@@ -565,70 +614,71 @@ export function processMode(value) {
 /** Số dòng `| Chạy kiểm |` trong bảng thông tin. Hai dòng thì không biết dòng nào là thật - bản v0.3.0
     lặng lẽ lấy dòng đầu, nên một dòng cũ xanh đứng trên che một dòng mới đỏ. */
 export function countTestRuns(text) {
-  return readInfoRow(text, /^ch[aạ]y\s*ki[eể]m$/i, true).length
+  return readInfoRow(text, TEST_RUN_LABEL, true).length
 }
+
+/** Ô của một dòng bảng; `\|` là gạch đứng trong ô, không phải ranh giới ô (như bộ đọc bảng dòng). */
+const infoCells = (line) =>
+  line
+    .replaceAll('\\|', '\u0000')
+    .split('|')
+    .slice(1, -1)
+    .map((c) => c.trim().replaceAll('\u0000', '|'))
+
+/** Nhãn: bỏ định dạng, NFC, bỏ dấu hai chấm cuối (cả dấu toàn góc) - `| Chạy kiểm: | … |` là cùng một dòng. */
+const infoLabel = (cell) => cell.replace(/[*_`]/g, '').normalize('NFC').trim().replace(/\s*[:：]$/, '')
 
 /**
  * Dòng hai ô trong BẢNG THÔNG TIN có nhãn khớp `label`; trả về ô thứ hai đã gỡ `*_\``, hoặc null.
+ * `all`: trả mọi giá trị. `malformed`: mảng nhận `{ line, text, reason }` của dòng mang nhãn mà không đọc được.
  *
- * Chỉ đọc phần ĐẦU file - trước mục `##` đầu tiên - và bỏ qua khối code lẫn `<!-- -->`. Bản đầu đọc
- * ở bất cứ đâu: một dòng `| Chạy kiểm | … |` nằm trong khối ví dụ, trong chú thích HTML hay trong
- * Danh sách lệch cũng được nhận (một người kiểm độc lập chỉ ra).
+ * LUẬT ĐỌC - CHẶT, MỘT LUẬT CHO CẢ BA NHÃN:
+ *   - Chỉ phần ĐẦU file, trước mục `##` đầu tiên. Bản đầu đọc ở bất cứ đâu, cả trong Danh sách lệch.
+ *   - Duyệt dòng bằng blockWalker - CÙNG bộ duyệt với bảng dòng: gỡ `>` trước (bảng thông tin trong trích dẫn đọc như
+ *     bảng thường, docs/interop.md), rồi bỏ khối code và `<!-- -->`. Bỏ thêm `<pre>` và khối thụt từ 4 dấu cách: đó
+ *     là ví dụ. Bỏ qua ở đây là đúng chiều an toàn cho cả ba nhãn: thiếu chữ ký / dấu chạy kiểm thì cổng đỏ, thiếu
+ *     Quy trình thì đọc "đủ" (soát nhiều hơn). Riêng `<pre>` KHÔNG bỏ ở bảng dòng - ở đó bỏ là im lặng trên dòng TODO.
+ *   - Chỉ dòng MỞ BẰNG `|` (sau khi gỡ `>`) là dòng thông tin, có hay không có hàng `---` (như v0.3.1): dòng đó hiện
+ *     ra đúng chữ script đọc. Dòng mang nhãn mà không mở bằng `|` - gạch đầu dòng, câu văn, bảng GFM bỏ `|` đầu - là
+ *     LỖI (malformed, reason 'pipe'), không đọc lỏng, không bỏ qua im lặng.
+ *
+ * Vì sao chặt: ba lượt vá đọc lỏng (v0.4) lượt nào cũng mở một đường xanh giả mới - câu văn "Người duyệt | ghi tên khi
+ * duyệt xong" thành chữ ký; cờ "đang trong bảng" nhận `* Người duyệt | …` và `> Người duyệt | …` ngay dưới bảng; khối
+ * code trong trích dẫn không được nhận vì bộ đọc nhận khối trước khi gỡ `>`. Bảng GFM bỏ `|` đầu thì LỖI oan - người
+ * ta sửa cái đỏ oan, không ai sửa cái xanh giả.
  */
 function readInfoRow(text, label, all = false, malformed = null) {
-  let fence = null
-  let comment = false
   const found = []
-  let inTable = false
+  const walk = blockWalker()
   let pre = false
-  for (const raw of text.split(/\r?\n/)) {
-    const f = fenceStep(fence, raw)
-    fence = f.state
-    if (f.skip) {
-      inTable = false
-      continue
-    }
-    const c = commentStep(comment, raw)
-    comment = c.open
-    if (c.skip) {
-      inTable = false
-      continue
-    }
+  const lines = text.split(/\r?\n/)
+  for (let i = 0; i < lines.length; i += 1) {
+    const raw = lines[i]
+    const b = walk.step(raw, i + 1)
+    if (b.skip) continue
     if (/^##\s/.test(raw)) break
-    /* Khối `<pre>` là ví dụ, không phải bảng (lượt kiểm 2 v0.4). */
-    if (pre || /^\s*<pre[\s>]/i.test(raw)) {
-      pre = !/<\/pre>/i.test(raw)
-      inTable = false
+    /* Khối `<pre>` là ví dụ (lượt kiểm 2 v0.4). */
+    if (pre || /^\s*<pre[\s>]/i.test(b.line)) {
+      pre = !/<\/pre>/i.test(b.line)
       continue
     }
-    /* Bảng thông tin trong trích dẫn `>` được đọc như bảng thường (docs/interop.md); `\|` là gạch đứng trong ô, không
-       phải ranh giới ô (như bộ đọc dòng bảng); nhãn so ở dạng NFC. Bản v0.4 đầu bỏ qua cả ba - một người phản biện độc
-       lập dựng được dòng `Quy trình` mà người đọc thấy "nhẹ" còn script im lặng đọc "đủ". */
-    const unquoted = raw.replace(/^\s*(?:>\s?)+/, '')
-    /* Khối code thụt từ 4 dấu cách, ngoài một bảng đang mở, là ví dụ. */
-    if (!inTable && /^( {4}|\t)/.test(unquoted)) continue
-    let line = unquoted.trim()
+    if (/^( {4}|\t)/.test(b.line)) continue
+    const line = b.line.trim()
     if (!line.startsWith('|')) {
-      /* GFM: dòng không mở bằng `|` (vd `Quy trình | nhẹ |`) chỉ là dòng bảng khi nằm LIỀN trong một bảng đang mở - chưa
-         gặp dòng trống hay dòng khác. Bản sửa đầu bọc MỌI dòng có gạch đứng, và câu văn "Người duyệt | ghi tên khi duyệt
-         xong" thành chữ ký - `--require-review` xanh giả (lượt kiểm 2 v0.4). Dòng văn đứng riêng vẫn bị bỏ qua. */
-      if (!inTable || !line.replaceAll('\\|', '').includes('|')) {
-        inTable = false
-        continue
+      /* Không đọc. Nhưng ô đầu (bỏ dấu gạch đầu dòng / số thứ tự) là đúng nhãn và có gạch đứng thật phía sau: người
+         viết muốn khai dòng này - báo LỖI, không im. */
+      const body = line.replace(/^(?:[-*+]|\d+[.)])\s+/, '')
+      const parts = body.replaceAll('\\|', '\u0000').split('|')
+      const head = body.startsWith('|') ? infoCells(body)[0] : parts.length > 1 ? parts[0].replaceAll('\u0000', '|') : null
+      if (head !== null && head !== undefined && label.test(infoLabel(head))) {
+        malformed?.push({ line: i + 1, text: raw.trim(), reason: 'pipe' })
       }
-      line = '| ' + line + (line.endsWith('|') && !line.endsWith('\\|') ? '' : ' |')
+      continue
     }
-    inTable = true
-    const cells = line
-      .replaceAll('\\|', '\u0000')
-      .split('|')
-      .slice(1, -1)
-      .map((c) => c.trim().replaceAll('\u0000', '|'))
-    /* Nhãn: bỏ định dạng, NFC, bỏ dấu hai chấm cuối (cả dấu toàn góc) - `| Chạy kiểm: | … |` là cùng một dòng. */
-    const name = (cells[0] ?? '').replace(/[*_`]/g, '').normalize('NFC').trim().replace(/\s*[:：]$/, '')
-    if (!label.test(name)) continue
+    const cells = infoCells(line)
+    if (!label.test(infoLabel(cells[0] ?? ''))) continue
     if (cells.length !== 2) {
-      malformed?.push(line)
+      malformed?.push({ line: i + 1, text: raw.trim(), reason: 'cells' })
       continue
     }
     const value = cells[1].replace(/[*_`]/g, '').trim()
@@ -877,7 +927,9 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
 
   /* `--require-review`: điều kiện vào Pha 2 (skill `convert`). Không có cờ thì chỉ in ra, không chặn -
      bảng đang soạn ở Pha 1 chưa duyệt là chuyện bình thường. */
-  const reviewed = isReviewed(result.reviewer)
+  /* Hai dòng Người duyệt: không biết dòng nào thật - không tính là đã duyệt (như Chạy kiểm, Quy trình). */
+  const reviewerRows = result.reviewerCount ?? 0
+  const reviewed = reviewerRows <= 1 && isReviewed(result.reviewer)
   const reviewBlocks = Boolean(requireReview) && !reviewed
 
   /*
@@ -907,17 +959,28 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
      xanh của một màn đi đường nhẹ không được trông giống hệt cổng xanh của một màn đã có vai khác soát. */
   const mode = processMode(result.process)
   const processProblem =
-    (result.processMalformed ?? []).length > 0
-      ? `dòng | Quy trình | phải có đúng hai ô (nhãn | giá trị) - không đọc được: ${result.processMalformed[0]}`
-      : (result.processCount ?? 0) > 1
+    (result.processCount ?? 0) > 1
       ? `có ${result.processCount} dòng | Quy trình | trong bảng thông tin - giữ đúng một dòng`
       : mode === null
         ? `| Quy trình | phải bắt đầu bằng "đủ" hoặc "nhẹ", đang là "${result.process}"`
         : null
 
+  /* Dòng mang nhãn bảng thông tin mà script không đọc được (unreadableInfoRows): LỖI, kể cả không có cờ nào - người
+     ghi tưởng đã khai mà script không thấy. Câu LỖI phải nói cách sửa. */
+  const unreadable = result.infoUnreadable ?? []
+  const infoProblems = unreadable.map((u) =>
+    u.reason === 'pipe'
+      ? `dòng ${u.line} "${u.text}" có nhãn ${u.name} nhưng không mở bằng dấu | - script KHÔNG đọc dòng này. ` +
+        `Sửa: mở dòng bằng dấu |, viết thành | ${u.name} | <giá trị> |`
+      : `dòng ${u.line}: dòng | ${u.name} | phải có đúng hai ô (nhãn | giá trị) - không đọc được: ${u.text}. ` +
+        `Sửa: viết thành | ${u.name} | <giá trị> |, mở và đóng bằng dấu |`
+  )
+  /* Còn một dòng Quy trình không đọc được thì không biết chế độ nào thật - không nhắc như đã chọn nhẹ. */
+  const processUnread = unreadable.some((u) => u.name === 'Quy trình')
+
   const ok =
     hard.length === 0 && !todoBlocks && !missingBlocks && contract.ok && !traceBlocks && !reviewBlocks &&
-    !doneBlocks && processProblem === null
+    !doneBlocks && processProblem === null && infoProblems.length === 0
 
   /*
    * Sai hợp đồng thì DỪNG TRƯỚC KHI in bất kỳ con số nào. Bản trước in "57 dòng: DONE 0 · …" rồi
@@ -944,8 +1007,9 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
 
   if (contract.level === 'nhac') console.log(`  NHẮC ${contract.message}`)
 
+  for (const p of infoProblems) console.log(`  LỖI  ${p}`)
   if (processProblem !== null) console.log(`  LỖI  ${processProblem}`)
-  else if (mode === 'nhe') {
+  else if (mode === 'nhe' && !processUnread) {
     console.log(
       `  NHẮC Quy trình nhẹ (${file}): Pha 3 (một vai khác chấm code) được bỏ qua theo lựa chọn ghi trong bảng - bảng xanh ` +
         'KHÔNG có nghĩa là đã có người thứ hai soát. Muốn soát thì chạy Pha 3 (review) cho màn này'
@@ -997,12 +1061,20 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
 
   if (reviewBlocks) {
     console.log(
-      result.reviewer === null
-        ? '  LỖI  bảng chưa có dòng | Người duyệt | <tên> - <ngày> | trong bảng thông tin - chưa được vào Pha 2'
-        : `  LỖI  bảng chưa được duyệt (Người duyệt: "${result.reviewer}") - chưa được vào Pha 2`
+      reviewerRows > 1
+        ? `  LỖI  có ${reviewerRows} dòng | Người duyệt | trong bảng thông tin - giữ đúng một dòng; chưa được vào Pha 2`
+        : result.reviewer === null
+          ? '  LỖI  bảng chưa có dòng | Người duyệt | <tên> - <ngày> | trong bảng thông tin - chưa được vào Pha 2'
+          : `  LỖI  bảng chưa được duyệt (Người duyệt: "${result.reviewer}") - chưa được vào Pha 2`
     )
   } else if (!quiet) {
-    console.log(reviewed ? `  Người duyệt: ${result.reviewer}` : '  Người duyệt: (chưa duyệt)')
+    console.log(
+      reviewerRows > 1
+        ? `  Người duyệt: (có ${reviewerRows} dòng | Người duyệt | - không biết dòng nào thật, chưa tính là đã duyệt)`
+        : reviewed
+          ? `  Người duyệt: ${result.reviewer}`
+          : '  Người duyệt: (chưa duyệt)'
+    )
   }
 
   for (const i of hard) console.log(`  LỖI  ${i.id} (dòng ${i.line}): ${i.message}`)

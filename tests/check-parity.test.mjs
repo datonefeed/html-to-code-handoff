@@ -18,6 +18,7 @@ import {
   commentStep,
   testRunProblem,
   quoteStep,
+  blockWalker,
 } from '../scripts/check-parity.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
@@ -1318,14 +1319,16 @@ test('Quy trình: dòng 3 ô, ô có gạch đứng thoát, bảng trong trích 
   const nfd = table([DONE_ROW], { info: [TEST_RUN, '| Quy trình | nhẹ |'] })
   assert.match(runCliFull(writeTemp('nfd.md', nfd)).out, /NHẮC Quy trình nhẹ/, 'nhãn viết NFD vẫn là nhãn Quy trình')
 
-  /* Kiểm độc lập v0.4: GFM không bắt buộc `|` ở đầu dòng, và người viết tay hay thêm dấu hai chấm sau nhãn. */
-  for (const row of ['Quy trình | nhẹ |', 'Quy trình | nhẹ', '| Quy trình: | nhẹ |']) {
+  /* Kiểm độc lập v0.4: người viết tay hay thêm dấu hai chấm sau nhãn. Dòng KHÔNG mở bằng `|` thì không đọc lỏng nữa mà
+     là LỖI chỉ cách sửa - xem bài HỒI QUY (c) cuối file. */
+  for (const row of ['| Quy trình: | nhẹ |']) {
     const r = runCliFull(writeTemp('khong-gach-dau.md', table([DONE_ROW], { info: [TEST_RUN, row] })))
     assert.match(r.out, /NHẮC Quy trình nhẹ/, `"${row}" phải được đọc là nhẹ`)
   }
   const second = runCliFull(writeTemp('hai-kieu.md', table([DONE_ROW], { info: [TEST_RUN, '| Quy trình | đủ |', 'Quy trình | nhẹ |'] })))
   assert.equal(second.code, 1, second.out)
-  assert.match(second.out, /có 2 dòng \| Quy trình \|/)
+  assert.match(second.out, /mở dòng bằng dấu \|/)
+  assert.doesNotMatch(second.out, /NHẮC Quy trình nhẹ/)
   for (const row of ['| Qui trình | nhẹ |', '| Quy trình： | nhẹ |']) {
     assert.match(runCliFull(writeTemp('qui.md', table([DONE_ROW], { info: [TEST_RUN, row] }))).out, /NHẮC Quy trình nhẹ/, row)
   }
@@ -1430,5 +1433,139 @@ test('HỒI QUY: hai lớp chặn hàng tiêu đề giả - mỗi lớp có ca r
   assert.deepEqual(startsWith.rows.map((r) => `${r.id}:${r.status}`), ['M1:DONE', 'M2:DONE'], 'lớp giá trị trạng thái')
   for (const [p, id] of [[noStatus, 'M1b'], [startsWith, 'M1c']]) {
     assert.ok(p.issues.some((x) => x.level === 'error' && new RegExp(id).test(`${x.id} ${x.message}`)), `${id}: ${JSON.stringify(p.issues)}`)
+  }
+})
+
+/* ------------------------------------------- bộ đọc dòng thông tin: chỉ dòng mở bằng `|` (v0.4, hướng 1) */
+
+const SIG = '| Người duyệt | An - 2026-12-01 |'
+/** Bảng thông tin chuẩn, rồi `extra` LIỀN dưới nó (không dòng trống), rồi bảng dòng. */
+const withInfo = (extra, info = []) =>
+  ['# Bảng', '', META(CONTRACT, info).replace(/\n$/, ''), ...extra, '', HEAD, DONE_ROW, '', '## Danh sách lệch', '(không)', ''].join('\n')
+
+test('HỒI QUY (a): dòng thông tin trong khối code nằm TRONG trích dẫn là ví dụ - không thành chữ ký, dấu chạy kiểm hay "nhẹ"', () => {
+  /* Bài thi bug nội bộ 2026-12-24: bộ đọc dòng thông tin nhận khối code trên dòng CHƯA gỡ `>`, nên `> ```` không mở
+     khối nào; rồi nó gỡ `>` và đọc dòng bên trong như dòng bảng. Cổng --require-review / --require-done thoát 0 trên
+     chữ ký chỉ có trong ví dụ. Bộ đọc bảng dòng gỡ `>` TRƯỚC rồi mới nhận khối - hai bộ đọc phải cùng một thứ tự. */
+  for (const fence of ['```', '~~~']) {
+    const sig = withInfo(['', '> Ví dụ bảng đã duyệt:', `> ${fence}md`, `> ${SIG}`, `> ${fence}`])
+    const r = runCliFull(writeTemp('a-ky.md', sig), '--require-review')
+    assert.equal(r.code, 1, `${fence}: chữ ký trong ví dụ không phải chữ ký\n${r.out}`)
+    const deep = withInfo(['', `>> ${fence}`, `>> ${SIG}`, `>> ${fence}`])
+    assert.equal(runCliFull(writeTemp('a-ky2.md', deep), '--require-review').code, 1, `${fence} trong trích dẫn hai tầng`)
+    const run = withInfo(['', `> ${fence}`, `> ${TEST_RUN}`, `> ${fence}`])
+    const d = runCliFull(writeTemp('a-chay.md', run), '--require-done')
+    assert.equal(d.code, 1, `${fence}: dấu chạy kiểm trong ví dụ không phải dấu chạy kiểm\n${d.out}`)
+    /* "nhẹ" trong ví dụ mà được đọc thì Pha 3 bị bỏ - đúng chiều nguy hiểm của dòng Quy trình. */
+    const light = withInfo(['', `> ${fence}`, '> | Quy trình | nhẹ |', `> ${fence}`], [TEST_RUN])
+    assert.doesNotMatch(runCliFull(writeTemp('a-nhe.md', light)).out, /Quy trình nhẹ/, `${fence}: "nhẹ" trong ví dụ`)
+  }
+})
+
+test('HỒI QUY (b): gạch đầu dòng, trích dẫn, dòng không mở bằng | ngay dưới bảng - LỖI chỉ cách sửa, không thành chữ ký', () => {
+  /* Lượt kiểm 3 v0.4: cờ "đang trong bảng" bật ở mọi dòng mở bằng `|` (không cần hàng ---) và không tắt khi gặp đầu
+     khối mới (`*`, `>`), nên các dòng dưới đây thành chữ ký / dấu chạy kiểm hợp lệ - v0.3.1 đỏ đúng. Nay chỉ dòng mở
+     bằng `|` (sau khi gỡ `>`) được đọc; dòng mang nhãn mà không mở bằng `|` là LỖI, và câu LỖI nói cách sửa. */
+  const cases = [
+    [['* Người duyệt | An - 2026-12-01'], '--require-review'],
+    [['- **Người duyệt** | An - 2026-12-01'], '--require-review'],
+    [['1. Người duyệt | An - 2026-12-01'], '--require-review'],
+    [['* | Người duyệt | An - 2026-12-01 |'], '--require-review'],
+    [['> Người duyệt | An - 2026-12-01'], '--require-review'],
+    [['', '| Ghi chú | đọc kỹ trước khi dựng |', 'Người duyệt | An - 2026-12-01'], '--require-review'],
+    [['* Chạy kiểm | npm test · 12/12 xanh · An - 2026-12-03'], '--require-done'],
+    [['> Chạy kiểm | npm test · 12/12 xanh · An - 2026-12-03'], '--require-done'],
+  ]
+  for (const [extra, flag] of cases) {
+    const r = runCliFull(writeTemp('b.md', withInfo(extra)), flag)
+    assert.equal(r.code, 1, `${extra.join(' / ')}\n${r.out}`)
+    assert.match(r.out, /LỖI .*không mở bằng dấu \|.*mở dòng bằng dấu \|/, `${extra.join(' / ')}: câu LỖI phải chỉ cách sửa\n${r.out}`)
+  }
+})
+
+test('HỒI QUY (c): bảng thông tin không có | đầu dòng ghi "nhẹ" - LỖI chỉ cách sửa, không im lặng đọc "đủ"', () => {
+  /* GitHub vẽ bảng không có `|` đầu dòng thành bảng, người đọc thấy "nhẹ"; bản b8d361a chỉ đọc dòng không có `|` đầu
+     khi một dòng có `|` đã "mở bảng", nên cả bảng này bị bỏ qua và script đọc "đủ" mà không nói gì. Hướng 1 không đoán
+     bảng GFM: dòng mang nhãn mà không mở bằng `|` là LỖI. */
+  const pipeless = [
+    '# Bảng', '', 'Mục | Giá trị', '--- | ---', 'Nguồn thiết kế | `x.html`', `Hợp đồng | ${CONTRACT}`, 'Quy trình | nhẹ - màn nhỏ', '',
+    HEAD, DONE_ROW, '', '## Danh sách lệch', '(không)', '',
+  ].join('\n')
+  const r = runCliFull(writeTemp('c.md', pipeless))
+  assert.equal(r.code, 1, r.out)
+  assert.match(r.out, /LỖI .*Quy trình.*không mở bằng dấu \|.*mở dòng bằng dấu \|/, r.out)
+  /* Bảng mở bằng `|` mà một dòng thiếu `|` đầu: cũng LỖI, không đọc lỏng như b8d361a. */
+  for (const row of ['Quy trình | nhẹ |', 'Quy trình | nhẹ']) {
+    const m = runCliFull(writeTemp('c2.md', table([DONE_ROW], { info: [TEST_RUN, row] })))
+    assert.equal(m.code, 1, `${row}\n${m.out}`)
+    assert.match(m.out, /mở dòng bằng dấu \|/, row)
+  }
+  /* Một dòng "nhẹ" đọc được + một dòng Quy trình không đọc được: không biết chế độ nào thật - không nhắc như đã chọn nhẹ. */
+  const mixed = runCliFull(writeTemp('c3.md', table([DONE_ROW], { info: [TEST_RUN, '| Quy trình | nhẹ |', 'Quy trình | đủ'] })))
+  assert.equal(mixed.code, 1, mixed.out)
+  assert.doesNotMatch(mixed.out, /NHẮC Quy trình nhẹ/, mixed.out)
+})
+
+test('HỒI QUY: hai dòng | Người duyệt | thì không biết dòng nào thật - không tính là đã duyệt', () => {
+  /* Bộ đọc lấy dòng ĐẦU: một dòng chép từ bảng khác (trong trích dẫn) đứng trên dòng "(chưa duyệt)" thật của bảng làm
+     --require-review thoát 0. Chạy kiểm và Quy trình đã có luật "đúng một dòng"; Người duyệt thì chưa. */
+  const two = [
+    '# Bảng', '', '> Bảng mẫu đã duyệt:', '>', '> | | |', '> |---|---|', `> ${SIG}`, '',
+    META(CONTRACT, ['| Người duyệt | (chưa duyệt) |']), HEAD, DONE_ROW, '', '## Danh sách lệch', '(không)', '',
+  ].join('\n')
+  const r = runCliFull(writeTemp('hai-ky.md', two), '--require-review')
+  assert.equal(r.code, 1, r.out)
+  assert.match(r.out, /có 2 dòng \| Người duyệt \|/, r.out)
+})
+
+test('QUYẾT ĐỊNH: dòng | Người duyệt | … | mở bằng | mà không có hàng --- VẪN được nhận (như v0.3.1)', () => {
+  /* Không có hàng `---` thì GitHub không vẽ bảng, nhưng hiện nguyên chữ "| Người duyệt | An - 2026-12-01 |": người đọc
+     thấy đúng thứ script đọc. Các ca xanh giả (a) (b) là chỗ người đọc thấy một ví dụ, một gạch đầu dòng, một trích dẫn
+     mà script đọc thành chữ ký; dòng này không thuộc loại đó. Từ chối nó thì bảng viết tay từng dòng rời (và bảng v0.3)
+     đỏ oan mà không chặn thêm được xanh giả nào. Đổi quyết định này thì đổi bài kiểm này, cùng một lần. */
+  const alone = ['# Bảng', '', SIG, '', `| Hợp đồng | ${CONTRACT} |`, '', HEAD, DONE_ROW, '', '## Danh sách lệch', '(không)', ''].join('\n')
+  const underProse = ['# Bảng', '', 'Bảng này đã được duyệt:', SIG, '', META(CONTRACT), HEAD, DONE_ROW, '', '## Danh sách lệch', '(không)', ''].join('\n')
+  for (const [name, text] of [['tran-rieng.md', alone], ['tran-duoi-van.md', underProse]]) {
+    const r = runCliFull(writeTemp(name, text), '--require-review')
+    assert.equal(r.code, 0, `${name}\n${r.out}`)
+    assert.match(r.out, /Người duyệt: An - 2026-12-01/, name)
+  }
+})
+
+test('dòng TODO trong <pre> vẫn bị báo: bộ đọc dòng thông tin bỏ qua <pre>, bộ đọc bảng dòng thì KHÔNG', () => {
+  /* Với dòng thông tin, <pre> là ví dụ - chữ ký trong ví dụ không phải chữ ký. Với dòng TODO thì ngược lại: bỏ qua là
+     im lặng trên việc chưa làm, nên bộ đọc bảng dòng vẫn đếm (thà đỏ oan). Dùng chung bộ duyệt dòng không được kéo
+     luật <pre> sang bảng dòng. */
+  const inside = table([DONE_ROW, '<pre>', '| M3 | c | | 3 | việc thứ ba | TODO |', '</pre>'], { info: [TEST_RUN] })
+  const a = runCliFull(writeTemp('pre-a.md', inside))
+  assert.equal(a.code, 1, a.out)
+  assert.match(a.out, /còn 1 dòng TODO: M3/)
+  const whole = [
+    '# Bảng', '', META(CONTRACT, [TEST_RUN]), HEAD, DONE_ROW, '', '<pre>', HEAD, '| M3 | c | | 3 | việc thứ ba | TODO |', '</pre>', '',
+    '## Danh sách lệch', '(không)', '',
+  ].join('\n')
+  const b = runCliFull(writeTemp('pre-b.md', whole))
+  assert.equal(b.code, 1, b.out)
+  assert.match(b.out, /còn 1 dòng TODO: M3/)
+  assert.match(hookIn({ 'parity-pre.md': whole }).stdout, /Còn 1 dòng chưa xong/, 'hook đếm như script')
+})
+
+test('MỘT bộ duyệt dòng: hook giữ bản chép Y HỆT blockWalker, và bảng dòng, dòng thông tin, hook đều đi qua nó', () => {
+  /* Lỗ (a) sinh ra vì bộ đọc dòng thông tin tự ghép ba bước theo thứ tự khác bộ đọc bảng dòng. Một hàm tự ghép lại
+     là lỗ cũ quay về - bài này đỏ khi một bên thôi gọi blockWalker. */
+  const hook = readFileSync(join(ROOT, 'hooks', 'parity-reminder.mjs'), 'utf8').replaceAll('\r\n', '\n')
+  assert.ok(hook.includes(blockWalker.toString()), 'hook và check-parity duyệt dòng khác nhau')
+  const script = readFileSync(CLI, 'utf8').replaceAll('\r\n', '\n')
+  const body = (src, name) => {
+    const start = src.indexOf(`function ${name}(`)
+    assert.ok(start >= 0, `không thấy hàm ${name}`)
+    const end = src.slice(start + 1).search(/\n(?:export )?function /)
+    return src.slice(start, end < 0 ? undefined : start + 1 + end)
+  }
+  assert.match(body(hook, 'countUnfinished'), /blockWalker\(\)/, 'hook phải đếm qua blockWalker')
+  for (const fn of ['parseParity', 'readInfoRow']) {
+    const b = body(script, fn)
+    assert.match(b, /blockWalker\(\)/, `${fn} phải duyệt dòng qua blockWalker`)
+    assert.doesNotMatch(b, /\b(?:fenceStep|commentStep|quoteStep)\(/, `${fn} không được tự ghép lại các bước`)
   }
 })

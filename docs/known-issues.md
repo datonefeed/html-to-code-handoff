@@ -86,8 +86,13 @@ sau khi tự chạy bài kiểm thì `--trace` nhắc từng dòng chưa có mã
   thuộc tính). *Cách tránh:* sửa tay dòng đó trong bảng.
 - **K29 (nhẹ).** `scan-design --exit-zero` vẫn đưa lỗi "cờ cần một giá trị" ra stderr, trái phần trợ giúp ("đưa MỌI
   thông báo ra stdout"). Mã thoát vẫn đúng.
+- **K30 (nhẹ, hook).** Một dòng không có `|` nằm LIỀN dưới một dòng của bảng dòng (vd `<pre>`, hay một câu ghi chú
+  không cách dòng trống) làm hook coi bảng đã hết, nên dòng `TODO` ngay sau đó không được hook đếm; `check-parity` vẫn
+  đếm và vẫn ĐỎ. Hai bên duyệt dòng chung (`blockWalker`) nhưng nhận đầu / cuối bảng khác nhau. Hướng hỏng là hook nhắc
+  THIẾU, cổng không xanh giả. *Cách tránh:* để một dòng trống giữa bảng và khối phía sau.
 
-K27-K29 tìm ra trong bài thi bug nội bộ (2026-12-24); các lỗi nặng cùng đợt đã sửa - xem CHANGELOG.
+K27-K30 tìm ra trong bài thi bug nội bộ và lúc sửa bộ đọc dòng thông tin (2026-12-24); các lỗi nặng cùng đợt đã sửa -
+xem CHANGELOG.
 
 K15-K18 tìm ra ở lượt kiểm độc lập của bản nhận link thiết kế; hai lỗi nặng cùng lượt (sổ ghi "đã đối
 chiếu" cho cả nguồn khi `--expect` chỉ phủ một phần; `SOURCES.JSON` khác hoa / thường chép đè sổ nguồn)
