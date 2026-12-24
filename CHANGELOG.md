@@ -41,6 +41,10 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/), đánh số theo 
   mở một đường xanh giả mới cho `--require-review` / `--require-done` - câu văn "Người duyệt | …", dòng `* Người duyệt | …`
   hay `> Người duyệt | …` ngay dưới bảng, chữ ký nằm trong khối code trong trích dẫn - và bảng GFM bỏ `|` đầu dòng ghi
   `nhẹ` bị đọc "đủ" im lặng. Bảng viết không có `|` đầu dòng nay ĐỎ oan, phải viết lại: hướng an toàn.
+- **Người duyệt phải đúng khuôn `<tên> - <YYYY-MM-DD>`** (tên có chữ, ngày có thật): "Chờ duyệt", "N/A", tên trần không còn
+  là đã duyệt. **Nhãn đếm trên chữ thô**: ở phần đầu file, `Người duyệt` / `Chạy kiểm` / `Quy trình` / `Hợp đồng` đứng
+  trước dấu `|` quá một lần - kể cả trong chú thích, khối code, HTML - là LỖI kèm số dòng; bản giấu trong khối HTML hay
+  chú thích thành lần thứ hai. Cố ý giấu khi đã xoá dòng thật thì vẫn qua: giới hạn có chủ ý, known-issues K31.
 
 - `scan`, `review`, `convert` dặn **điền và sửa bảng đối chiếu bằng công cụ Edit**, không tự viết script sửa hàng
   loạt (`node -e`, `sed`…) - lệnh ngoài chỉ dẫn bị từ chối khi chạy không tương tác, và sửa hàng loạt dễ ghi đè cột đã
@@ -92,6 +96,17 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/), đánh số theo 
 - **`check-parity` xanh giả ở hai chỗ** cùng bài thi tìm ra: một dòng mã sai khuôn có chữ "trạng thái" trong ô bị nuốt
   thành hàng tiêu đề (dòng TODO không được đếm, các dòng sau đọc lệch cột); dòng `Chạy kiểm` chỉ soát tỉ số a/b đầu tiên
   ("48/48, e2e 3/5" từng được tính là xanh). Lỗi vừa và nhẹ cùng đợt: `docs/known-issues.md` K27-K29.
+- **```` ``` ```` trong `<!-- -->` mở "khối code"** nuốt các dòng TODO / MISSING GitHub vẫn vẽ phía sau chú thích:
+  `--require-done` thoát 0, hook im. Theo CommonMark, trong khối HTML thì ```` ``` ```` là chữ thô (lượt tấn công độc lập).
+- **Bảng không có `|` cuối dòng bị bỏ qua cả bảng** - còn dòng TODO mà thoát 0; dòng `| Hợp đồng | parity-table v9`
+  (thiếu `|` cuối) thành "không khai" rồi bảng v9 bị đọc bằng luật v1. `|` cuối dòng giờ không bắt buộc, ở script và hook.
+- **Đọc như GitHub hiện ra:** bỏ BOM (chú thích ở dòng 1 sau BOM không được nhận), nhận CR đơn (cả file thành một dòng),
+  chuẩn hoá ô về NFC, bỏ ký tự vô hình, đọc `\(` như `(` - "(chưa duyệt)" gõ NFD, có ZWSP chen trước hay viết `\(chưa
+  duyệt)` từng là đã duyệt; trích dẫn có tab sau `>` được đọc. Hook và script dùng chung `splitLines` / `cleanCell` /
+  `splitCells` (bản chép y hệt, có bài canh).
+- **`Chạy kiểm` nhận thêm cách ghi hỏng / chưa chạy:** "tạch", "vỡ", "panicked", "aborted", `npm ERR!`, `red`, `❌ 3`,
+  `exit code: 1`, "xanh: không", tỉ số `3⁄12` / `3 trong 12`, chữ xanh bị gạch ngang, "chưa chạy" / "chưa thử" / "dự
+  kiến" ở phần lệnh hay phần tên. Vẫn là danh sách chữ - xem K31.
 
 ### Bộ kiểm dùng chung (người đóng góp)
 

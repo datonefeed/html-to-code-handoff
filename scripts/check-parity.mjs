@@ -179,7 +179,9 @@ export function quoteStep(line, limit = Infinity) {
   let text = line
   let depth = 0
   while (depth < limit) {
-    const m = text.match(/^ {0,3}>[ ]?/)
+    /* Sau `>` là một dấu cách HOẶC một tab (CommonMark coi tab như dấu cách). Bản trước chỉ bỏ dấu cách: `>` + tab để
+       lại tab, dòng trông như khối code thụt lề, bảng thông tin trong trích dẫn đó không được đọc (lượt tấn công O01). */
+    const m = text.match(/^ {0,3}>[ \t]?/)
     if (!m) break
     text = text.slice(m[0].length)
     depth += 1
@@ -219,11 +221,16 @@ export function blockWalker() {
       }
       if (fence === null) fenceDepth = q.depth
       if (!comment) commentDepth = q.depth
-      const f = fenceStep(fence, q.text)
-      fence = f.state
-      if (fence !== null && walker.fenceOpenedAt === -1) walker.fenceOpenedAt = lineNo
-      if (fence === null) walker.fenceOpenedAt = -1
-      if (f.skip) return { line: q.text, skip: 'fence' }
+      /* Khối `<!--` đang mở thì ``` bên trong là chữ thô, không mở khối code (CommonMark: khối HTML giữ mọi dòng tới khi
+         đóng). Bản trước vẫn nhận ``` ở đó, và khối code "mở" đó nuốt các dòng TODO / MISSING GitHub vẫn vẽ phía sau
+         chú thích - --require-done thoát 0, hook im (lượt tấn công độc lập 2026-12-24). */
+      if (!comment) {
+        const f = fenceStep(fence, q.text)
+        fence = f.state
+        if (fence !== null && walker.fenceOpenedAt === -1) walker.fenceOpenedAt = lineNo
+        if (fence === null) walker.fenceOpenedAt = -1
+        if (f.skip) return { line: q.text, skip: 'fence' }
+      }
       const c = commentStep(comment, q.text)
       comment = c.open
       if (comment && walker.commentOpenedAt === -1) walker.commentOpenedAt = lineNo
@@ -234,11 +241,47 @@ export function blockWalker() {
   return walker
 }
 
+/**
+ * Tách văn bản thành dòng như GitHub đọc: bỏ BOM ở đầu, nhận cả CRLF, LF và CR đơn. Bản trước tách theo `\r?\n`: file CR
+ * đơn (Mac cũ) thành một dòng, và BOM đứng trước `<!--` ở dòng 1 làm chú thích không được nhận. Hook giữ bản chép Y HỆT.
+ */
+export function splitLines(text) {
+  return text.replace(/^\uFEFF/, '').split(/\r\n|\r|\n/)
+}
+
+/**
+ * Chữ trong một ô, như người đọc thấy: NFC, bỏ ký tự định dạng vô hình (\p{Cf}: ZWSP, gạch mềm, word joiner, BOM, dấu
+ * hướng chữ…), đọc dấu thoát Markdown `\(` như `(`. Không chuẩn hoá thì "(chưa duyệt)" gõ dạng NFD (máy Mac), có ZWSP
+ * chen trước, hay viết `\(chưa duyệt)` đều được đọc là ĐÃ duyệt (lượt tấn công 2026-12-24). Hook giữ bản chép Y HỆT.
+ */
+export function cleanCell(text) {
+  return text
+    .normalize('NFC')
+    .replace(/\p{Cf}/gu, '')
+    .replace(/\\([!-/:-@[-`{-~])/g, '$1')
+    .trim()
+}
+
+/**
+ * Ô của một dòng bảng MỞ BẰNG `|`. `\|` là gạch đứng trong ô, không phải ranh giới ô. `|` cuối dòng không bắt buộc
+ * (GFM): thiếu nó thì bản trước `slice(1, -1)` vứt mất ô cuối - hàng tiêu đề mất cột "Trạng thái", cả bảng bị bỏ qua
+ * im lặng, dòng TODO không ai đếm (bài thi bug nội bộ 2026-12-24). Mỗi ô qua cleanCell. Hook giữ bản chép Y HỆT.
+ */
+export function splitCells(line) {
+  let t = line.trim()
+  if (!t.endsWith('|') || t.endsWith('\\|')) t += ' |'
+  return t
+    .replaceAll('\\|', '\u0000')
+    .split('|')
+    .slice(1, -1)
+    .map((c) => cleanCell(c.replaceAll('\u0000', '|')))
+}
+
 /** Tách các dòng bảng dạng | M1 | ... | TRANGTHAI | */
 export function parseParity(text) {
   const rows = []
   const issues = []
-  const lines = text.split(/\r?\n/)
+  const lines = splitLines(text)
 
   let inDiffSection = false
   /* Chỉ đọc bảng mà HÀNG TIÊU ĐỀ có cột "Trạng thái". Tài liệu khuyên ghi thêm một bảng "dòng đã
@@ -301,16 +344,10 @@ export function parseParity(text) {
     }
 
     /* GFM cho dòng bảng bỏ `|` ở đầu: `M9 | x | … | TODO |` vẫn hiện là một dòng của bảng. */
-    if (!line.trim().startsWith('|') && /^\s*[A-Za-z]+-?\d+\s*\|/.test(line)) {
-      line = '| ' + line.trim() + (line.trim().endsWith('|') ? '' : ' |')
-    }
+    if (!line.trim().startsWith('|') && /^\s*[A-Za-z]+-?\d+\s*\|/.test(line)) line = '| ' + line.trim()
     if (!line.trim().startsWith('|')) continue
-    /* `\|` là dấu gạch đứng trong ô, không phải ranh giới ô - như hook đọc. */
-    const cells = line
-      .replaceAll('\\|', '\u0000')
-      .split('|')
-      .slice(1, -1)
-      .map((c) => c.trim().replaceAll('\u0000', '|'))
+    /* splitCells: `\|` là gạch đứng trong ô, `|` cuối dòng không bắt buộc, ô đã chuẩn hoá - như hook đọc. */
+    const cells = splitCells(line)
     if (cells.length < 2) continue
     if (/^-{2,}$/.test(cells[0].replace(/[: ]/g, '-'))) continue // dòng kẻ
 
@@ -474,7 +511,7 @@ export function parseParity(text) {
   const missing = rows.filter((r) => r.status === 'MISSING')
   const counts = Object.fromEntries(STATUSES.map((s) => [s, rows.filter((r) => r.status === s).length]))
 
-  return { rows, issues, todo, missing, counts, checklist, contract: readContractLine(text), reviewer: readReviewer(text), reviewerCount: countReviewers(text), testRun: readTestRun(text), testRunCount: countTestRuns(text), process: readProcess(text), processCount: countProcessRows(text), infoUnreadable: unreadableInfoRows(text), diffMentions: [...diffMentions], fencedRows }
+  return { rows, issues, todo, missing, counts, checklist, contract: readContractLine(text), reviewer: readReviewer(text), reviewerCount: countReviewers(text), testRun: readTestRun(text), testRunCount: countTestRuns(text), process: readProcess(text), processCount: countProcessRows(text), infoUnreadable: unreadableInfoRows(text), infoRepeated: repeatedInfoLabels(text), diffMentions: [...diffMentions], fencedRows }
 }
 
 /* ------------------------------------------------------------------ hợp đồng file */
@@ -493,12 +530,17 @@ export const CONTRACT = 'parity-table v1'
  * Hook KHÔNG import hàm này (lỗi lúc import thì không `try` nào bắt được, mà hook phải không bao
  * giờ chết) - nó giữ một bản chép y hệt, và có bài kiểm chạy CẢ HAI trên cùng bộ ca rồi đòi hai
  * bên cho ra cùng một giá trị.
+ *
+ * Tự chứa (không gọi splitLines / splitCells) vì bài kiểm chạy riêng bản chép trong hook. Cùng luật với chúng: bỏ BOM, nhận
+ * CR đơn, `|` cuối dòng không bắt buộc - bản trước đọc `| Hợp đồng | parity-table v9` (thiếu `|` cuối) thành "không
+ * khai" rồi đọc bảng v9 bằng luật v1 (bài thi bug nội bộ 2026-12-24).
  */
 export function readContractLine(text) {
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.trim()
+  for (const raw of text.replace(/^\uFEFF/, '').split(/\r\n|\r|\n/)) {
+    let line = raw.trim()
     if (!line.startsWith('|')) continue
-    const cells = line.split('|').slice(1, -1).map((c) => c.trim())
+    if (!line.endsWith('|')) line += ' |'
+    const cells = line.split('|').slice(1, -1).map((c) => c.normalize('NFC').replace(/\p{Cf}/gu, '').trim())
     if (cells.length !== 2) continue
     const label = cells[0].replace(/[*_`]/g, '').trim()
     if (!/^h[oợ]p\s*đ[oồ]ng$/i.test(label)) continue
@@ -617,16 +659,69 @@ export function countTestRuns(text) {
   return readInfoRow(text, TEST_RUN_LABEL, true).length
 }
 
-/** Ô của một dòng bảng; `\|` là gạch đứng trong ô, không phải ranh giới ô (như bộ đọc bảng dòng). */
-const infoCells = (line) =>
-  line
-    .replaceAll('\\|', '\u0000')
-    .split('|')
-    .slice(1, -1)
-    .map((c) => c.trim().replaceAll('\u0000', '|'))
+/** Nhãn: ô đã chuẩn hoá (cleanCell), bỏ định dạng, bỏ dấu hai chấm cuối (cả dấu toàn góc) - `| Chạy kiểm: | … |` là
+    cùng một dòng. */
+const infoLabel = (cell) => cleanCell(cell).replace(/[*_`]/g, '').trim().replace(/\s*[:：]$/, '')
 
-/** Nhãn: bỏ định dạng, NFC, bỏ dấu hai chấm cuối (cả dấu toàn góc) - `| Chạy kiểm: | … |` là cùng một dòng. */
-const infoLabel = (cell) => cell.replace(/[*_`]/g, '').normalize('NFC').trim().replace(/\s*[:：]$/, '')
+/**
+ * Chỉ số dòng nơi phần ĐẦU file hết: dòng `##` đầu tiên không nằm trong khối code / `<!-- -->` (duyệt bằng blockWalker).
+ * Bộ đọc dòng thông tin và phép đếm nhãn trên chữ thô dùng CHUNG ranh giới này - lệch nhau thì một dòng đọc được mà
+ * không bị đếm.
+ */
+function infoAreaEnd(lines) {
+  const walk = blockWalker()
+  for (let i = 0; i < lines.length; i += 1) {
+    if (walk.step(lines[i], i + 1).skip) continue
+    if (/^##\s/.test(lines[i])) return i
+  }
+  return lines.length
+}
+
+/** Nhãn đếm trên chữ thô: ba dòng thông tin và dòng khai hợp đồng. */
+const RAW_LABELS = [
+  ['Người duyệt', 'ng[uư][oờ]i\\s*duy[eệ]t'],
+  ['Chạy kiểm', 'ch[aạ]y\\s*ki[eể]m'],
+  ['Quy trình', 'qu[yi]\\s*tr[iì]nh'],
+  ['Hợp đồng', 'h[oợ]p\\s*đ[oồ]ng'],
+]
+
+/** Chữ thô của một dòng, chỉ gỡ những thứ làm một nhãn trông khác đi: thực thể HTML, thẻ HTML, định dạng, NFC, ký tự
+    vô hình. KHÔNG gỡ chú thích, khối code, trích dẫn - phép đếm cố ý nhìn cả vào đó. */
+function rawLabelText(line) {
+  const code = (n) => (n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : '')
+  return line
+    .replace(/&#(\d+);/g, (_, n) => code(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, n) => code(parseInt(n, 16)))
+    .replace(/&nbsp;/gi, ' ')
+    /* Chỉ thẻ thật (`<b>`, `</span>`): `<!-- … -->` không phải thẻ - gỡ nó là gỡ mất chính chỗ cần đếm. */
+    .replace(/<\/?[A-Za-z][^>]*>/g, '')
+    .replace(/[*_`~]/g, '')
+    .normalize('NFC')
+    .replace(/\p{Cf}/gu, '')
+}
+
+/**
+ * Nhãn Người duyệt / Chạy kiểm / Quy trình / Hợp đồng đứng trước một dấu `|` quá MỘT lần ở phần đầu file, đếm trên chữ
+ * THÔ: `[{ name, lines }]` (một số dòng cho mỗi lần gặp).
+ *
+ * Vì sao: một chữ ký giấu ở chỗ script không biết là ẩn - khối HTML (`<details>`, `<div>`), chú thích mở giữa dòng, alt
+ * của ảnh, định nghĩa liên kết - thì bộ đọc dòng thông tin đọc nó như dòng thật, còn GitHub giấu nó đi (lượt tấn công
+ * độc lập 2026-12-24). Dựng lại cả bộ hiển thị Markdown để biết chỗ nào ẩn là việc đã thử và hỏng nhiều lần. Nhưng bảng
+ * do `scan` sinh luôn có dòng thật của mỗi nhãn, nên bản giấu thành lần thứ HAI trên chữ thô - LỖI, dù không biết lần nào
+ * là bản giấu. Đỏ oan: một dòng cũ để lại trong chú thích cũng bị đếm; chuyển nó xuống dưới mục `##` đầu tiên.
+ */
+export function repeatedInfoLabels(text) {
+  const lines = splitLines(text)
+  const end = infoAreaEnd(lines)
+  const out = []
+  for (const [name, src] of RAW_LABELS) {
+    const re = new RegExp(`(?<![\\p{L}\\p{M}])(?:${src})\\s*[:：]?\\s*\\|`, 'giu')
+    const at = []
+    for (let i = 0; i < end; i += 1) for (const _ of rawLabelText(lines[i]).matchAll(re)) at.push(i + 1)
+    if (at.length > 1) out.push({ name, lines: at })
+  }
+  return out
+}
 
 /**
  * Dòng hai ô trong BẢNG THÔNG TIN có nhãn khớp `label`; trả về ô thứ hai đã gỡ `*_\``, hoặc null.
@@ -651,12 +746,12 @@ function readInfoRow(text, label, all = false, malformed = null) {
   const found = []
   const walk = blockWalker()
   let pre = false
-  const lines = text.split(/\r?\n/)
-  for (let i = 0; i < lines.length; i += 1) {
+  const lines = splitLines(text)
+  const end = infoAreaEnd(lines)
+  for (let i = 0; i < end; i += 1) {
     const raw = lines[i]
     const b = walk.step(raw, i + 1)
     if (b.skip) continue
-    if (/^##\s/.test(raw)) break
     /* Khối `<pre>` là ví dụ (lượt kiểm 2 v0.4). */
     if (pre || /^\s*<pre[\s>]/i.test(b.line)) {
       pre = !/<\/pre>/i.test(b.line)
@@ -669,13 +764,13 @@ function readInfoRow(text, label, all = false, malformed = null) {
          viết muốn khai dòng này - báo LỖI, không im. */
       const body = line.replace(/^(?:[-*+]|\d+[.)])\s+/, '')
       const parts = body.replaceAll('\\|', '\u0000').split('|')
-      const head = body.startsWith('|') ? infoCells(body)[0] : parts.length > 1 ? parts[0].replaceAll('\u0000', '|') : null
+      const head = body.startsWith('|') ? splitCells(body)[0] : parts.length > 1 ? parts[0].replaceAll('\u0000', '|') : null
       if (head !== null && head !== undefined && label.test(infoLabel(head))) {
         malformed?.push({ line: i + 1, text: raw.trim(), reason: 'pipe' })
       }
       continue
     }
-    const cells = infoCells(line)
+    const cells = splitCells(line)
     if (!label.test(infoLabel(cells[0] ?? ''))) continue
     if (cells.length !== 2) {
       malformed?.push({ line: i + 1, text: raw.trim(), reason: 'cells' })
@@ -688,13 +783,46 @@ function readInfoRow(text, label, all = false, malformed = null) {
   return all ? found : null
 }
 
-/** true khi ô có giá trị thật, không phải "(chưa …)", "-", "TODO" hay để trống. */
+/** true khi ô có giá trị thật, không phải "(chưa …)", "-", "TODO" hay để trống - so trên chữ đã chuẩn hoá (cleanCell):
+    "(chưa duyệt)" gõ NFD hay có ZWSP chen trước vẫn là chưa. */
 export function isFilled(value) {
-  return typeof value === 'string' && !NOT_REVIEWED.test(value.trim())
+  return typeof value === 'string' && !NOT_REVIEWED.test(cleanCell(value))
 }
 
-/** true khi dòng Người duyệt có tên thật. */
-export const isReviewed = (value) => isFilled(value) && !/<[^>]*>/.test(value)
+/**
+ * Phần `<tên> - <YYYY-MM-DD>` - chữ ký Người duyệt, và phần cuối dòng Chạy kiểm: null khi đúng khuôn, tên có chữ và
+ * ngày có thật; không thì `{ code, date }` với code 'khuon' / 'ten' / 'ngay'. Một hàm cho cả hai chỗ.
+ */
+function signatureIssue(text) {
+  const who = text.match(/^(.*?)\s*[-–]\s*(\d{4})-(\d{2})-(\d{2})$/)
+  if (!who) return { code: 'khuon' }
+  if (!/\p{L}/u.test(who[1])) return { code: 'ten' }
+  const [y, mo, d] = [who[2], who[3], who[4]].map(Number)
+  const day = new Date(Date.UTC(y, mo - 1, d))
+  if (day.getUTCFullYear() !== y || day.getUTCMonth() !== mo - 1 || day.getUTCDate() !== d) {
+    return { code: 'ngay', date: `${who[2]}-${who[3]}-${who[4]}` }
+  }
+  return null
+}
+
+/**
+ * Vì sao giá trị ô Người duyệt CHƯA là chữ ký, hoặc null khi nó đúng khuôn `<tên> - <YYYY-MM-DD>`.
+ *
+ * Bản trước nhận mọi chữ không bắt đầu bằng "chưa": "Chờ duyệt", "N/A", "Đang chờ khách", một cái tên trần đều là "đã
+ * duyệt" (lượt tấn công độc lập 2026-12-24). Danh sách cách nói "chưa duyệt" không bao giờ đủ; một khuôn thì đủ - như
+ * phần cuối dòng Chạy kiểm.
+ */
+export function reviewerProblem(value) {
+  if (!isFilled(value)) return 'chưa duyệt'
+  const v = cleanCell(value)
+  if (/<[^>]*>/.test(v)) return 'còn chỗ giữ chỗ <…> của mẫu'
+  const sig = signatureIssue(v)
+  if (sig === null) return null
+  return sig.code === 'ngay' ? `ngày ${sig.date} không có thật` : 'phải đúng khuôn <tên> - <YYYY-MM-DD>'
+}
+
+/** true khi dòng Người duyệt là một chữ ký đúng khuôn. */
+export const isReviewed = (value) => reviewerProblem(value) === null
 
 /**
  * Vì sao dòng `| Chạy kiểm |` CHƯA là dấu đã chạy kiểm - hoặc null khi nó đúng khuôn
@@ -707,34 +835,45 @@ export const isReviewed = (value) => isFilled(value) && !/<[^>]*>/.test(value)
  */
 export function testRunProblem(value) {
   if (!isFilled(value)) return 'chưa ghi'
-  const v = value.trim()
+  /* So trên chữ đã chuẩn hoá: "chưa chạy" gõ NFD, có ZWSP chen giữa hay viết `\(chưa chạy\)` vẫn là chưa chạy. */
+  const v = cleanCell(value)
   if (/[<>]/.test(v)) return 'còn chỗ giữ chỗ <…> của mẫu'
+  /* "chưa chạy", "chưa thử", "dự kiến"… ở BẤT KỲ phần nào: bản trước chỉ soát phần kết quả, nên `npm test (chưa chạy -
+     CI hỏng) · xanh · …` hay `… · An (chưa chạy) - <ngày>` lọt (lượt tấn công 2026-12-24). */
+  if (/không chạy|chưa chạy|chưa thử|dự kiến|sẽ chạy|từ chối|denied/iu.test(v)) {
+    return `"${v}" nói chưa / không chạy - không phải chạy xanh`
+  }
   const parts = v.split('·').map((x) => x.trim()).filter(Boolean)
   if (parts.length < 3) return 'phải đủ ba phần <lệnh> · <kết quả> · <tên> - <YYYY-MM-DD>'
   if (!/\d{4}-\d{2}-\d{2}/.test(parts[parts.length - 1])) return 'phần cuối thiếu ngày YYYY-MM-DD'
   /* Phần cuối là `<tên> - <ngày>`: bản v0.3.0 chỉ dò có chuỗi giống ngày, nên `- 2026-99-99` (không
      tên, ngày không có thật) vẫn qua cổng. Tên không kiểm được là ai - nhưng phải có. */
-  const who = parts[parts.length - 1].match(/^(.*?)\s*[-–]\s*(\d{4})-(\d{2})-(\d{2})$/)
-  if (!who) return 'phần cuối phải đúng khuôn <tên> - <YYYY-MM-DD>'
-  if (!/\p{L}/u.test(who[1])) return 'phần cuối thiếu tên người chạy kiểm'
-  const [y, mo, d] = [who[2], who[3], who[4]].map(Number)
-  const day = new Date(Date.UTC(y, mo - 1, d))
-  if (day.getUTCFullYear() !== y || day.getUTCMonth() !== mo - 1 || day.getUTCDate() !== d) {
-    return `ngày ${who[2]}-${who[3]}-${who[4]} không có thật`
-  }
+  const sig = signatureIssue(parts[parts.length - 1])
+  if (sig?.code === 'khuon') return 'phần cuối phải đúng khuôn <tên> - <YYYY-MM-DD>'
+  if (sig?.code === 'ten') return 'phần cuối thiếu tên người chạy kiểm'
+  if (sig?.code === 'ngay') return `ngày ${sig.date} không có thật`
   /* Kết quả = mọi phần giữa lệnh và người ghi - bản đầu chỉ soát phần thứ hai, nên
-     `npm test · xanh · 3/48 ĐỎ · …` lọt. */
-  const result = parts.slice(1, -1).join(' · ')
+     `npm test · xanh · 3/48 ĐỎ · …` lọt. Chữ bị gạch ngang `~~…~~` là chữ đã RÚT: không tính làm dấu xanh. */
+  const result = parts
+    .slice(1, -1)
+    .join(' · ')
+    .replace(/~~[^~]*~~/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
   /* Khuôn XÁC ĐỊNH thay cho đoán chữ: phải có chữ báo xanh, và không có số đếm lỗi nào > 0. Bản đầu
      đoán theo danh sách chữ cấm và hỏng cả hai chiều - nhận `45 qua, 3 hỏng`, từ chối `pass 48, fail 0`
-     (đúng dạng `node --test` in ra). */
-  const FAIL = '(?:failed|failures?|fails?|errors?|lỗi|hỏng|broken|đỏ|trượt|crash(?:ed|es)?|cancell?ed|timed out|timeouts?)'
+     (đúng dạng `node --test` in ra). Danh sách chữ hỏng vẫn là danh sách: thêm "tạch", "vỡ", "panicked", "aborted"
+     sau lượt tấn công 2026-12-24 - chữ hỏng chưa có ở đây thì vẫn lọt (dòng này là lời khai, known-issues). */
+  const FAIL =
+    '(?:failed|failures?|fails?|errors?|lỗi|hỏng|broken|đỏ|trượt|tạch|vỡ|crash(?:ed|es)?|panic(?:ked|s)?|abort(?:ed|s)?|cancell?ed|timed out|timeouts?)'
+  /* Tỉ số: `/`, gạch phân số `\u2044` `\u2215`, `of`, `trên`, `trong`. */
+  const RATIO = /(\d+)\s*(?:\/|\u2044|\u2215|\bof\b|trên|trong)\s*(\d+)/giu
   /* Không bài nào chạy thì không phải "xanh": `pass 0, fail 0` (đúng dạng node --test in khi không có
      bài kiểm), `0 passed`, `0/0 xanh`, `Tests run: 0`. */
   if (
     /(?<!\d)0\s*(?:passed|passing|pass|xanh|đạt)(?![\p{L}])/iu.test(result) ||
     /(?<![\p{L}])(?:pass(?:ed)?|tests run)\s*[:=]?\s*0(?!\d)/iu.test(result) ||
-    /(?<!\d)0\s*(?:\/|of|trên)\s*0(?!\d)/iu.test(result)
+    [...result.matchAll(RATIO)].some((r) => r[1] === '0' && r[2] === '0')
   ) {
     return `kết quả "${result}" cho thấy không có bài kiểm nào chạy`
   }
@@ -753,14 +892,17 @@ export function testRunProblem(value) {
   }
   if (
     new RegExp(`(?<![\\p{L}])${FAIL}`, 'iu').test(rest) ||
-    /không chạy|chưa chạy|từ chối|denied|exit(?:\s*code)?\s*[1-9]/iu.test(rest) ||
+    /exit(?:\s*code)?\s*[:=]?\s*[1-9]/iu.test(rest) ||
+    /(?<![\p{L}])(?:ERR!|red)(?![\p{L}])/iu.test(rest) ||
+    /(?:❌|✗|✘|✖)\s*\d*[1-9]/u.test(rest) ||
     /(?:không|chưa|chẳng|chả)\s+(?:hề\s+|hết\s+|có\s+)?(?:pass|xanh|đạt|qua)/iu.test(rest) ||
+    /(?<![\p{L}])(?:xanh|đạt|pass(?:ed)?|ok|green)\s*[:?=]?\s*(?:không|no|false|chưa)(?![\p{L}])/iu.test(rest) ||
     /(?:\bnot|n't|\bnever)\s+(?:all\s+|been\s+|yet\s+)?(?:pass|ok|green|run)/iu.test(rest)
   ) {
     return `kết quả "${result}" có lỗi / đỏ / không chạy - không phải chạy xanh`
   }
   /* MỌI tỉ số, không chỉ cái đầu: "unit 48/48, e2e 3/5" là chưa đạt hết (bài thi bug nội bộ 2026-12-24). */
-  for (const ratio of result.matchAll(/(\d+)\s*(?:\/|\bof\b|trên)\s*(\d+)/giu)) {
+  for (const ratio of result.matchAll(RATIO)) {
     if (Number(ratio[1]) !== Number(ratio[2])) return `kết quả "${result}" chưa đạt hết (${ratio[0]})`
   }
   return null
@@ -929,7 +1071,8 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
      bảng đang soạn ở Pha 1 chưa duyệt là chuyện bình thường. */
   /* Hai dòng Người duyệt: không biết dòng nào thật - không tính là đã duyệt (như Chạy kiểm, Quy trình). */
   const reviewerRows = result.reviewerCount ?? 0
-  const reviewed = reviewerRows <= 1 && isReviewed(result.reviewer)
+  const reviewerIssue = result.reviewer === null ? null : reviewerProblem(result.reviewer)
+  const reviewed = reviewerRows <= 1 && result.reviewer !== null && reviewerIssue === null
   const reviewBlocks = Boolean(requireReview) && !reviewed
 
   /*
@@ -975,8 +1118,17 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
       : `dòng ${u.line}: dòng | ${u.name} | phải có đúng hai ô (nhãn | giá trị) - không đọc được: ${u.text}. ` +
         `Sửa: viết thành | ${u.name} | <giá trị> |, mở và đóng bằng dấu |`
   )
-  /* Còn một dòng Quy trình không đọc được thì không biết chế độ nào thật - không nhắc như đã chọn nhẹ. */
-  const processUnread = unreadable.some((u) => u.name === 'Quy trình')
+  /* Nhãn đứng trước `|` quá một lần trên chữ thô (repeatedInfoLabels): LỖI, kể cả không có cờ nào. */
+  for (const r of result.infoRepeated ?? []) {
+    infoProblems.push(
+      `nhãn ${r.name} đứng trước dấu | ${r.lines.length} lần ở phần đầu file (dòng ${r.lines.join(', ')}) - đếm cả trong ` +
+        `chú thích, khối code, HTML. Giữ đúng một dòng | ${r.name} | … | trong bảng thông tin; ví dụ hay dòng cũ thì ` +
+        'chuyển xuống dưới mục ## đầu tiên'
+    )
+  }
+  /* Còn một dòng Quy trình không đọc được (hay bị đếm hai lần) thì không biết chế độ nào thật - không nhắc như đã chọn nhẹ. */
+  const processUnread =
+    unreadable.some((u) => u.name === 'Quy trình') || (result.infoRepeated ?? []).some((r) => r.name === 'Quy trình')
 
   const ok =
     hard.length === 0 && !todoBlocks && !missingBlocks && contract.ok && !traceBlocks && !reviewBlocks &&
@@ -1064,8 +1216,10 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
       reviewerRows > 1
         ? `  LỖI  có ${reviewerRows} dòng | Người duyệt | trong bảng thông tin - giữ đúng một dòng; chưa được vào Pha 2`
         : result.reviewer === null
-          ? '  LỖI  bảng chưa có dòng | Người duyệt | <tên> - <ngày> | trong bảng thông tin - chưa được vào Pha 2'
-          : `  LỖI  bảng chưa được duyệt (Người duyệt: "${result.reviewer}") - chưa được vào Pha 2`
+          ? '  LỖI  bảng chưa có dòng | Người duyệt | <tên> - <YYYY-MM-DD> | trong bảng thông tin - chưa được vào Pha 2'
+          : reviewerIssue === 'chưa duyệt'
+            ? `  LỖI  bảng chưa được duyệt (Người duyệt: "${result.reviewer}") - chưa được vào Pha 2`
+            : `  LỖI  Người duyệt "${result.reviewer}" chưa là chữ ký: ${reviewerIssue} - chưa được vào Pha 2`
     )
   } else if (!quiet) {
     console.log(
@@ -1073,7 +1227,9 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
         ? `  Người duyệt: (có ${reviewerRows} dòng | Người duyệt | - không biết dòng nào thật, chưa tính là đã duyệt)`
         : reviewed
           ? `  Người duyệt: ${result.reviewer}`
-          : '  Người duyệt: (chưa duyệt)'
+          : result.reviewer !== null && reviewerIssue !== 'chưa duyệt'
+            ? `  Người duyệt: (chưa duyệt - "${result.reviewer}" ${reviewerIssue})`
+            : '  Người duyệt: (chưa duyệt)'
     )
   }
 

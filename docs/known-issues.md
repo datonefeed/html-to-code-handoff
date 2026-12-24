@@ -90,9 +90,18 @@ sau khi tự chạy bài kiểm thì `--trace` nhắc từng dòng chưa có mã
   không cách dòng trống) làm hook coi bảng đã hết, nên dòng `TODO` ngay sau đó không được hook đếm; `check-parity` vẫn
   đếm và vẫn ĐỎ. Hai bên duyệt dòng chung (`blockWalker`) nhưng nhận đầu / cuối bảng khác nhau. Hướng hỏng là hook nhắc
   THIẾU, cổng không xanh giả. *Cách tránh:* để một dòng trống giữa bảng và khối phía sau.
+- **K31 (giới hạn có chủ ý).** Chữ ký `Người duyệt` và dấu `Chạy kiểm` là **lời khai**, không phải bằng chứng.
+  `check-parity` không hiển thị Markdown như GitHub. Ai **xoá** dòng thật mà `scan` và bảng mẫu luôn sinh, rồi đặt một dòng
+  ở chỗ GitHub giấu đi (khối HTML như `<details>` / `<div>` / `<script>`, chú thích mở giữa dòng, alt của ảnh, định nghĩa
+  liên kết) hoặc hiện như ví dụ (khối code trong gạch đầu dòng, thụt lề bằng tab, code nội dòng kéo nhiều dòng, dòng nối
+  lười, trích dẫn, mục `###` / H1 thứ hai / H2 kiểu gạch dưới trước `##` đầu tiên), thì `--require-review` /
+  `--require-done` vẫn thoát 0. Một lượt tấn công độc lập (2026-12-24) dựng được 39 ca như vậy. Còn dòng thật thì phép đếm
+  nhãn trên chữ thô bắt được bản giấu (LỖI "đứng trước dấu | 2 lần"). Người duyệt đọc file mới là chỗ chặn; muốn chặn bằng
+  máy thì phải đọc bảng bằng chính bộ hiển thị GitHub dùng - một phụ thuộc mà gói không thêm. Danh sách chữ báo hỏng của
+  `Chạy kiểm` cũng vậy: chữ chưa có trong danh sách thì lọt.
 
-K27-K30 tìm ra trong bài thi bug nội bộ và lúc sửa bộ đọc dòng thông tin (2026-12-24); các lỗi nặng cùng đợt đã sửa -
-xem CHANGELOG.
+K27-K31 tìm ra trong bài thi bug nội bộ, lúc sửa bộ đọc dòng thông tin và trong lượt tấn công độc lập (2026-12-24); các
+lỗi nặng cùng đợt đã sửa - xem CHANGELOG.
 
 K15-K18 tìm ra ở lượt kiểm độc lập của bản nhận link thiết kế; hai lỗi nặng cùng lượt (sổ ghi "đã đối
 chiếu" cho cả nguồn khi `--expect` chỉ phủ một phần; `SOURCES.JSON` khác hoa / thường chép đè sổ nguồn)

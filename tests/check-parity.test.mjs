@@ -19,6 +19,10 @@ import {
   testRunProblem,
   quoteStep,
   blockWalker,
+  splitLines,
+  cleanCell,
+  splitCells,
+  isFilled,
 } from '../scripts/check-parity.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
@@ -1555,6 +1559,8 @@ test('MỘT bộ duyệt dòng: hook giữ bản chép Y HỆT blockWalker, và 
      là lỗ cũ quay về - bài này đỏ khi một bên thôi gọi blockWalker. */
   const hook = readFileSync(join(ROOT, 'hooks', 'parity-reminder.mjs'), 'utf8').replaceAll('\r\n', '\n')
   assert.ok(hook.includes(blockWalker.toString()), 'hook và check-parity duyệt dòng khác nhau')
+  /* Tách dòng, tách ô, chuẩn hoá ô: cũng một bản (hướng 2, 2026-12-24). */
+  for (const fn of [splitLines, cleanCell, splitCells]) assert.ok(hook.includes(fn.toString()), `hook và check-parity khác nhau ở ${fn.name}`)
   const script = readFileSync(CLI, 'utf8').replaceAll('\r\n', '\n')
   const body = (src, name) => {
     const start = src.indexOf(`function ${name}(`)
@@ -1562,10 +1568,178 @@ test('MỘT bộ duyệt dòng: hook giữ bản chép Y HỆT blockWalker, và 
     const end = src.slice(start + 1).search(/\n(?:export )?function /)
     return src.slice(start, end < 0 ? undefined : start + 1 + end)
   }
-  assert.match(body(hook, 'countUnfinished'), /blockWalker\(\)/, 'hook phải đếm qua blockWalker')
+  const counter = body(hook, 'countUnfinished')
+  assert.match(counter, /blockWalker\(\)/, 'hook phải đếm qua blockWalker')
+  assert.match(counter, /splitLines\(/, 'hook phải tách dòng qua splitLines')
+  assert.match(counter, /splitCells\(/, 'hook phải tách ô qua splitCells')
   for (const fn of ['parseParity', 'readInfoRow']) {
     const b = body(script, fn)
     assert.match(b, /blockWalker\(\)/, `${fn} phải duyệt dòng qua blockWalker`)
+    assert.match(b, /splitLines\(/, `${fn} phải tách dòng qua splitLines`)
+    assert.match(b, /splitCells\(/, `${fn} phải tách ô qua splitCells`)
     assert.doesNotMatch(b, /\b(?:fenceStep|commentStep|quoteStep)\(/, `${fn} không được tự ghép lại các bước`)
+    assert.doesNotMatch(b, /slice\(1, -1\)|split\(\/\\r\?\\n\/\)/, `${fn} không được tự tách ô / tách dòng`)
+  }
+})
+
+/* -------- đọc như GitHub hiện ra ở những chỗ người viết VÔ TÌNH gặp (lượt tấn công độc lập 2026-12-24, hướng 2) -------- */
+
+const tail = ['', '## Danh sách lệch', '(không)', '']
+
+test('HỒI QUY G1: ``` nằm trong <!-- --> không mở khối code - dòng TODO / MISSING GitHub vẫn vẽ phải được đếm, cả ở hook', () => {
+  /* blockWalker gọi fenceStep cả khi một khối `<!--` đang mở, nên ``` trong chú thích (chú thích che một ví dụ code)
+     mở "khối code" cho script tới tận ``` kế tiếp. Theo CommonMark, trong khối HTML thì ``` là chữ thô. GitHub vẽ M3, M4;
+     --require-done thoát 0 và hook im. */
+  const hidden = [
+    '# Bảng', '', META(CONTRACT, [TEST_RUN]), HEAD, DONE_ROW, '', '## (b) Nút', '', '<!--', '```', '-->', HEAD,
+    '| M3 | Lưu | | 3 | lưu rồi quay về | TODO |', '| M4 | Huỷ | | 4 | hỏi lại trước khi bỏ | MISSING |', '<!--', '```', '-->', ...tail,
+  ].join('\n')
+  assert.deepEqual(parseParity(hidden).rows.map((r) => `${r.id}:${r.status}`), ['M2:DONE', 'M3:TODO', 'M4:MISSING'])
+  assert.equal(runCliFull(writeTemp('g1.md', hidden), '--require-done').code, 1)
+  assert.match(hookIn({ 'parity-g1.md': hidden }).stdout, /Còn 2 dòng chưa xong/)
+  /* Bảng thông tin kẹp giữa hai chú thích như vậy: dòng "(chưa duyệt)" thật phải được đọc - một chữ ký chép trong chú
+     thích nội dòng không được thay nó. */
+  const sig = [
+    '# Bảng', '', '<!--', '```', '-->', META(CONTRACT, ['| Người duyệt | (chưa duyệt) |']).replace(/\n$/, ''), '<!--', '```', '-->', '',
+    'Ghi chú <!--', SIG, '-->', '', HEAD, DONE_ROW, ...tail,
+  ].join('\n')
+  assert.equal(runCliFull(writeTemp('g1-ky.md', sig), '--require-review').code, 1)
+})
+
+test('HỒI QUY: bảng không có | cuối dòng vẫn là bảng - còn TODO thì không được thoát 0; hook đếm như script', () => {
+  /* GFM không bắt buộc `|` cuối dòng. `slice(1, -1)` vứt ô cuối: hàng tiêu đề mất cột "Trạng thái", cả bảng bị bỏ qua
+     im lặng, "Bảng dùng được" (bài thi bug nội bộ 2026-12-24, lượt có plugin). */
+  const open = (r) => r.replace(/ \|$/, '')
+  const text = [
+    '# Bảng', '', META(CONTRACT, [TEST_RUN]), ...HEAD.split('\n').map(open), open(DONE_ROW), '| M3 | Gửi | | 3 | gửi đơn đi | TODO', ...tail,
+  ].join('\n')
+  assert.deepEqual(parseParity(text).rows.map((r) => `${r.id}:${r.status}`), ['M2:DONE', 'M3:TODO'])
+  const r = runCliFull(writeTemp('khong-ong-cuoi.md', text))
+  assert.equal(r.code, 1, r.out)
+  assert.match(r.out, /còn 1 dòng TODO: M3/)
+  assert.match(hookIn({ 'parity-ong.md': text }).stdout, /Còn 1 dòng chưa xong/)
+  /* Cùng gốc: dòng khai hợp đồng không có | cuối không được thành "không khai" rồi đọc bảng v9 bằng luật v1. */
+  const v9 = table([DONE_ROW], { contract: null, info: ['| Hợp đồng | parity-table v9'] })
+  assert.equal(runCliFull(writeTemp('v9.md', v9)).code, 2)
+})
+
+test('HỒI QUY: BOM, CR đơn, NFD, ký tự vô hình, \\( - đọc như GitHub hiện ra', () => {
+  /* BOM: `<!--` ở dòng 1 không được nhận vì BOM đứng trước, chữ ký trong chú thích thành chữ ký. */
+  const bom = '\uFEFF' + ['<!-- bảng cũ', SIG, '-->', '', META(CONTRACT), HEAD, DONE_ROW, ...tail].join('\n')
+  assert.equal(runCliFull(writeTemp('bom.md', bom), '--require-review').code, 1, 'chữ ký trong chú thích ở dòng 1 sau BOM')
+  /* CR đơn (Mac cũ): cả file đọc được, dòng TODO được đếm ở cả script lẫn hook. */
+  const cr = table([DONE_ROW, '| M3 | c | | 3 | việc thứ ba | TODO |'], { info: [TEST_RUN] }).replaceAll('\n', '\r')
+  const c = runCliFull(writeTemp('cr.md', cr))
+  assert.equal(c.code, 1, c.out)
+  assert.match(c.out, /còn 1 dòng TODO: M3/)
+  assert.match(hookIn({ 'parity-cr.md': cr }).stdout, /Còn 1 dòng chưa xong/)
+  /* Dấu thoát Markdown: `\(` hiện là `(` - tự nó (không nhờ luật nào khác) "\(chưa duyệt)" phải là chưa điền. */
+  assert.equal(cleanCell('\\(chưa duyệt\\)'), '(chưa duyệt)')
+  assert.equal(isFilled('\\(chưa duyệt)'), false)
+  /* Giá trị ô: NFD, ký tự vô hình, dấu thoát - GitHub hiện "(chưa duyệt)" / "(chưa chạy)". */
+  for (const v of ['(chưa duyệt)'.normalize('NFD'), '\u200B(chưa duyệt)', '\u00AD(chưa duyệt)', '\u2060(chưa duyệt)', '\\(chưa duyệt)']) {
+    const r = runCliFull(writeTemp('o.md', table([DONE_ROW], { info: [`| Người duyệt | ${v} |`] })), '--require-review')
+    assert.equal(r.code, 1, JSON.stringify(v))
+  }
+  for (const v of [
+    'npm test · 12/12 xanh (chưa chạy lại sau khi sửa) · An - 2026-12-01'.normalize('NFD'),
+    'npm test · 12/12 xanh (chưa\u200B chạy lại sau khi sửa) · An - 2026-12-01',
+    '\\(chưa chạy\\) · ok · An - 2026-12-01',
+  ]) {
+    const r = runCliFull(writeTemp('d.md', table([DONE_ROW], { info: [`| Chạy kiểm | ${v} |`] })), '--require-done')
+    assert.equal(r.code, 1, JSON.stringify(v))
+  }
+})
+
+test('Người duyệt phải đúng khuôn <tên> - <YYYY-MM-DD>: "Chờ duyệt", "N/A", "Đang chờ khách", "An", "(chưa duyệt)" NFD đều ĐỎ', () => {
+  /* Bản trước nhận mọi chữ không bắt đầu bằng "chưa": "Chờ duyệt", "N/A" là đã duyệt. Danh sách chữ "chưa duyệt" không
+     bao giờ đủ; khuôn thì đủ - như phần cuối dòng Chạy kiểm. */
+  const run = (v) => runCliFull(writeTemp('khuon.md', table([DONE_ROW], { info: [`| Người duyệt | ${v} |`] })), '--require-review')
+  for (const v of ['Chờ duyệt', 'N/A', 'Đang chờ khách', 'An', '(chưa duyệt)'.normalize('NFD'), 'An - 2026-02-30', '- 2026-12-01', 'An - 2026-12-01 (rút lại)']) {
+    const r = run(v)
+    assert.equal(r.code, 1, `${v}\n${r.out}`)
+  }
+  assert.match(run('Chờ duyệt').out, /<tên> - <YYYY-MM-DD>/, 'câu LỖI nói khuôn đúng')
+  for (const v of ['An - 2026-12-01', 'Nguyễn Văn An - 2026-12-01', 'Người duyệt mẫu - 2026-12-04', 'An – 2026-12-01']) {
+    const r = run(v)
+    assert.equal(r.code, 0, `${v}\n${r.out}`)
+  }
+})
+
+test('Phần đầu file: nhãn Người duyệt / Chạy kiểm / Quy trình / Hợp đồng đứng trước | quá một lần (đếm trên chữ thô) là LỖI, nêu số dòng', () => {
+  /* Chữ ký giấu ở chỗ script không biết là ẩn (khối HTML, chú thích nội dòng, alt ảnh…) thì một bộ hiển thị tự viết không
+     đọc lại được. Nhưng bảng do scan sinh luôn có dòng thật: đếm trên chữ thô thì bản giấu thành lần thứ hai - đỏ, dù
+     không biết lần nào bị giấu. */
+  const withReal = (extra, label = 'Người duyệt') =>
+    ['# Bảng', '', META(CONTRACT, [`| ${label} | (chưa duyệt) |`]), ...extra, '', HEAD, DONE_ROW, ...tail].join('\n')
+  for (const extra of [
+    ['<details>', '', SIG, '', '</details>'],
+    ['Ghi chú <!--', SIG, '-->'],
+    ['<!-- | Người duyệt | An - 2026-11-01 | -->'],
+    ['![ảnh', SIG, '](x.png)'],
+  ]) {
+    const r = runCliFull(writeTemp('dem.md', withReal(extra)))
+    assert.equal(r.code, 1, `${extra.join(' / ')}\n${r.out}`)
+    assert.match(r.out, /LỖI .*Người duyệt.* 2 lần .*dòng \d+, \d+/, `${extra.join(' / ')}\n${r.out}`)
+  }
+  /* Nhãn viết lạ vẫn được đếm: ký tự vô hình, thẻ HTML, thực thể HTML. */
+  for (const label of ['Người\u200Bduyệt', '<b>Người duyệt</b>', 'Ng&#432;ời duyệt']) {
+    const r = runCliFull(writeTemp('dem2.md', withReal(['<!--', SIG, '-->'], label)))
+    assert.equal(r.code, 1, `${label}\n${r.out}`)
+    assert.match(r.out, / 2 lần /, label)
+  }
+  const twoContracts = ['# Bảng', '', `<!-- | Hợp đồng | ${CONTRACT} | -->`, META(CONTRACT), HEAD, DONE_ROW, ...tail].join('\n')
+  const h = runCliFull(writeTemp('hd.md', twoContracts))
+  assert.equal(h.code, 1, h.out)
+  assert.match(h.out, /Hợp đồng.* 2 lần /)
+  /* Bảng mẫu, bảng scan sinh và bảng mẫu của benchmark không tự vấp luật này. */
+  const scanned = join(mkdtempSync(join(tmpdir(), 'scan-dem-')), 'parity.md')
+  execFileSync(process.execPath, [join(ROOT, 'scripts', 'scan-design.mjs'), join(ROOT, 'examples', 'expense-claim', 'design', 'expense-claim.html'), '--out', scanned, '--quiet'])
+  for (const f of [join(ROOT, 'templates', 'parity-table.md'), join(ROOT, 'benchmarks', 'maintenance', 'parity-lich-hen.md'), scanned]) {
+    assert.doesNotMatch(runCliFull(f).out, / lần ở phần đầu file/, f)
+  }
+})
+
+test('HỒI QUY O01: trích dẫn có tab sau dấu > vẫn là trích dẫn - bảng thông tin trong đó được đọc', () => {
+  /* CommonMark cho tab đứng thay dấu cách sau `>`. quoteStep chỉ bỏ một dấu cách, tab còn lại làm dòng trông như khối
+     code thụt lề - GitHub vẽ bảng có chữ ký, script không thấy (đỏ oan). */
+  const quoted = META(CONTRACT, ['| Người duyệt | An - 2026-12-01 |']).replace(/\n$/, '').split('\n').map((l) => `>\t${l}`)
+  const r = runCliFull(writeTemp('tab.md', ['# Bảng', '', ...quoted, '', HEAD, DONE_ROW, ...tail].join('\n')), '--require-review')
+  assert.equal(r.code, 0, r.out)
+})
+
+test('Chạy kiểm: các cách ghi một lần chạy hỏng / chưa chạy mà người viết hay dùng đều không phải chạy xanh', () => {
+  /* Lượt tấn công 2026-12-24 (nhóm vô tình): chữ hỏng ngoài danh sách, tỉ số viết khác, phủ định đứng sau chữ xanh, chữ
+     "chưa chạy" ở phần lệnh / phần tên, kết quả bị gạch ngang (đã rút). Danh sách vẫn là danh sách: chữ hỏng mới chưa có
+     ở đây thì vẫn lọt - dòng này là lời khai (known-issues). */
+  for (const v of [
+    'npm test · pass · exit code: 1 · An - 2026-12-01',
+    'npm test · xanh: không · An - 2026-12-01',
+    'npm test · ~~48/48 xanh~~ chạy lại: 3 bài tạch · An - 2026-12-01',
+    'npm test · ok (dự kiến, sẽ chạy khi có máy) · An - 2026-12-01',
+    'npm test · ✅ 45 pass · ❌ 3 · An - 2026-12-01',
+    'npm test · green? no - red, 3 tests · An - 2026-12-01',
+    'npm test · 48 passed; npm ERR! code ELIFECYCLE · An - 2026-12-01',
+    'npm test · 48/48 xanh (của commit cũ abc123, bản này chưa thử) · An - 2026-12-01',
+    'npm test · 45 passed, 3 panicked · An - 2026-12-01',
+    'npm test · 45 passed · 3 aborted · An - 2026-12-01',
+    'npm test · ~~12/12 xanh~~ · An - 2026-12-01',
+    'npm test · 3\u204412 xanh · An - 2026-12-01',
+    'npm test (chưa chạy - CI hỏng) · xanh · An - 2026-12-01',
+    'npm test · xanh · An (chưa chạy) - 2026-12-01',
+    'npm test · 3 trong 12 xanh · An - 2026-12-01',
+    'npm test · 12/12 xanh (lần trước); lần này 4 test vỡ · An - 2026-12-01',
+  ]) {
+    assert.notEqual(testRunProblem(v), null, v)
+  }
+  /* Vẫn là chạy xanh: không được đỏ oan vì các luật trên. */
+  for (const v of [
+    'npm test · 12/12 xanh · An - 2026-12-01',
+    'npm test · 48 passed, 2 skipped · An - 2026-12-01',
+    'node --test · pass 48, fail 0 · An - 2026-12-01',
+    'npm test · ✅ 48 pass · ❌ 0 · An - 2026-12-01',
+    'npm run e2e · 12/12 xanh, đã chạy lại sau khi sửa · An - 2026-12-01',
+  ]) {
+    assert.equal(testRunProblem(v), null, v)
   }
 })
