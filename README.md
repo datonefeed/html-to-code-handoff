@@ -173,6 +173,9 @@ node scripts/check-parity.mjs parity-checkout.md --trace src
   still points at it.
 - A `DONE` row with no code carrying its id → **warning**: either not tagged yet, or the code is
   gone. `--trace-strict` promotes it to an error once your project commits to tagging everything.
+- Several tables in one run (`parity-*.md --trace src`) share one code folder, so ids must differ between tables -
+  generate each table with its own prefix (`scan-design.mjs … --id-prefix DON-`). An id found in two tables is never
+  reported as matched: a warning, an error under `--trace-strict`.
 
 Trace codes are **optional**. Skip them and nothing else changes.
 

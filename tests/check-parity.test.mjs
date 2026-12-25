@@ -1743,3 +1743,94 @@ test('Chạy kiểm: các cách ghi một lần chạy hỏng / chưa chạy mà
     assert.equal(testRunProblem(v), null, v)
   }
 })
+
+/* ------------------------------------------------ mã truy vết, --quiet, ô hành vi (bài thi bug đề 9, 2026-12-24) */
+
+test('HỒI QUY: MỌI dấu @parity trên một dòng đều được đọc, không chỉ dấu đầu', async () => {
+  /* JSX hay viết hai chú thích trên một dòng. Bản cũ chỉ khớp dấu `@parity:` đầu: mã thứ hai không được quét, mã mồ
+     côi lọt, script in "khớp hai chiều" và thoát 0. */
+  const { parseTraceIds } = await import('../scripts/check-parity.mjs')
+  assert.deepEqual(parseTraceIds('<button /* @parity: M1 */ onClick={save /* @parity: M9, M10 */}>'), ['M1', 'M9', 'M10'])
+  const dir = codeDir({ 'src/Form.jsx': '<button /* @parity: M2 */ onClick={save /* @parity: M9 */}>Lưu</button>\n' })
+  const file = join(dir, 'parity-man.md')
+  writeFileSync(file, table([DONE_ROW], { info: [TEST_RUN] }))
+  const r = runCliFull(file, '--trace', join(dir, 'src'))
+  assert.equal(r.code, 1, r.out)
+  assert.match(r.out, /code mang mã M9 mà bảng không có dòng nào/)
+})
+
+/** Một dự án có nhiều màn: mỗi bảng một file, code chung một thư mục `src`. */
+function screens(tables, code) {
+  const dir = codeDir(code)
+  const files = Object.entries(tables).map(([name, rows]) => {
+    const f = join(dir, name)
+    writeFileSync(f, table(rows, { info: [TEST_RUN] }))
+    return f
+  })
+  return { dir, files }
+}
+const row = (id, status = 'DONE') => `| ${id} | x | | 1 | làm việc gì đó rõ ràng | ${status} |`
+
+test('--trace nhiều bảng: mã có ở HƠN MỘT bảng thì không được báo "khớp" - --trace-strict LỖI, không có cờ thì NHẮC, kèm cách sửa', () => {
+  /* Bài thi bug đề 9: mẫu CI chạy `parity-*.md --trace src --trace-strict`, scan đánh số M1.. lại từ đầu cho từng bảng.
+     Bản cũ so TỪNG bảng với MỌI mã trong src: mã M2 của màn B thành "mồ côi" ở bảng màn A (đỏ oan), và mã M1 của màn B
+     che dòng DONE M1 của màn A dù code màn A đã mất (xanh giả). */
+  const shared = screens(
+    { 'parity-a.md': [row('M1')], 'parity-b.md': [row('M1'), row('M2')] },
+    { 'src/b.js': '// @parity: M1\n// @parity: M2\n' } // code màn A đã mất
+  )
+  const strict = runCliFull(...shared.files, '--trace', join(shared.dir, 'src'), '--trace-strict')
+  assert.equal(strict.code, 1, strict.out)
+  assert.match(strict.out, /LỖI .*M1.* có ở hơn một bảng/, strict.out)
+  assert.match(strict.out, /--id-prefix/, 'câu báo phải chỉ cách sửa')
+  assert.doesNotMatch(strict.out, /khớp hai chiều/, 'mã dùng chung thì không được nói khớp')
+  assert.doesNotMatch(strict.out, /code mang mã M2 mà bảng không có/, 'M2 có ở bảng B - không phải mã mồ côi')
+  const loose = runCliFull(...shared.files, '--trace', join(shared.dir, 'src'))
+  assert.equal(loose.code, 0, loose.out)
+  assert.match(loose.out, /NHẮC .*M1.* có ở hơn một bảng/, loose.out)
+  assert.doesNotMatch(loose.out, /khớp hai chiều/)
+  /* Mã mồ côi thật (không bảng nào có) vẫn là LỖI khi chạy nhiều bảng. */
+  const orphan = screens({ 'parity-a.md': [row('A-1')], 'parity-b.md': [row('B-1')] }, { 'src/x.js': '// @parity: A-1\n// @parity: B-1\n// @parity: B-9\n' })
+  const o = runCliFull(...orphan.files, '--trace', join(orphan.dir, 'src'))
+  assert.equal(o.code, 1, o.out)
+  assert.match(o.out, /code mang mã B-9 mà bảng không có dòng nào/)
+})
+
+test('mẫu CI vẫn dùng được: nhiều bảng, mỗi màn một tiền tố mã, đúng lệnh templates/parity-gate.yml -> thoát 0, "khớp hai chiều"', () => {
+  const ok = screens(
+    { 'parity-don.md': [row('DON-1')], 'parity-ds.md': [row('DS-1'), row('DS-2')] },
+    { 'src/don.js': '// @parity: DON-1\n', 'src/ds.js': '// @parity: DS-1\n// @parity: DS-2\n' }
+  )
+  const r = runCliFull(...ok.files, '--trace', join(ok.dir, 'src'), '--trace-strict')
+  assert.equal(r.code, 0, r.out)
+  assert.equal(r.out.match(/khớp hai chiều/g)?.length, 2, r.out)
+  /* Mẫu phải nói điều kiện đó ra - nếu không, dự án nhiều màn bật bước này là đỏ ngay. */
+  assert.match(readFileSync(join(ROOT, 'templates', 'parity-gate.yml'), 'utf8'), /--id-prefix/)
+})
+
+test('--quiet: bảng đạt thì không in dòng thành công; NHẮC vẫn in và mang tên file; trợ giúp nói đúng điều đó', () => {
+  /* Bài thi bug đề 9 (5 lượt độc lập): trợ giúp hứa "chỉ in khi có lỗi", script in "Mã truy vết: khớp hai chiều" (dòng
+     THÀNH CÔNG) dưới --quiet; còn dòng NHẮC (cố ý in cả khi --quiet) đứng trơ trọi, không biết của bảng nào. */
+  const dir = codeDir({ 'src/a.js': '// @parity: M2\n' })
+  const clean = join(dir, 'parity-sach.md')
+  writeFileSync(clean, table([DONE_ROW], { info: [TEST_RUN] }))
+  const r = runCliFull(clean, '--quiet', '--trace', join(dir, 'src'))
+  assert.equal(r.code, 0, r.out)
+  assert.equal(r.out.trim(), '', `bảng đạt, không có NHẮC: --quiet không in gì\n${r.out}`)
+  const remind = join(dir, 'parity-nhac.md')
+  writeFileSync(remind, table([DONE_ROW]))
+  const n = runCliFull(remind, '--quiet')
+  assert.equal(n.code, 0, n.out)
+  assert.match(n.out, /parity-nhac\.md[\s\S]*NHẮC/, `dòng NHẮC dưới --quiet phải đi sau tên file\n${n.out}`)
+  const help = runCliFull('--help').out
+  assert.doesNotMatch(help, /chỉ in khi có lỗi/)
+  assert.match(help, /--quiet .*NHẮC/)
+})
+
+test('ô hành vi: chữ "x" trong một từ là chữ thật - chỉ dấu tick đứng riêng mới không tính', () => {
+  /* Bài thi bug đề 9: lớp ký tự bỏ đi có `x` kèm cờ /i, nên mọi chữ x/X mất - "Xuất" còn 3 ký tự, dòng DONE bị báo "chỉ
+     có một dấu gạch" (đỏ oan, câu báo sai sự thật). */
+  const issues = (b) => parseParity(table([`| M1 | Nút | | 1 | ${b} | DONE |`])).issues.filter((i) => /cột hành vi/.test(i.message))
+  for (const b of ['Xuất', 'xoay ngang', 'mở hộp Box']) assert.deepEqual(issues(b), [], b)
+  for (const b of ['x', 'X', '✓', '×', 'x x', '- x -']) assert.equal(issues(b).length, 1, b)
+})

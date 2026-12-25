@@ -19,7 +19,7 @@
  */
 
 import { readFileSync, readdirSync } from 'node:fs'
-import { join, extname } from 'node:path'
+import { join, extname, basename } from 'node:path'
 
 /*
  * `--exit-zero` phải được tôn trọng KỂ CẢ ở nhánh lỗi đối số.
@@ -44,8 +44,13 @@ const failExit = (code) => process.exit(ARGV_EXIT_ZERO ? 0 : code)
 const STATUSES = ['DONE', 'MISSING', 'DIFF', 'BLOCKED', 'TODO']
 const NEEDS_DEVIATION_ENTRY = ['DIFF', 'BLOCKED']
 
-/** Số ký tự "có nghĩa" - gạch ngang, dấu chấm, khoảng trắng không chứng minh điều gì. */
-const meaningful = (s) => String(s ?? '').replace(/[-–—.·•\s✓×x]/gi, '').length
+/** Số ký tự "có nghĩa" - gạch ngang, dấu chấm, khoảng trắng, dấu tick ĐỨNG RIÊNG (`x`, `×`, `✓`) không chứng minh điều
+    gì. Chữ x TRONG một từ là chữ thật: bản cũ bỏ mọi chữ x/X, nên ô "Xuất" bị đếm còn 3 ký tự và dòng DONE bị báo "chỉ
+    có một dấu gạch" (bài thi bug nội bộ 2026-12-24). */
+const meaningful = (s) =>
+  String(s ?? '')
+    .replace(/(?<![\p{L}])[x×✓](?![\p{L}])/giu, '')
+    .replace(/[-–—.·•\s]/g, '').length
 
 function parseArgs(argv) {
   const files = []
@@ -107,7 +112,9 @@ const HELP = `check-parity.mjs - kiểm bảng đối chiếu đã điền
   --allow-missing  không coi dòng MISSING là lỗi. MẶC ĐỊNH MISSING LÀM ĐỎ: nó nghĩa là
                  code thiếu so với thiết kế và KHÔNG cố ý, tức việc phải sửa. Chỉ dùng
                  cờ này khi đang làm dở - đừng để nó trong CI.
-  --quiet        chỉ in khi có lỗi
+  --quiet        không in dòng đếm, "Bảng dùng được" và dòng thành công. LỖI và NHẮC vẫn
+                 in, sau tên file - NHẮC là thứ cố ý không được im (chế độ nhẹ, DONE chưa
+                 ghi chạy kiểm, state chưa xem…).
   --exit-zero    luôn thoát 0 (kết quả vẫn in đủ). Dùng khi kết quả được chèn vào
                  một skill: mã thoát khác 0 có thể làm hỏng lượt gọi.
                  KHÔNG dùng trong CI - ở CI bạn CẦN nó đỏ.
@@ -948,9 +955,13 @@ const SKIP_DIR = new Set(['node_modules', '.git', 'dist', 'build', 'coverage', '
  * trong khi chúng nằm ngay đó. Một công cụ truy vết đọc sai chú thích do chính bộ của nó sinh ra.
  */
 export function parseTraceIds(line) {
-  const m = line.match(/@parity:\s*([A-Za-z]+-?\d+(?:\s*,\s*[A-Za-z]+-?\d+)*)/)
-  if (!m) return []
-  return m[1].split(',').map((s) => s.trim())
+  /* MỌI dấu `@parity:` trên dòng, không chỉ dấu đầu: JSX hay viết hai chú thích trên một dòng, và bản trước bỏ qua mã
+     thứ hai - mã mồ côi lọt, script in "khớp hai chiều" (bài thi bug nội bộ 2026-12-24). */
+  const ids = []
+  for (const m of line.matchAll(/@parity:\s*([A-Za-z]+-?\d+(?:\s*,\s*[A-Za-z]+-?\d+)*)/g)) {
+    ids.push(...m[1].split(',').map((s) => s.trim()))
+  }
+  return ids
 }
 
 /** Quét một thư mục code, trả về mọi mã `@parity: <ID>` kèm chỗ tìm thấy. */
@@ -1017,24 +1028,32 @@ export function scanTraceCodes(dir) {
  * Chiều NHẸ: dòng DONE mà không chỗ nào trong code mang mã - có thể chỉ là chưa gắn chú thích
  * (rất thường), cũng có thể là code đã bị xoá. Không phân biệt được hai thứ đó, nên mặc định là
  * NHẮC. `--trace-strict` nâng lên thành lỗi khi dự án đã quyết gắn mã cho mọi dòng.
+ *
+ * NHIỀU BẢNG MỘT LƯỢT (`parity-*.md --trace src`, đúng lệnh mẫu CI dặn): `others` là mã của các bảng KHÁC trong lượt,
+ * `Map<mã, [file]>`. Mọi bảng so với cùng một thư mục code, nên:
+ *   - mã có ở bảng khác thì không phải mã mồ côi của bảng này (bản trước báo mã M2 của màn B là "dòng đã bị xoá" ở
+ *     bảng màn A - đỏ oan);
+ *   - mã có ở HAI bảng thì không biết đoạn code mang nó thuộc màn nào: mã M1 của màn B che dòng DONE M1 của màn A dù
+ *     code màn A đã mất (xanh giả). Trả về `sharedIds` - người gọi không được nói "khớp" (bài thi bug nội bộ 2026-12-24).
  */
-export function compareTrace(rows, scan) {
+export function compareTrace(rows, scan, others = new Map()) {
   /* Nhận thẳng kết quả của scanTraceCodes: { codes, scanError }. Quét hỏng thì KHÔNG so gì cả -
      so một bảng với một tập rỗng luôn cho ra "không có mã mồ côi", và đó là câu trả lời sai. */
   const { codes: traces, scanError } = scan
-  if (scanError) return { orphanCodes: [], untracedRows: [], scanError, filesRead: 0 }
+  if (scanError) return { orphanCodes: [], untracedRows: [], sharedIds: [], scanError, filesRead: 0 }
 
   const ids = new Set(rows.map((r) => r.id))
   const orphanCodes = []
   for (const [id, places] of traces) {
-    if (!ids.has(id)) orphanCodes.push({ id, places })
+    if (!ids.has(id) && !others.has(id)) orphanCodes.push({ id, places })
   }
   const untracedRows = rows.filter((r) => r.status === 'DONE' && !traces.has(r.id))
+  const sharedIds = [...ids].filter((id) => others.has(id)).map((id) => ({ id, files: others.get(id) }))
   const doneRows = rows.filter((r) => r.status === 'DONE').length
-  return { orphanCodes, untracedRows, scanError: null, filesRead: scan.filesRead ?? 0, codesFound: traces.size, doneRows }
+  return { orphanCodes, untracedRows, sharedIds, scanError: null, filesRead: scan.filesRead ?? 0, codesFound: traces.size, doneRows }
 }
 
-function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStrict, requireReview, requireDone, allowDiff }) {
+function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStrict, requireReview, requireDone, allowDiff }, run = {}) {
   const hard = result.issues.filter((i) => i.level === 'error')
   const todoBlocks = !allowTodo && result.todo.length > 0
   const checklistOpen = result.checklist.total - result.checklist.ticked
@@ -1058,14 +1077,16 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
 
   let traceReport = null
   if (trace !== null && contract.ok) {
-    traceReport = compareTrace(result.rows, scanTraceCodes(trace))
+    /* Một lượt quét code cho cả lượt chạy (main truyền vào), và mã của các bảng KHÁC trong lượt - xem compareTrace. */
+    traceReport = compareTrace(result.rows, run.scan ?? scanTraceCodes(trace), run.others ?? new Map())
   }
   const traceBlocks =
     traceReport !== null &&
     (traceReport.scanError !== null ||
       traceReport.orphanCodes.length > 0 ||
       (traceStrict && traceReport.filesRead === 0) ||
-      (traceStrict && traceReport.untracedRows.length > 0))
+      (traceStrict && traceReport.untracedRows.length > 0) ||
+      (traceStrict && traceReport.sharedIds.length > 0))
 
   /* `--require-review`: điều kiện vào Pha 2 (skill `convert`). Không có cờ thì chỉ in ra, không chặn -
      bảng đang soạn ở Pha 1 chưa duyệt là chuyện bình thường. */
@@ -1156,13 +1177,22 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
       console.log(`  State đã xem tận mắt: ${result.checklist.ticked}/${result.checklist.total}`)
     }
   }
+  /* Dưới --quiet trên bảng đạt, phần đầu (tên file, dòng đếm) không in - nhưng dòng NHẮC thì CỐ Ý vẫn in. Bản trước để
+     NHẮC đứng trơ trọi: chạy `parity-*.md --quiet` thì không biết nó của bảng nào (bài thi bug nội bộ 2026-12-24). Mọi
+     dòng dưới đây đi qua `say`: tên file in trước dòng đầu tiên được in, nếu chưa in. */
+  let headed = !ok || !quiet
+  const say = (line) => {
+    if (!headed) console.log(`\n${file}`)
+    headed = true
+    console.log(line)
+  }
 
-  if (contract.level === 'nhac') console.log(`  NHẮC ${contract.message}`)
+  if (contract.level === 'nhac') say(`  NHẮC ${contract.message}`)
 
-  for (const p of infoProblems) console.log(`  LỖI  ${p}`)
-  if (processProblem !== null) console.log(`  LỖI  ${processProblem}`)
+  for (const p of infoProblems) say(`  LỖI  ${p}`)
+  if (processProblem !== null) say(`  LỖI  ${processProblem}`)
   else if (mode === 'nhe' && !processUnread) {
-    console.log(
+    say(
       `  NHẮC Quy trình nhẹ (${file}): Pha 3 (một vai khác chấm code) được bỏ qua theo lựa chọn ghi trong bảng - bảng xanh ` +
         'KHÔNG có nghĩa là đã có người thứ hai soát. Muốn soát thì chạy Pha 3 (review) cho màn này'
     )
@@ -1170,7 +1200,7 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
 
   if (requireDone && notDone.length > 0) {
     const diffPart = allowDiff ? '' : ` · DIFF ${result.counts.DIFF}`
-    console.log(
+    say(
       `  LỖI  --require-done: còn ${notDone.length} dòng chưa DONE ` +
         `(BLOCKED ${result.counts.BLOCKED} · TODO ${result.counts.TODO} · MISSING ${result.counts.MISSING}${diffPart})` +
         (!allowDiff && result.counts.DIFF > 0
@@ -1180,21 +1210,21 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
   }
   if (doneUnverified) {
     const head = requireDone ? 'LỖI ' : 'NHẮC'
-    console.log(
+    say(
       `  ${head} ${result.counts.DONE} dòng DONE nhưng bảng thông tin chưa ghi đã chạy kiểm ` +
         `(| Chạy kiểm | <lệnh> · <kết quả> · <tên> - <ngày> |${result.testRun === null ? '' : `, đang là "${result.testRun}": ${testRunIssue}`}) ` +
         '- chữ DONE trần là tự khai'
     )
   }
   if (staleDeviation.length > 0) {
-    console.log(
+    say(
       `  NHẮC ${staleDeviation.length} dòng DONE vẫn còn ở Danh sách lệch: ` +
         staleDeviation.map((r) => r.id).join(', ') +
         ' - danh sách đã cũ; xoá mục đó, hoặc trạng thái DONE là sai'
     )
   }
   if (result.fencedRows.length > 0) {
-    console.log(
+    say(
       `  NHẮC ${result.fencedRows.length} dòng giống dòng bảng nằm trong khối code hoặc <!-- --> ` +
         `(dòng ${result.fencedRows.join(', ')}) - KHÔNG được đếm. Ví dụ thì không sao; nếu là bảng thật ` +
         'thì khối đó đóng sai chỗ'
@@ -1205,14 +1235,14 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
      cổng mặc định - một người dùng thử thấy bảng 0 DONE / 33 BLOCKED cho ra "Bảng dùng được", thoát 0.
      Không chặn (đó là quyết định của cổng mặc định), nhưng không được im. */
   if (result.rows.length > 0 && result.counts.DONE === 0 && !doneBlocks) {
-    console.log(
+    say(
       `  NHẮC chưa có dòng nào DONE (${result.rows.length} dòng) - bảng không có lỗ, nhưng màn chưa có gì ` +
         'được đối chiếu. Muốn cổng nghĩa là màn đã xong thì thêm --require-done'
     )
   }
 
   if (reviewBlocks) {
-    console.log(
+    say(
       reviewerRows > 1
         ? `  LỖI  có ${reviewerRows} dòng | Người duyệt | trong bảng thông tin - giữ đúng một dòng; chưa được vào Pha 2`
         : result.reviewer === null
@@ -1222,7 +1252,7 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
             : `  LỖI  Người duyệt "${result.reviewer}" chưa là chữ ký: ${reviewerIssue} - chưa được vào Pha 2`
     )
   } else if (!quiet) {
-    console.log(
+    say(
       reviewerRows > 1
         ? `  Người duyệt: (có ${reviewerRows} dòng | Người duyệt | - không biết dòng nào thật, chưa tính là đã duyệt)`
         : reviewed
@@ -1233,22 +1263,22 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
     )
   }
 
-  for (const i of hard) console.log(`  LỖI  ${i.id} (dòng ${i.line}): ${i.message}`)
+  for (const i of hard) say(`  LỖI  ${i.id} (dòng ${i.line}): ${i.message}`)
   if (todoBlocks) {
     const ids = result.todo.map((t) => t.id).join(', ')
-    console.log(`  LỖI  còn ${result.todo.length} dòng TODO: ${ids}`)
+    say(`  LỖI  còn ${result.todo.length} dòng TODO: ${ids}`)
   }
   /* Nhắc về state phải in CẢ KHI bảng đạt. Trước đây chỉ in lúc đã đỏ vì lý do khác - tức là im
      đúng lúc cần nhắc nhất, vì bảng đạt là lúc người ta định dừng lại. */
   if (checklistOpen > 0) {
-    console.log(
+    say(
       `  NHẮC còn ${checklistOpen}/${result.checklist.total} state chưa chạy và xem tận mắt - ` +
         'đây là chỗ bắt phần lớn cái thiếu'
     )
   }
   if (result.missing.length > 0) {
     const head = missingBlocks ? 'LỖI ' : 'NHẮC'
-    console.log(
+    say(
       `  ${head} ${result.missing.length} dòng MISSING là việc PHẢI SỬA (không phải việc chờ người quyết): ` +
         result.missing.map((m) => m.id).join(', ') +
         (missingBlocks ? '' : ' - đang bỏ qua vì có --allow-missing')
@@ -1257,14 +1287,14 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
 
   if (traceReport !== null) {
     if (traceReport.scanError) {
-      console.log(
+      say(
         `  LỖI  ${traceReport.scanError} - KHÔNG kết luận gì về mã truy vết. ` +
           'Quét 0 file mà báo "khớp" là một khẳng định dựng trên không có gì.'
       )
     }
     for (const o of traceReport.orphanCodes) {
       const where = o.places.map((p) => `${p.file}:${p.line}`).join(', ')
-      console.log(
+      say(
         `  LỖI  code mang mã ${o.id} mà bảng không có dòng nào: ${where}` +
           ' - dòng đó đã bị xoá khỏi bảng trong khi code vẫn trỏ vào nó'
       )
@@ -1272,9 +1302,19 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
     if (traceReport.untracedRows.length > 0) {
       const ids = traceReport.untracedRows.map((r) => r.id).join(', ')
       const head = traceStrict ? 'LỖI ' : 'NHẮC'
-      console.log(
+      say(
         `  ${head} ${traceReport.untracedRows.length} dòng DONE không có mã nào trong code: ${ids}` +
           ' - hoặc chưa gắn `// @parity: <ID>`, hoặc code đã bị xoá'
+      )
+    }
+    if (traceReport.sharedIds.length > 0) {
+      const head = traceStrict ? 'LỖI ' : 'NHẮC'
+      const list = traceReport.sharedIds.map((s) => `${s.id} (cả ở ${s.files.map((f) => basename(f)).join(', ')})`).join(', ')
+      say(
+        `  ${head} mã ${list} có ở hơn một bảng trong lượt chạy này - mọi bảng so với cùng một thư mục code, nên không ` +
+          'biết đoạn code mang mã đó thuộc màn nào; KHÔNG kết luận "khớp". Sửa: mỗi màn một tiền tố mã riêng (sinh bảng ' +
+          'bằng scan-design.mjs … --id-prefix DON-), hoặc chạy check-parity riêng từng bảng với --trace trỏ vào thư mục ' +
+          'code của màn đó'
       )
     }
     if (traceReport.scanError === null && traceReport.filesRead === 0) {
@@ -1282,21 +1322,23 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
          dòng này LÀ lý do thoát 1, và một job CI đỏ mà trong log không có lấy một chữ "LỖI" thì
          người đọc không tìm được chỗ hỏng - họ đi tìm ở nơi khác, rồi kết luận CI bị chập. */
       const head = traceStrict ? 'LỖI ' : 'NHẮC'
-      console.log(
+      say(
         `  ${head} quét 0 file code trong thư mục đó - KHÔNG kết luận gì về mã truy vết.` +
           ' Trỏ nhầm thư mục (build/, dist/, thư mục cha sai) là chuyện thường.'
       )
     } else if (
       traceReport.scanError === null &&
       traceReport.orphanCodes.length === 0 &&
-      traceReport.untracedRows.length === 0
+      traceReport.untracedRows.length === 0 &&
+      traceReport.sharedIds.length === 0
     ) {
       /* Bảng 0 DONE và code 0 mã thì "khớp" chỉ vì không có gì để lệch - bản v0.3.0 vẫn in "khớp hai
          chiều", đọc như đã đối chiếu xong. Nói đúng là chưa đối chiếu gì, và luôn kèm số đếm. */
       if (traceReport.doneRows === 0 && traceReport.codesFound === 0) {
-        console.log('  NHẮC Mã truy vết: chưa có gì để đối chiếu - bảng 0 dòng DONE, code 0 mã `@parity`.')
-      } else {
-        console.log(
+        say('  NHẮC Mã truy vết: chưa có gì để đối chiếu - bảng 0 dòng DONE, code 0 mã `@parity`.')
+      } else if (!quiet) {
+        /* Dòng THÀNH CÔNG: --quiet không in (bản trước in, trái trợ giúp - bài thi bug nội bộ 2026-12-24). */
+        say(
           `  Mã truy vết: khớp hai chiều (${traceReport.doneRows} dòng DONE · ${traceReport.codesFound} mã trong code).`
         )
       }
@@ -1312,7 +1354,7 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
     }
     if (result.missing.length > 0) parts.push(`${result.missing.length} dòng phải sửa`)
     if (checklistOpen > 0) parts.push(`${checklistOpen} state chưa xem`)
-    console.log(`  Bảng dùng được${parts.length > 0 ? ' - ' + parts.join(', ') : ''}.`)
+    say(`  Bảng dùng được${parts.length > 0 ? ' - ' + parts.join(', ') : ''}.`)
   }
   return ok ? 0 : 1
 }
@@ -1329,26 +1371,41 @@ function main() {
      hợp đồng, không có bảng nào) · 1 = bảng còn chỗ hở. Bản trước trả 1 cho mọi thứ, trong khi
      tài liệu hứa 2 cho lỗi file - một CI không phân biệt được "không đọc nổi định dạng" với "còn
      dòng TODO". Một người dùng thử độc lập chỉ ra. */
-  let worst = 0
-  for (const file of args.files) {
-    let text
+  /* Đọc MỌI bảng trước rồi mới báo: --trace cần biết mã của các bảng khác trong lượt (xem compareTrace). Thứ tự in giữ
+     nguyên thứ tự file. */
+  const tables = args.files.map((file) => {
     try {
-      text = readFileSync(file, 'utf8')
+      return { file, result: parseParity(readFileSync(file, 'utf8')) }
     } catch (err) {
+      return { file, error: err.message }
+    }
+  })
+  const scan = args.trace !== null ? scanTraceCodes(args.trace) : null
+  /* Mã → các bảng có nó; chỉ bảng sẽ được đối chiếu (đọc được, có dòng, hợp đồng đúng). */
+  const idsByTable = tables
+    .filter((t) => t.result && t.result.rows.length > 0 && checkContract(t.result.contract).ok)
+    .map((t) => ({ file: t.file, ids: new Set(t.result.rows.map((r) => r.id)) }))
+  let worst = 0
+  for (const { file, result, error } of tables) {
+    if (error !== undefined) {
       /* KHÔNG dừng cả lượt. `parity-*.md` thường khớp nhiều file (đúng cách templates/parity-gate.yml
          dùng nó), và dừng ở file đầu tiên đọc không được nghĩa là mọi bảng còn lại không ai kiểm -
          trong khi lượt chạy vẫn kết thúc, chỉ với mã thoát khác. */
-      console.log(`\n${file}\n  LỖI  không đọc được: ${err.message}`)
+      console.log(`\n${file}\n  LỖI  không đọc được: ${error}`)
       worst = 2
       continue
     }
-    const result = parseParity(text)
     if (result.rows.length === 0) {
       console.log(`\n${file}\n  LỖI  không thấy dòng bảng nào dạng | M1 | ... | TRẠNG THÁI |`)
       worst = 2
       continue
     }
-    worst = Math.max(worst, report(file, result, args))
+    const others = new Map()
+    for (const t of idsByTable) {
+      if (t.file === file) continue
+      for (const id of t.ids) others.set(id, [...(others.get(id) ?? []), t.file])
+    }
+    worst = Math.max(worst, report(file, result, args, { scan, others }))
   }
   return bye(worst)
 }

@@ -107,6 +107,14 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/), đánh số theo 
 - **`Chạy kiểm` nhận thêm cách ghi hỏng / chưa chạy:** "tạch", "vỡ", "panicked", "aborted", `npm ERR!`, `red`, `❌ 3`,
   `exit code: 1`, "xanh: không", tỉ số `3⁄12` / `3 trong 12`, chữ xanh bị gạch ngang, "chưa chạy" / "chưa thử" / "dự
   kiến" ở phần lệnh hay phần tên. Vẫn là danh sách chữ - xem K31.
+- **`--trace` chạy nhiều bảng một lượt** (đúng lệnh mẫu CI dặn): mỗi bảng từng bị so với MỌI mã trong thư mục code - mã của
+  màn B thành "mồ côi" ở bảng màn A (đỏ oan), và mã trùng số của màn B che dòng DONE của màn A dù code màn A đã mất (xanh
+  giả). Nay mã có ở bảng khác không phải mồ côi; mã có ở hai bảng không bao giờ được báo "khớp" - NHẮC, `--trace-strict`
+  là LỖI, câu báo chỉ cách sửa (tiền tố mã riêng cho từng màn). `templates/parity-gate.yml` nói rõ điều kiện đó.
+- **Mọi dấu `@parity:` trên một dòng** đều được đọc; bản trước chỉ đọc dấu đầu, mã mồ côi thứ hai lọt.
+- **`--quiet`** không in dòng thành công "Mã truy vết: khớp hai chiều" nữa; dòng NHẮC (cố ý vẫn in) đi sau tên file; trợ
+  giúp nói đúng điều đó thay cho "chỉ in khi có lỗi".
+- **Ô hành vi có chữ "x"** ("Xuất") không còn bị đếm thiếu và báo "chỉ có một dấu gạch"; chỉ dấu tick đứng riêng mới bỏ.
 
 ### Bộ kiểm dùng chung (người đóng góp)
 
