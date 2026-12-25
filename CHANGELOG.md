@@ -2,6 +2,135 @@
 
 Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/), đánh số theo [SemVer](https://semver.org/lang/vi/).
 
+## [0.4.0] - 2026-12-25
+
+### Đổi
+
+- **README nói đúng điều benchmark đo được.** Câu đầu đổi từ "không bỏ sót - và chứng minh được" thành: biến bàn giao
+  thiết kế thành bảng đối chiếu có người duyệt + danh sách chỗ ghi chú và mã của bản thiết kế nói khác nhau, để người
+  thiết kế quyết. Thêm mục "Why" ba dòng có số và mục "Benchmark" (gồm cả điều benchmark KHÔNG cho thấy: plugin không
+  bắt thêm bẫy nào, tốn ~7-8 lần token). Bảng "bộ ba" mô tả gói theo cùng cách ở cả ba repo.
+
+### Cho người đóng góp
+
+- `CONTRIBUTING.md` mở đầu bằng "Bắt đầu trong 5 phút": `npm test` (dưới 1 phút, đã đo), `claude --plugin-dir .`, hình
+  cấu trúc, cách thêm ví dụ / luật / mẫu, quy ước commit, quy trình review.
+- Issue form dạng YAML (`.github/ISSUE_TEMPLATE/*.yml`) thay mẫu `.md`; `.github/CODEOWNERS`; `docs/labels.md`;
+  `docs/issues-draft.md` 8-10 việc có nhãn; `docs/discussions-draft.md` ba bài mở đầu. Bộ kiểm dùng chung (từ v18; bản phát hành dùng v20) canh
+  nhãn trong form / việc nháp phải có trong `docs/labels.md`.
+
+### Thêm
+
+- **Chế độ nhẹ cho màn nhỏ** ([quyết định 0006](docs/decisions/0006-che-do-nhe.md)). Dòng mới `| Quy trình | đủ |` trong
+  bảng thông tin (`scan` sinh sẵn `đủ`). Người duyệt bảng đổi thành `nhẹ - <lý do>` khi ký thì bỏ Pha 3 (vai khác chấm):
+  `convert` tự đối chiếu từng dòng với code rồi báo "chưa có vai khác chấm code", không nói "xong". `check-parity` in
+  `NHẮC Quy trình nhẹ` mỗi lần chạy, kể cả `--quiet`; chữ khác `đủ` / `nhẹ` hay hai dòng là LỖI. `scan` chỉ ĐỀ XUẤT chế độ
+  nhẹ khi bảng có khoảng 20 dòng trở xuống - không agent nào được tự đổi dòng đó. Lý do: benchmark cho thấy quy trình
+  đủ tốn ~7-8 lần token, hơn nửa ở Pha 3, mà trên bộ bẫy của màn nhỏ không bắt thêm gì (`benchmarks/`). Đo trên
+  một màn nhỏ: chế độ nhẹ tốn ~43% quy trình đủ, vẫn ~3,8 lần dựng thẳng (`benchmarks/results/light-mode.md`).
+- Bảng thông tin của bảng đối chiếu (`Người duyệt`, `Chạy kiểm`, `Quy trình`) nay được đọc cả khi nằm trong trích dẫn `>`,
+  với `\|` là gạch đứng trong ô và nhãn so ở dạng NFC - như `docs/interop.md` đã hứa; nhãn có dấu hai chấm cuối là cùng
+  nhãn; khối code (kể cả khối nằm TRONG trích dẫn), khối thụt lề và `<pre>` bị bỏ qua; `Người duyệt` còn chỗ giữ chỗ `<…>`
+  không tính là đã duyệt; nhận "Qui trình"; dòng nhắc chế độ nhẹ mang tên file (chạy `--quiet` trên nhiều bảng vẫn biết
+  màn nào đi đường nhẹ).
+- **Đọc CHẶT: chỉ dòng mở bằng `|` là dòng thông tin** (như v0.3.1, có hay không có hàng `---`). Dòng mang một trong ba nhãn
+  mà không mở bằng `|` - gạch đầu dòng, câu văn, bảng GFM bỏ `|` đầu dòng - hoặc không đúng hai ô là **LỖI** kèm cách sửa
+  ("mở dòng bằng dấu |"), không đọc lỏng, không bỏ qua im lặng. Hai dòng `Người duyệt` thì không tính là đã duyệt (như
+  `Chạy kiểm`, `Quy trình`). Bảng dòng, dòng thông tin và hook đi qua MỘT bộ duyệt dòng (`blockWalker`: gỡ `>` rồi mới
+  nhận khối code / `<!-- -->`); hook giữ bản chép y hệt, có bài kiểm canh. Vì sao: ba bản đọc lỏng trước đó, bản nào cũng
+  mở một đường xanh giả mới cho `--require-review` / `--require-done` - câu văn "Người duyệt | …", dòng `* Người duyệt | …`
+  hay `> Người duyệt | …` ngay dưới bảng, chữ ký nằm trong khối code trong trích dẫn - và bảng GFM bỏ `|` đầu dòng ghi
+  `nhẹ` bị đọc "đủ" im lặng. Bảng viết không có `|` đầu dòng nay ĐỎ oan, phải viết lại: hướng an toàn.
+- **Người duyệt phải đúng khuôn `<tên> - <YYYY-MM-DD>`** (tên có chữ, ngày có thật): "Chờ duyệt", "N/A", tên trần không còn
+  là đã duyệt. **Nhãn đếm trên chữ thô**: ở phần đầu file, `Người duyệt` / `Chạy kiểm` / `Quy trình` / `Hợp đồng` đứng
+  trước dấu `|` quá một lần - kể cả trong chú thích, khối code, HTML - là LỖI kèm số dòng; bản giấu trong khối HTML hay
+  chú thích thành lần thứ hai. Cố ý giấu khi đã xoá dòng thật thì vẫn qua: giới hạn có chủ ý, known-issues K31.
+
+- `scan`, `review`, `convert` dặn **điền và sửa bảng đối chiếu bằng công cụ Edit**, không tự viết script sửa hàng
+  loạt (`node -e`, `sed`…) - lệnh ngoài chỉ dẫn bị từ chối khi chạy không tương tác, và sửa hàng loạt dễ ghi đè cột đã
+  điền. Câu này được bài kiểm giữ.
+- **Chỉ cần dán link thiết kế.** Skill `method` kích hoạt khi lời nhắn có link `claude.ai/artifact/…` hoặc
+  `claude.ai/code/artifact/…` - link trần, trong câu của nút bàn giao ("Implement this design in this
+  codebase: …"), hay kèm câu tự viết. Nó kiểm link có phải THIẾT KẾ (có `canvas.json` / `*.dc.html`) trước:
+  tài liệu, slide, trang khác thì bỏ qua, không nhắc gì; là thiết kế thì đề nghị chạy
+  `/html-to-code-handoff:scan <link>` trước khi viết code. Nút bàn giao không phải lúc nào cũng hiện -
+  **Copy link** là đủ (README).
+- **Hook `UserPromptSubmit` (`hooks/design-link-hint.mjs`)**: lời nhắn có link artifact thì chèn một chỉ dẫn
+  ngắn vào ngữ cảnh của Claude (không hiện cho người dùng, không mở link, không chặn, không ghi gì). Tắt
+  riêng: `HTML_TO_CODE_HANDOFF_LINK_HINT=0`. Ca eval có link thật chỉ chạy trên máy người bảo trì - repo
+  công khai không chứa link nào.
+- **`scan` nhận link thiết kế** (link xem, hoặc link do nút bàn giao sang Claude Code dán vào lời nhắn).
+  Skill dặn đọc file của thiết kế từ link bằng Claude Code, lưu nguyên byte ra đĩa - không gõ lại nội
+  dung - rồi đưa vào `design/` bằng script mới. Không đọc được link (id sai, khác tổ chức, chưa chia
+  sẻ - ba ca trả lời giống nhau) thì nói đúng ba khả năng đó và hướng dẫn tải file gốc.
+  Tài liệu chính thức chỉ nói "đưa link cho Claude đọc" (F57). Việc công cụ đọc **lưu được file ra đĩa
+  và báo mã băm** là quan sát trên bản Claude Code đã thử, chưa có trong tài liệu: công cụ không báo
+  mã băm thì script nói rõ "chưa đối chiếu"; không lưu được ra đĩa thì skill dừng, hướng dẫn tải file gốc.
+  Vì vậy đường link là **thử nghiệm** ([quyết định 0005](docs/decisions/0005-ngoai-le-duong-link-thiet-ke.md),
+  known-issues K19); đường **bảo đảm** là file gốc - README ghi rõ cả hai.
+- **Bảng đối chiếu không bao giờ dựng từ dữ liệu thiếu mà không báo:** `scan-design` tra sổ
+  `design/sources.json` của file đang quét; file chưa đối chiếu mã băm, đã đổi sau khi tải, không có trong
+  sổ, hay sổ hỏng → câu NHẮC nằm ngay ở đầu bảng sinh ra (bảng vẫn qua `check-parity`). `sources.json`
+  khác khuôn của gói (file khác của dự án) bị bỏ qua. Sổ được tìm từ đường dẫn tuyệt đối, đi lên tới gốc ổ đĩa (kiểm độc lập:
+  đường dẫn trần `A.html` gọi từ trong thư mục của file, hay sổ xa hơn 8 cấp, từng làm mất câu NHẮC).
+- **`scripts/design-source.mjs`**: `import` chép nguyên byte từ thư mục công cụ đã lưu vào `design/`,
+  đối chiếu mã băm nguồn báo (`--expect`; lệch một file là không chép gì; thiếu mã băm thì nói rõ "chưa
+  đối chiếu"), không ghi đè im lặng file đã sửa tay (cần `--force`), ghi `design/sources.json` -
+  `verified` ghi theo TỪNG file, nên file không có `--expect` không bao giờ mang nhãn "đã đối chiếu".
+  `verify` báo file nào đã đổi / mất so với lúc tải, và nhắc file nào lúc tải chưa đối chiếu. File tên
+  `sources.json` ở BẤT KỲ cấp nào của nguồn bị từ chối (sổ lồng che sổ thật); sổ của gói (có khoá `v` hoặc
+  `sources`) sai khuôn thì bảng NHẮC "sai khuôn"; sổ lưu kèm BOM vẫn đọc được. Giới hạn
+  còn biết: K15-K18 ở `docs/known-issues.md`.
+- `scan-design.mjs` gặp link thì chỉ đường tiếp thay vì báo "không đọc được file"; gặp thư mục thì liệt
+  kê từng màn `.html`.
+- `docs/claude-code-features.md`: F57 (đưa link artifact được chia sẻ cho Claude đọc - có trong tài
+  liệu) và F58 (tên công cụ đọc artifact - chưa xác nhận, nên skill không gọi đích danh; có bài kiểm canh).
+  Bài kiểm mới: không file nào trong repo chứa link artifact có id.
+
+### Sửa
+
+- **Sổ nhớ của hook loại nhầm dự án vừa dùng** khi đầy 50 dự án, nên dự án đang làm bị nhắc lại y nguyên. Một
+  phiên Claude đi tìm bug trong bài thi nội bộ chỉ ra (2026-12-24).
+- **`scan` ghi đè bảng đã điền tay** khi bảng có thêm cột (vd "Ghi chú") hoặc ô trạng thái để trống - mất công người
+  điền. Nay đọc cột theo tên; không nhận ra được thì coi là đã điền (đòi `--force`). Cùng bài thi.
+- **`check-parity` xanh giả ở hai chỗ** cùng bài thi tìm ra: một dòng mã sai khuôn có chữ "trạng thái" trong ô bị nuốt
+  thành hàng tiêu đề (dòng TODO không được đếm, các dòng sau đọc lệch cột); dòng `Chạy kiểm` chỉ soát tỉ số a/b đầu tiên
+  ("48/48, e2e 3/5" từng được tính là xanh). Lỗi vừa và nhẹ cùng đợt: `docs/known-issues.md` K27-K29.
+- **```` ``` ```` trong `<!-- -->` mở "khối code"** nuốt các dòng TODO / MISSING GitHub vẫn vẽ phía sau chú thích:
+  `--require-done` thoát 0, hook im. Theo CommonMark, trong khối HTML thì ```` ``` ```` là chữ thô (lượt tấn công độc lập).
+- **Bảng không có `|` cuối dòng bị bỏ qua cả bảng** - còn dòng TODO mà thoát 0; dòng `| Hợp đồng | parity-table v9`
+  (thiếu `|` cuối) thành "không khai" rồi bảng v9 bị đọc bằng luật v1. `|` cuối dòng giờ không bắt buộc, ở script và hook.
+- **Đọc như GitHub hiện ra:** bỏ BOM (chú thích ở dòng 1 sau BOM không được nhận), nhận CR đơn (cả file thành một dòng),
+  chuẩn hoá ô về NFC, bỏ ký tự vô hình, đọc `\(` như `(` - "(chưa duyệt)" gõ NFD, có ZWSP chen trước hay viết `\(chưa
+  duyệt)` từng là đã duyệt; trích dẫn có tab sau `>` được đọc. Hook và script dùng chung `splitLines` / `cleanCell` /
+  `splitCells` (bản chép y hệt, có bài canh).
+- **`Chạy kiểm` nhận thêm cách ghi hỏng / chưa chạy:** "tạch", "vỡ", "panicked", "aborted", `npm ERR!`, `red`, `❌ 3`,
+  `exit code: 1`, "xanh: không", tỉ số `3⁄12` / `3 trong 12`, chữ xanh bị gạch ngang, "chưa chạy" / "chưa thử" / "dự
+  kiến" ở phần lệnh hay phần tên. Vẫn là danh sách chữ - xem K31.
+- **`--trace` chạy nhiều bảng một lượt** (đúng lệnh mẫu CI dặn): mỗi bảng từng bị so với MỌI mã trong thư mục code - mã của
+  màn B thành "mồ côi" ở bảng màn A (đỏ oan), và mã trùng số của màn B che dòng DONE của màn A dù code màn A đã mất (xanh
+  giả). Nay mã có ở bảng khác không phải mồ côi; mã có ở hai bảng không bao giờ được báo "khớp" - NHẮC, `--trace-strict`
+  là LỖI, câu báo chỉ cách sửa (tiền tố mã riêng cho từng màn). `templates/parity-gate.yml` nói rõ điều kiện đó.
+- **Mọi dấu `@parity:` trên một dòng** đều được đọc; bản trước chỉ đọc dấu đầu, mã mồ côi thứ hai lọt.
+- **`--quiet`** không in dòng thành công "Mã truy vết: khớp hai chiều" nữa; dòng NHẮC (cố ý vẫn in) đi sau tên file; trợ
+  giúp nói đúng điều đó thay cho "chỉ in khi có lỗi".
+- **Ô hành vi có chữ "x"** ("Xuất") không còn bị đếm thiếu và báo "chỉ có một dấu gạch"; chỉ dấu tick đứng riêng mới bỏ.
+- Vòng "người ngoài" trước phát hành: `check-parity parity-*.md` chạy được cả trên PowerShell / cmd (shell không mở rộng
+  `*` thì script tự mở rộng; không khớp file nào thì nói đúng vậy); hướng dẫn ví dụ `expense-claim` dặn chép ra chỗ khác
+  rồi lại dùng `../../scripts` - nay đi qua biến `P` trỏ tới repo plugin; mẫu CI dặn sinh bảng có tiền tố bằng script
+  trong repo plugin (chép riêng `scan-design.mjs` thì thiếu script nó cần); huy hiệu số bản trong README.vi. Lỗi nhỏ cùng
+  vòng: `docs/known-issues.md` K32-K39.
+
+### Bộ kiểm dùng chung (người đóng góp)
+
+- Bộ kiểm dùng chung (v17, v20): hook `UserPromptSubmit` không được chặn (không `decision`, không khoá `continue`,
+  không `stopReason` - hai khoá sau thêm ở v20 sau kiểm độc lập v0.4) và không nhắn người dùng
+  (chỉ chèn ngữ cảnh); hook khác vẫn phải nói qua thông báo hệ thống. Bảng tính năng thêm F59 (stdout của hook
+  `UserPromptSubmit` vào ngữ cảnh của Claude - có trong tài liệu hooks).
+- Bộ kiểm dùng chung: không file nào trong repo (kể cả file chưa commit) được chứa link artifact có id -
+  dạng thường gặp `claude.ai/…/artifact(s)/<id>`. Bài kiểm dựng link lúc chạy. Dạng lạ (host viết hoa, `%2F`, file
+  UTF-16) không bắt được - xem `docs/known-issues.md`.
+
 ## [0.3.1] - 2026-12-04
 
 ### Sửa
@@ -339,7 +468,7 @@ SKILL.md ở gốc.
   thừa làm **hỏng hẳn** lượt tải lên chứ không bị bỏ qua.
 - `evals/` - 5 ca chấm plugin theo khuôn `claude plugin eval`: 4 ca **nên** kích hoạt, 1 ca
   **không nên**.
-- `docs/claude-code-features.md` - 56 tính năng Claude Code, mỗi dòng ghi có trong tài liệu chính
+- `docs/claude-code-features.md` - bảng tính năng Claude Code, mỗi dòng ghi có trong tài liệu chính
   thức hay **chưa xác nhận**, phiên bản tối thiểu, và dùng ở đâu trong repo. Tính năng chưa xác
   nhận thì **không dùng** - có một bài kiểm canh đúng điều đó.
 - `.claude-plugin/icon.png` - sinh bằng `zlib` có sẵn của Node, không kéo thư viện ảnh.

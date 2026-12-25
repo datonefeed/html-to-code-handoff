@@ -36,10 +36,11 @@ const CONTRACT = 'parity-table v1'
  * script DỪNG đúng như thiết kế trong khi hook vẫn đọc bảng đó bằng luật v1.
  */
 function readContractLine(text) {
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.trim()
+  for (const raw of text.replace(/^\uFEFF/, '').split(/\r\n|\r|\n/)) {
+    let line = raw.trim()
     if (!line.startsWith('|')) continue
-    const cells = line.split('|').slice(1, -1).map((c) => c.trim())
+    if (!line.endsWith('|')) line += ' |'
+    const cells = line.split('|').slice(1, -1).map((c) => c.normalize('NFC').replace(/\p{Cf}/gu, '').trim())
     if (cells.length !== 2) continue
     const label = cells[0].replace(/[*_`]/g, '').trim()
     if (!/^h[oợ]p\s*đ[oồ]ng$/i.test(label)) continue
@@ -86,7 +87,9 @@ function quoteStep(line, limit = Infinity) {
   let text = line
   let depth = 0
   while (depth < limit) {
-    const m = text.match(/^ {0,3}>[ ]?/)
+    /* Sau `>` là một dấu cách HOẶC một tab (CommonMark coi tab như dấu cách). Bản trước chỉ bỏ dấu cách: `>` + tab để
+       lại tab, dòng trông như khối code thụt lề, bảng thông tin trong trích dẫn đó không được đọc (lượt tấn công O01). */
+    const m = text.match(/^ {0,3}>[ \t]?/)
     if (!m) break
     text = text.slice(m[0].length)
     depth += 1
@@ -94,46 +97,98 @@ function quoteStep(line, limit = Infinity) {
   return { text, depth }
 }
 
+/** Bản chép Y HỆT `blockWalker` của scripts/check-parity.mjs - bộ duyệt dòng dùng chung (gỡ `>`, khối code,
+    `<!-- -->`, đúng thứ tự). Cùng lý do, cùng bài kiểm canh. */
+function blockWalker() {
+  let fence = null
+  let comment = false
+  let fenceDepth = 0
+  let commentDepth = 0
+  const walker = {
+    fenceOpenedAt: -1,
+    commentOpenedAt: -1,
+    step(raw, lineNo) {
+      /* Khối mở trong trích dẫn đóng khi dòng này có ít tầng `>` hơn (xem quoteStep). */
+      const q = quoteStep(raw, fence !== null ? fenceDepth : comment ? commentDepth : Infinity)
+      if (fence !== null && q.depth < fenceDepth) {
+        fence = null
+        walker.fenceOpenedAt = -1
+      }
+      if (comment && q.depth < commentDepth) {
+        comment = false
+        walker.commentOpenedAt = -1
+      }
+      if (fence === null) fenceDepth = q.depth
+      if (!comment) commentDepth = q.depth
+      /* Khối `<!--` đang mở thì ``` bên trong là chữ thô, không mở khối code (CommonMark: khối HTML giữ mọi dòng tới khi
+         đóng). Bản trước vẫn nhận ``` ở đó, và khối code "mở" đó nuốt các dòng TODO / MISSING GitHub vẫn vẽ phía sau
+         chú thích - --require-done thoát 0, hook im (lượt tấn công độc lập 2026-12-24). */
+      if (!comment) {
+        const f = fenceStep(fence, q.text)
+        fence = f.state
+        if (fence !== null && walker.fenceOpenedAt === -1) walker.fenceOpenedAt = lineNo
+        if (fence === null) walker.fenceOpenedAt = -1
+        if (f.skip) return { line: q.text, skip: 'fence' }
+      }
+      const c = commentStep(comment, q.text)
+      comment = c.open
+      if (comment && walker.commentOpenedAt === -1) walker.commentOpenedAt = lineNo
+      if (!comment) walker.commentOpenedAt = -1
+      return { line: q.text, skip: c.skip ? 'comment' : null }
+    },
+  }
+  return walker
+}
+
+/** Bản chép Y HỆT `splitLines` của scripts/check-parity.mjs - bỏ BOM, nhận CRLF / LF / CR đơn. */
+function splitLines(text) {
+  return text.replace(/^\uFEFF/, '').split(/\r\n|\r|\n/)
+}
+
+/** Bản chép Y HỆT `cleanCell` của scripts/check-parity.mjs - NFC, bỏ ký tự vô hình, đọc `\(` như `(`. */
+function cleanCell(text) {
+  return text
+    .normalize('NFC')
+    .replace(/\p{Cf}/gu, '')
+    .replace(/\\([!-/:-@[-`{-~])/g, '$1')
+    .trim()
+}
+
+/** Bản chép Y HỆT `splitCells` của scripts/check-parity.mjs - `\|` trong ô, `|` cuối dòng không bắt buộc. */
+function splitCells(line) {
+  let t = line.trim()
+  if (!t.endsWith('|') || t.endsWith('\\|')) t += ' |'
+  return t
+    .replaceAll('\\|', '\u0000')
+    .split('|')
+    .slice(1, -1)
+    .map((c) => cleanCell(c.replaceAll('\u0000', '|')))
+}
+
 /** Đếm dòng chưa xong trong một bảng markdown có cột "Trạng thái" ở hàng tiêu đề. Bỏ qua khối code
     và `<!-- -->`, và nhận dòng bảng thiếu `|` ở đầu - như check-parity. Trả `{ count, unclosed }`:
     `unclosed` khi hết file mà khối code / `<!--` vẫn mở - mọi dòng sau chỗ mở bị bỏ qua, nên con số
     không đáng tin (check-parity báo LỖI ở đây; bản v0.3.0 của hook im). */
 function countUnfinished(text) {
-  const lines = text.replaceAll('\r\n', '\n').split('\n')
+  const lines = splitLines(text)
   let statusCol = -1
   let count = 0
-  let fence = null
-  let comment = false
-  let fenceDepth = 0
-  let commentDepth = 0
-  for (const raw of lines) {
-    const q = quoteStep(raw, fence !== null ? fenceDepth : comment ? commentDepth : Infinity)
-    let line = q.text
-    if (fence !== null && q.depth < fenceDepth) fence = null
-    if (comment && q.depth < commentDepth) comment = false
-    if (fence === null) fenceDepth = q.depth
-    if (!comment) commentDepth = q.depth
-    const f = fenceStep(fence, line)
-    fence = f.state
-    if (f.skip) {
+  const walk = blockWalker()
+  for (let i = 0; i < lines.length; i += 1) {
+    const b = walk.step(lines[i], i + 1)
+    let line = b.line
+    if (b.skip === 'fence') {
       statusCol = -1
       continue
     }
-    const c = commentStep(comment, line)
-    comment = c.open
-    if (c.skip) continue
-    if (!line.trim().startsWith('|') && /^\s*[A-Za-z]+-?\d+\s*\|/.test(line)) {
-      line = '| ' + line.trim() + (line.trim().endsWith('|') ? '' : ' |')
-    }
+    if (b.skip) continue
+    if (!line.trim().startsWith('|') && /^\s*[A-Za-z]+-?\d+\s*\|/.test(line)) line = '| ' + line.trim()
     if (!line.trim().startsWith('|')) {
       statusCol = -1
       continue
     }
-    const cells = line
-      .replaceAll('\\|', '\u0000')
-      .split('|')
-      .slice(1, -1)
-      .map((c) => c.trim().replaceAll('\u0000', '|'))
+    /* splitCells: cùng cách tách ô với check-parity - `|` cuối dòng không bắt buộc, ô đã chuẩn hoá. */
+    const cells = splitCells(line)
     if (cells.length === 0) continue
     if (statusCol === -1) {
       const idx = cells.findIndex((c) => /tr[aạ]ng\s*th[aá]i/i.test(c))
@@ -143,7 +198,7 @@ function countUnfinished(text) {
     if (cells.every((c) => /^:?-{2,}:?$/.test(c))) continue
     if (UNFINISHED.test(cells[statusCol] ?? '')) count++
   }
-  return { count, unclosed: fence !== null || comment }
+  return { count, unclosed: walk.fenceOpenedAt !== -1 || walk.commentOpenedAt !== -1 }
 }
 
 /**
@@ -244,6 +299,9 @@ try {
   try {
     mkdirSync(dataDir(), { recursive: true })
     // Giữ tối đa 50 dự án gần nhất, để file không phình ra mãi.
+    /* Gỡ mục cũ rồi mới thêm: ghi đè giữ nguyên VỊ TRÍ của khoá, nên dự án đang dùng vẫn bị coi là cũ nhất
+       và bị loại khi có dự án thứ 51 - rồi bị nhắc lại y nguyên. */
+    delete seen[cwd]
     const entries = Object.entries({ ...seen, [cwd]: { sig: signature, session: sessionId } }).slice(-50)
     writeFileSync(store, JSON.stringify({ byCwd: Object.fromEntries(entries) }), 'utf8')
   } catch {

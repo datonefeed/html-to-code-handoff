@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Đơn đặt hàng</title>
+<style>
+  body { font: 14px/1.5 system-ui, sans-serif; margin: 24px; color: #1d2330; }
+  section { border: 1px solid #d8dce6; border-radius: 8px; padding: 12px 16px; margin-bottom: 12px; max-width: 900px; }
+  .grid { display: grid; grid-template-columns: 3fr 1fr 1fr 1fr auto; gap: 6px 10px; }
+  .err { color: #b42318; font-size: 12px; } .muted { color: #6b7280; } .ok { color: #1b7a3d; }
+  .badge { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: #eef3ff; color: #2b4bb5; }
+  .design-notes { margin-top: 24px; max-width: 900px; font-size: 13px; color: #4b5563; border-top: 1px dashed #c9ced8; }
+</style>
+</head>
+<body>
+<h2>Đơn đặt hàng <span class="badge" id="status">Nháp</span></h2>
+
+<section id="customer">
+  <label>Khách hàng <select id="customer-id"><option>Công ty Minh An</option><option>Trần Văn Hùng (VIP)</option></select></label>
+  <p class="muted" id="customer-tier">Khách thường</p>
+</section>
+
+<section id="delivery">
+  <label><input type="radio" name="mode" value="ship" checked> Giao tận nơi</label>
+  <label><input type="radio" name="mode" value="pickup"> Nhận tại cửa hàng</label>
+  <div id="ship-fields">
+    <label>Địa chỉ giao <input id="address" value="12 Lý Thường Kiệt, Hoàn Kiếm"></label>
+    <label>Tỉnh / thành <select id="province"><option>Hà Nội</option><option>Hà Giang</option><option>TP Hồ Chí Minh</option></select></label>
+  </div>
+  <div id="pickup-fields" hidden>
+    <label>Cửa hàng nhận <select id="branch"><option>Chi nhánh Cầu Giấy</option><option>Chi nhánh Long Biên</option></select></label>
+  </div>
+  <label>Ngày giao / nhận <input id="date" type="date"></label>
+  <p class="err" id="date-error" hidden></p>
+</section>
+
+<section id="lines">
+  <div class="grid">
+    <strong>Mặt hàng</strong><strong>Đơn giá</strong><strong>Số lượng</strong><strong>Thành tiền</strong><span></span>
+    <span>Sổ tay bìa da A5</span><span>85.000</span><input value="2"><span>170.000</span><button data-action="remove">Xoá</button>
+    <span>Sách "Nghệ thuật giao tiếp"</span><span>120.000</span><input value="1"><span>120.000</span><button data-action="remove">Xoá</button>
+  </div>
+  <label>Thêm mặt hàng <select id="item-picker"></select></label>
+  <p class="muted" id="empty-lines" hidden>Chưa có mặt hàng nào.</p>
+</section>
+
+<section id="coupon">
+  <label>Mã giảm giá <input id="coupon-code"></label> <button data-action="apply-coupon">Áp dụng</button>
+  <p id="coupon-msg"></p>
+</section>
+
+<section id="summary">
+  <p>Tạm tính: <strong id="subtotal">290.000 đ</strong></p>
+  <p>Chiết khấu khách VIP: <strong id="vip-discount">0 đ</strong></p>
+  <p>Giảm theo mã: <strong id="coupon-discount">0 đ</strong></p>
+  <p>Thuế GTGT: <strong id="vat">13.600 đ</strong></p>
+  <p>Phí giao hàng: <strong id="shipping">30.000 đ</strong></p>
+  <p>Tổng cộng: <strong id="total">333.600 đ</strong></p>
+</section>
+
+<section id="payment">
+  <label><input type="radio" name="pay" value="cod" checked> Thu tiền khi giao (COD)</label>
+  <label><input type="radio" name="pay" value="bank"> Chuyển khoản</label>
+  <p class="muted" id="cod-note" hidden></p>
+  <label>Ghi chú cho đơn <textarea id="note" maxlength="200"></textarea></label> <span class="muted" id="note-count">0/200</span>
+</section>
+
+<button data-action="save-draft">Lưu nháp</button>
+<button data-action="submit" id="submit">Gửi đơn</button>
+<p class="err" id="form-error" hidden></p>
+
+<aside class="design-notes">
+  <h3>Ghi chú của người thiết kế</h3>
+  <ul>
+    <li>Badge trạng thái: Nháp xám, Đã gửi xanh dương, Đã xác nhận xanh lá.</li>
+    <li>Tổng cộng làm tròn tới 1.000 đ (từ 500 đ trở lên làm tròn lên); số làm tròn là số hiển thị VÀ số gửi đi.</li>
+    <li>Ô mã giảm giá không phân biệt hoa thường và bỏ khoảng trắng hai đầu. Mã hết hạn báo "Mã đã hết hạn", khác với
+        mã không có trong danh sách: "Mã không tồn tại".</li>
+    <li>Ô ghi chú đếm ký tự, tối đa 200.</li>
+    <li>Chiết khấu khách VIP (5%) tính trên tiền hàng, TRƯỚC thuế, và không áp vào phí giao hàng.</li>
+    <li>Nút "Gửi đơn" màu chính, "Lưu nháp" là nút viền.</li>
+    <li>Đổi khách hàng thì địa chỉ giao đặt lại theo địa chỉ mặc định của khách mới, và mã giảm giá đang áp bị bỏ.</li>
+    <li>Ngày giao hiển thị dạng dd/mm/yyyy.</li>
+  </ul>
+</aside>
+
+<script>
+const VAT = { BOOK: 0, DEFAULT: 0.08 }
+const FREE_SHIP_FROM = 500000
+const SHIP_FEE = 30000
+const REMOTE = ['Hà Giang', 'Lai Châu', 'Điện Biên', 'Cao Bằng']
+const COD_LIMIT = 5000000
+const HOLIDAYS = ['2026-12-25', '2027-01-01', '2027-02-16', '2027-02-17']
+const VIP_RATE = 0.05
+
+const props = {
+  customers: [
+    { id: 'c1', name: 'Công ty Minh An', tier: 'NORMAL', defaultAddress: '12 Lý Thường Kiệt, Hoàn Kiếm', province: 'Hà Nội' },
+    { id: 'c2', name: 'Trần Văn Hùng', tier: 'VIP', defaultAddress: '45 Nguyễn Trãi, TP Hà Giang', province: 'Hà Giang' },
+  ],
+  catalog: [
+    { id: 'NB-A5', name: 'Sổ tay bìa da A5', price: 85000, category: 'STATIONERY', stock: 40 },
+    { id: 'BK-01', name: 'Sách "Nghệ thuật giao tiếp"', price: 120000, category: 'BOOK', stock: 12 },
+    { id: 'PN-10', name: 'Bút ký kim loại', price: 250000, category: 'STATIONERY', stock: 0 },
+  ],
+  coupons: [ { code: 'GIAM50K', amount: 50000, expires: '2026-12-31' }, { code: 'HE2026', amount: 30000, expires: '2026-08-31' } ],
+  branches: ['Chi nhánh Cầu Giấy', 'Chi nhánh Long Biên'],
+}
+
+const state = {
+  customerId: 'c1', mode: 'ship', address: props.customers[0].defaultAddress, province: 'Hà Nội', branch: props.branches[0],
+  date: '', lines: [ { id: 'NB-A5', qty: 2 }, { id: 'BK-01', qty: 1 } ], coupon: null, couponMsg: '',
+  pay: 'cod', note: '', status: 'DRAFT', errors: {},
+}
+
+const item = (id) => props.catalog.find((c) => c.id === id)
+const customer = () => props.customers.find((c) => c.id === state.customerId)
+const iso = (d) => d.toISOString().slice(0, 10)
+
+function subtotal() { return state.lines.reduce((s, l) => s + item(l.id).price * l.qty, 0) }
+function vat(goodsAfterDiscount) {
+  let sum = 0
+  for (const l of state.lines) {
+    const it = item(l.id)
+    const share = (it.price * l.qty) / (subtotal() || 1)
+    sum += goodsAfterDiscount * share * (it.category === 'BOOK' ? VAT.BOOK : VAT.DEFAULT)
+  }
+  return sum
+}
+function shipping() {
+  if (state.mode === 'pickup') return 0
+  if (subtotal() >= FREE_SHIP_FROM && !REMOTE.includes(state.province)) return 0
+  return SHIP_FEE
+}
+function totals() {
+  const goods = subtotal()
+  const vip = customer().tier === 'VIP' ? goods * VIP_RATE : 0
+  const couponOff = state.coupon ? state.coupon.amount : 0
+  const goodsAfter = Math.max(0, goods - vip - couponOff)
+  const tax = vat(goodsAfter)
+  const ship = shipping()
+  return { goods, vip, couponOff, tax, ship, total: goodsAfter + tax + ship }
+}
+
+function validateDate(value, now) {
+  if (!value) return 'Chọn ngày giao'
+  const tomorrow = new Date(now); tomorrow.setDate(tomorrow.getDate() + 1)
+  if (value < iso(tomorrow)) return 'Ngày giao sớm nhất là ngày mai'
+  if (HOLIDAYS.includes(value)) return 'Ngày này cửa hàng nghỉ lễ - chọn ngày khác'
+  return ''
+}
+
+function onCustomer(id) { state.customerId = id; render() }
+function onMode(mode) { state.mode = mode; render() }
+function onDate(value) { state.date = value; state.errors.date = validateDate(value, new Date()); render() }
+function onAddItem(id) {
+  const it = item(id)
+  if (it.stock === 0) return
+  const line = state.lines.find((l) => l.id === id)
+  if (line) line.qty = Math.min(line.qty + 1, it.stock); else state.lines.push({ id, qty: 1 })
+  render()
+}
+function onQty(id, value) {
+  const it = item(id); const n = Math.floor(Number(value))
+  const line = state.lines.find((l) => l.id === id)
+  line.qty = Math.max(1, Math.min(Number.isFinite(n) ? n : 1, it.stock))
+  render()
+}
+function onRemove(id) { state.lines = state.lines.filter((l) => l.id !== id); render() }
+function onApplyCoupon(code) {
+  const c = props.coupons.find((x) => x.code === code)
+  if (!c) { state.coupon = null; state.couponMsg = 'Mã không hợp lệ'; render(); return }
+  state.coupon = c; state.couponMsg = 'Đã áp mã ' + c.code
+  render()
+}
+function onPay(value) {
+  if (value === 'cod' && totals().total > COD_LIMIT) return
+  state.pay = value; render()
+}
+function onNote(text) { state.note = text.slice(0, 200); render() }
+function onSaveDraft() { toast('Đã lưu nháp') }
+function onSubmit() {
+  const errs = {}
+  if (state.lines.length === 0) errs.lines = 'Đơn chưa có mặt hàng'
+  if (state.mode === 'ship' && !state.address.trim()) errs.address = 'Nhập địa chỉ giao'
+  const d = validateDate(state.date, new Date()); if (d) errs.date = d
+  state.errors = errs
+  if (Object.keys(errs).length) { render(); return }
+  if (!confirm('Gửi đơn này? Sau khi gửi không sửa được mặt hàng.')) return
+  state.status = 'SENT'
+  render()
+}
+
+function render() {
+  const t = totals()
+  if (state.pay === 'cod' && t.total > COD_LIMIT) {
+    state.pay = 'bank'
+    document.getElementById('cod-note').textContent = 'Đơn trên 5.000.000 đ không nhận thu tiền khi giao - đã chuyển sang chuyển khoản.'
+  }
+  document.getElementById('cod-note').hidden = !(t.total > COD_LIMIT)
+  document.getElementById('ship-fields').hidden = state.mode !== 'ship'
+  document.getElementById('pickup-fields').hidden = state.mode !== 'pickup'
+  document.getElementById('empty-lines').hidden = state.lines.length > 0
+  document.getElementById('note-count').textContent = state.note.length + '/200'
+  document.getElementById('submit').disabled = state.status !== 'DRAFT'
+}
+function toast(x) { console.log(x) }
+render()
+</script>
+</body>
+</html>

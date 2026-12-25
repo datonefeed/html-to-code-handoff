@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -100,6 +102,15 @@ test('bảng xuất ra có sẵn hai dòng chờ người ghi: Người duyệt 
   assert.ok(md.includes('| Người duyệt | (chưa duyệt) |'))
   assert.ok(md.includes('| Chạy kiểm | (chưa chạy) |'))
   assert.equal(readTestRun(md), '(chưa chạy)', 'bộ đọc phải tìm thấy dòng Chạy kiểm do scan sinh ra')
+})
+
+test('bảng xuất ra có dòng Quy trình = đủ, đúng chỗ bộ đọc tìm - người duyệt đổi sang "nhẹ" nếu muốn', async () => {
+  /* Sinh sẵn "đủ": thiếu quyết định thì đi đường soát nhiều hơn (docs/decisions/0006-che-do-nhe.md). */
+  const { readProcess, processMode } = await import('../scripts/check-parity.mjs')
+  const md = toMarkdown(scanDesign(html), 'expense-claim.html')
+  assert.ok(md.includes('| Quy trình | đủ |'))
+  assert.equal(readProcess(md), 'đủ')
+  assert.equal(processMode(readProcess(md)), 'du')
 })
 
 test('ký tự gạch đứng trong nhãn không làm vỡ bảng markdown', () => {
@@ -258,4 +269,39 @@ test('Nguồn thiết kế ghi ĐƯỜNG DẪN tương đối, không chỉ tên
   assert.equal(sourceLabel(join(cwd, 'kho', 'danh-sach.html'), cwd), 'kho/danh-sach.html', 'đường dẫn tuyệt đối trong cwd -> tương đối, gạch xuôi')
   assert.notEqual(sourceLabel('admin/danh-sach.html', cwd), sourceLabel('kho/danh-sach.html', cwd))
   assert.equal(sourceLabel('../ngoai/x.html', cwd), '../ngoai/x.html', 'ngoài cwd thì giữ nguyên như người dùng gõ')
+})
+
+/* ------------------------------------------- bài thi bug nội bộ 2026-12-24: mất dữ liệu khi chạy lại scan */
+
+const ROW_HEAD = '| # | Mục | Chi tiết dò được | Dòng | Hành vi đúng phải là gì | Trạng thái |'
+
+test('HỒI QUY: bảng điền tay có THÊM CỘT ở cuối vẫn là đã điền - đọc cột theo TÊN, không theo vị trí', () => {
+  /* references/existing-screen.md cho thêm cột ở đâu cũng được. Bản cũ lấy ô cuối làm trạng thái, ô áp chót làm hành
+     vi, nên bảng có cột "Ghi chú" bị coi là chưa điền và bị ghi đè. */
+  const md = `${ROW_HEAD.replace(' |', ' |').replace('| Trạng thái |', '| Trạng thái | Ghi chú |')}\n|---|---|---|---|---|---|---|\n` +
+    '| M1 | Lưu | x | 1 | Bấm Lưu thì gửi form | DONE | xem lại |\n'
+  assert.equal(hasFilledBehaviour(md), true)
+})
+
+test('HỒI QUY: dòng có hành vi điền tay mà ô trạng thái để TRỐNG vẫn là đã điền', () => {
+  const md = `${ROW_HEAD}\n|---|---|---|---|---|---|\n| M1 | Lưu | x | 1 | Bấm Lưu thì gửi form |  |\n`
+  assert.equal(hasFilledBehaviour(md), true)
+  /* Trạng thái lạ do người gõ (scan chỉ sinh TODO), dù cột hành vi còn trống, cũng là đã có công người. */
+  const custom = `${ROW_HEAD}\n|---|---|---|---|---|---|\n| M1 | Lưu | x | 1 |  | đang làm |\n`
+  assert.equal(hasFilledBehaviour(custom), true)
+})
+
+test('HỒI QUY: chạy lại scan KHÔNG có --force trên bảng điền tay có thêm cột - chữ người điền phải còn nguyên', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'scan-ghi-de-'))
+  const out = join(dir, 'parity-x.md')
+  const run = () => spawnSync(process.execPath, [join(ROOT, 'scripts', 'scan-design.mjs'), DESIGN, '--out', out], { encoding: 'utf8' })
+  run()
+  const filled = readFileSync(out, 'utf8')
+    .replace('| Hành vi đúng phải là gì | Trạng thái |', '| Hành vi đúng phải là gì | Trạng thái | Ghi chú |')
+    .replace(/^(\|---\|[^\n]*)$/m, (m) => (m.split('|').length - 2 === 6 ? m + '---|' : m))
+    .replace(/^(\| M1 \|.*?)\|\s*\|\s*TODO\s*\|\s*$/m, '$1| CÔNG NGƯỜI ĐIỀN | DONE | xem lại |')
+  assert.match(filled, /CÔNG NGƯỜI ĐIỀN/, 'dựng bảng thử chưa đúng')
+  writeFileSync(out, filled)
+  run()
+  assert.match(readFileSync(out, 'utf8'), /CÔNG NGƯỜI ĐIỀN/, 'scan đã ghi đè bảng điền tay')
 })

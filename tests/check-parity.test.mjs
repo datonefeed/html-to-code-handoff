@@ -18,6 +18,11 @@ import {
   commentStep,
   testRunProblem,
   quoteStep,
+  blockWalker,
+  splitLines,
+  cleanCell,
+  splitCells,
+  isFilled,
 } from '../scripts/check-parity.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
@@ -1246,4 +1251,605 @@ test('hook NÓI khi khối code / `<!--` mở mà không đóng (v0.3.0 im, tron
   const closed = hookIn({ 'parity-dong.md': ['# Bảng', '', '```', 'ví dụ', '```', '', HEAD, '| M1 | a | | 1 | x | TODO |'].join('\n') })
   assert.ok(!/mở mà không đóng/.test(closed.stdout), closed.stdout)
   assert.match(closed.stdout, /Còn 1 dòng chưa xong/)
+})
+
+/* ------------------------------------------------ Quy trình đủ / nhẹ (v0.4, docs/decisions/0006) */
+
+test('Quy trình: đọc chữ đầu của ô; thiếu / trống = đủ; chữ lạ = null', async () => {
+  const { processMode, readProcess } = await import('../scripts/check-parity.mjs')
+  for (const v of [null, '', '-', '(chưa chọn)', 'đủ', 'Đủ', 'du', 'đủ - màn có quyền']) assert.equal(processMode(v), 'du', String(v))
+  for (const v of ['nhẹ', 'Nhẹ', 'nhe', 'nhẹ - 9 dòng, An - 2026-12-05', 'nhẹ (màn nhỏ)', 'nhẹ'.normalize('NFD')]) assert.equal(processMode(v), 'nhe', v)
+  for (const v of ['light', 'nhanh', 'nhẹnhàng', 'không']) assert.equal(processMode(v), null, v)
+  const md = table([DONE_ROW], { info: ['| **Quy trình** | `nhẹ` |'] })
+  assert.equal(readProcess(md), 'nhẹ')
+})
+
+test('Quy trình nhẹ: NHẮC kể cả --quiet, không đổi mã thoát; đủ / thiếu dòng thì im', () => {
+  /* Cổng xanh của màn đi đường nhẹ không được trông giống hệt cổng xanh của màn đã có vai khác soát. */
+  const light = writeTemp('nhe.md', table([DONE_ROW], { info: [TEST_RUN, '| Quy trình | nhẹ - màn 6 dòng |'] }))
+  const r = runCliFull(light, '--quiet', '--require-done')
+  assert.equal(r.code, 0, r.out)
+  assert.match(r.out, /NHẮC Quy trình nhẹ \(.*nhe\.md\): Pha 3 .* bỏ qua/, '--quiet không in tên file - dòng nhắc phải tự mang tên file')
+  for (const info of [[TEST_RUN, '| Quy trình | đủ |'], [TEST_RUN]]) {
+    const full = runCliFull(writeTemp('du.md', table([DONE_ROW], { info })), '--require-done')
+    assert.equal(full.code, 0, full.out)
+    assert.doesNotMatch(full.out, /Quy trình/)
+  }
+})
+
+test('Quy trình ghi sai hoặc hai dòng: LỖI, mã thoát 1 - không đoán chế độ thay người ghi', () => {
+  const odd = runCliFull(writeTemp('la.md', table([DONE_ROW], { info: [TEST_RUN, '| Quy trình | light |'] })))
+  assert.equal(odd.code, 1, odd.out)
+  assert.match(odd.out, /LỖI {2}\| Quy trình \| phải bắt đầu bằng "đủ" hoặc "nhẹ", đang là "light"/)
+  const two = runCliFull(writeTemp('hai.md', table([DONE_ROW], { info: [TEST_RUN, '| Quy trình | nhẹ |', '| Quy trình | đủ |'] })))
+  assert.equal(two.code, 1, two.out)
+  assert.match(two.out, /có 2 dòng \| Quy trình \|/)
+  assert.doesNotMatch(two.out, /NHẮC Quy trình nhẹ/, 'hai dòng thì không biết chế độ nào thật - không được nhắc như đã chọn nhẹ')
+  /* Dòng trong khối ví dụ không phải dòng khai (cùng bộ đọc với Người duyệt / Chạy kiểm). */
+  const fenced = table([DONE_ROW], { info: [TEST_RUN, '', '```md', '| Quy trình | nhẹ |', '```'] })
+  assert.doesNotMatch(runCliFull(writeTemp('rao.md', fenced)).out, /Quy trình nhẹ/)
+})
+
+test('convert nhận ra chế độ nhẹ bằng ĐÚNG câu check-parity in ra; scan / convert dặn không tự đổi dòng Quy trình', () => {
+  /* convert đọc phần chèn của check-parity để biết đi đường nào. Đổi câu in ở script mà quên skill thì convert
+     không bao giờ thấy chế độ nhẹ - và không có gì đỏ. */
+  const light = runCliFull(writeTemp('nhe2.md', table([DONE_ROW], { info: [TEST_RUN, '| Quy trình | nhẹ |'] })))
+  const phrase = light.out.match(/NHẮC Quy trình nhẹ/)?.[0]
+  assert.ok(phrase, light.out)
+  const convert = readFileSync(join(ROOT, 'skills', 'convert', 'SKILL.md'), 'utf8')
+  assert.ok(convert.includes(phrase), 'convert phải trích đúng câu script in ra')
+  assert.match(convert, /Không tự\s+đổi dòng `Quy trình`/)
+  assert.match(readFileSync(join(ROOT, 'skills', 'scan', 'SKILL.md'), 'utf8'), /Không tự đổi dòng đó/)
+})
+
+test('Quy trình: dòng 3 ô, ô có gạch đứng thoát, bảng trong trích dẫn, nhãn NFD - không dòng nào được im lặng đọc thành đủ', () => {
+  /* Phản biện 2026-12-05: cả bốn kiểu này làm người đọc thấy "nhẹ" mà script im lặng đọc "đủ" - cổng xanh của màn đi
+     đường nhẹ lại trông giống hệt màn đã có vai khác soát. */
+  const three = runCliFull(writeTemp('ba-o.md', table([DONE_ROW], { info: [TEST_RUN, '| Quy trình | nhẹ | màn nhỏ |'] })))
+  assert.equal(three.code, 1, three.out)
+  assert.match(three.out, /phải có đúng hai ô/)
+
+  const escaped = table([DONE_ROW], { info: [TEST_RUN, '| Quy trình | nhẹ - a \\| b |'] })
+  const e = runCliFull(writeTemp('thoat.md', escaped))
+  assert.equal(e.code, 0, e.out)
+  assert.match(e.out, /NHẮC Quy trình nhẹ/, 'gạch đứng thoát là chữ trong ô, không phải ranh giới ô')
+
+  const quoted = [
+    '# Bảng', '', '> | | |', '> |---|---|', '> | Nguồn thiết kế | `x.html` |', `> | Hợp đồng | ${CONTRACT} |`,
+    `> ${TEST_RUN}`, '> | Quy trình | nhẹ |', '', HEAD, DONE_ROW, '', '## Danh sách lệch', '(không)', '',
+  ].join('\n')
+  assert.match(runCliFull(writeTemp('trich.md', quoted)).out, /NHẮC Quy trình nhẹ/, 'bảng thông tin trong trích dẫn đọc như bảng thường')
+
+  const nfd = table([DONE_ROW], { info: [TEST_RUN, '| Quy trình | nhẹ |'] })
+  assert.match(runCliFull(writeTemp('nfd.md', nfd)).out, /NHẮC Quy trình nhẹ/, 'nhãn viết NFD vẫn là nhãn Quy trình')
+
+  /* Kiểm độc lập v0.4: người viết tay hay thêm dấu hai chấm sau nhãn. Dòng KHÔNG mở bằng `|` thì không đọc lỏng nữa mà
+     là LỖI chỉ cách sửa - xem bài HỒI QUY (c) cuối file. */
+  for (const row of ['| Quy trình: | nhẹ |']) {
+    const r = runCliFull(writeTemp('khong-gach-dau.md', table([DONE_ROW], { info: [TEST_RUN, row] })))
+    assert.match(r.out, /NHẮC Quy trình nhẹ/, `"${row}" phải được đọc là nhẹ`)
+  }
+  const second = runCliFull(writeTemp('hai-kieu.md', table([DONE_ROW], { info: [TEST_RUN, '| Quy trình | đủ |', 'Quy trình | nhẹ |'] })))
+  assert.equal(second.code, 1, second.out)
+  assert.match(second.out, /mở dòng bằng dấu \|/)
+  assert.doesNotMatch(second.out, /NHẮC Quy trình nhẹ/)
+  for (const row of ['| Qui trình | nhẹ |', '| Quy trình： | nhẹ |']) {
+    assert.match(runCliFull(writeTemp('qui.md', table([DONE_ROW], { info: [TEST_RUN, row] }))).out, /NHẮC Quy trình nhẹ/, row)
+  }
+})
+
+test('dòng văn có gạch đứng ở đầu file KHÔNG phải dòng bảng thông tin - không được thành chữ ký hay dấu chạy kiểm', () => {
+  /* Lượt kiểm 2 v0.4: bản sửa đầu bọc mọi dòng có `|` thành dòng bảng, và một câu văn làm --require-review /
+     --require-done thoát 0. Theo GFM, dòng không mở bằng `|` chỉ là dòng bảng khi nằm liền trong một bảng đang mở. */
+  const pre = (lines, info = []) =>
+    ['# Bảng', '', ...lines, '', META(CONTRACT, info), HEAD, DONE_ROW, '', '## Danh sách lệch', '(không)', ''].join('\n')
+  const prose = [
+    ['Người duyệt | ghi tên khi duyệt xong'],
+    ['Ghi chú cho người duyệt:', 'Người duyệt | <tên> - <ngày>', 'rồi mới chuyển sang Pha 2.'],
+    ['`Người duyệt | An - 2026-12-01`'],
+    ['Ví dụ:', '', '    | Người duyệt | An - 2026-12-01 |'],
+    ['<pre>', '| Người duyệt | An - 2026-12-01 |', '</pre>'],
+  ]
+  for (const lines of prose) {
+    const r = runCliFull(writeTemp('van.md', pre(lines)), '--require-review')
+    assert.equal(r.code, 1, `${lines.join(' / ')}\n${r.out}`)
+  }
+  const runProse = runCliFull(writeTemp('van2.md', pre(['Chạy kiểm | npm test · 12/12 xanh · An - 2026-12-03'])), '--require-done')
+  assert.equal(runProse.code, 1, runProse.out)
+  /* Chỗ giữ chỗ không phải tên người duyệt. */
+  const holder = runCliFull(writeTemp('giu-cho.md', table([DONE_ROW], { info: [TEST_RUN, '| Người duyệt | <tên> - <YYYY-MM-DD> |'] })), '--require-review')
+  assert.equal(holder.code, 1, holder.out)
+  /* Nhãn có dấu hai chấm là cùng một dòng: hai dòng Chạy kiểm thì phải báo. */
+  const twoRuns = runCliFull(writeTemp('hai-chay.md', table([DONE_ROW], { info: [TEST_RUN, '| Chạy kiểm: | npm test · 3/12 ĐỎ · An - 2026-12-03 |'] })), '--require-done')
+  assert.equal(twoRuns.code, 1, twoRuns.out)
+})
+
+test('sổ nhớ của hook đầy: loại dự án CŨ nhất, không loại dự án vừa dùng (trần 50 dự án)', () => {
+  /* Bài thi bug nội bộ (2026-12-24): ghi đè `{ ...seen, [cwd]: … }` giữ VỊ TRÍ cũ của khoá đã có, nên dự án
+     vừa dùng vẫn đứng đầu hàng, bị loại khi có dự án thứ 51, rồi bị nhắc lại y nguyên. */
+  const base = mkdtempSync(join(tmpdir(), 'hook-lru-'))
+  const data = join(base, 'data')
+  const run = (cwd) =>
+    spawnSync(process.execPath, [join(ROOT, 'hooks', 'parity-reminder.mjs')], {
+      cwd,
+      encoding: 'utf8',
+      env: { ...process.env, CLAUDE_PLUGIN_DATA: data },
+    }).stdout.trim()
+  const project = (name, n) => {
+    const d = join(base, name)
+    mkdirSync(d, { recursive: true })
+    const rows = Array.from({ length: n }, (_, i) => `| M${i + 1} | a | | 1 | x | TODO |`)
+    writeFileSync(join(d, 'parity-a.md'), [HEAD, ...rows].join('\n') + '\n', 'utf8')
+    return d
+  }
+
+  const a = project('a', 1)
+  assert.notEqual(run(a), '', 'lần đầu phải nói')
+  /* Thêm dự án lạ vào SAU dự án a cho sổ đầy đúng trần. */
+  const store = join(data, 'parity-reminder.json')
+  const book = JSON.parse(readFileSync(store, 'utf8'))
+  for (let i = Object.keys(book.byCwd).length; i < 50; i += 1) book.byCwd[`/la/${i}`] = { sig: 'x', session: null }
+  writeFileSync(store, JSON.stringify(book))
+
+  project('a', 2)
+  assert.notEqual(run(a), '', 'con số đổi - a giờ là dự án vừa dùng')
+  const b = project('b', 1)
+  assert.notEqual(run(b), '', 'dự án thứ 51 đẩy một mục ra')
+  assert.equal(run(a), '', 'mục bị đẩy ra không được là dự án vừa dùng')
+})
+
+/* ------------------------------------------- bài thi bug nội bộ 2026-12-24: xanh giả ở bộ đọc bảng */
+
+test('HỒI QUY: dòng mã sai khuôn có chữ "trạng thái" trong ô vẫn là LỖI, không bị nuốt thành hàng tiêu đề', () => {
+  /* Bản cũ coi mọi dòng có mã sai khuôn mà có ô CHỨA chữ "trạng thái" là hàng tiêu đề mới: dòng M1b bị nuốt, các
+     dòng sau đọc lệch cột, CLI in "Bảng dùng được" và thoát 0 trên một dòng TODO. */
+  const rows = [
+    '| M1 | Gửi | | 1 | gửi đơn đi | DONE |',
+    '| M1b | Gửi | | 2 | chuyển sang trạng thái SUBMITTED | TODO |',
+    '| M2 | Huỷ | | 3 | bấm huỷ thì hỏi lại | DONE |',
+  ]
+  const parsed = parseParity(table(rows, { info: [TEST_RUN] }))
+  assert.deepEqual(parsed.rows.map((r) => `${r.id}:${r.status}`), ['M1:DONE', 'M2:DONE'], 'M2 không được đọc lệch cột')
+  assert.ok(parsed.issues.some((x) => x.level === 'error' && /M1b/.test(`${x.id} ${x.message}`)), JSON.stringify(parsed.issues))
+  const r = runCliFull(writeTemp('m1b.md', table(rows, { info: [TEST_RUN] })))
+  assert.equal(r.code, 1, r.out)
+})
+
+test('HỒI QUY: lời ghi Chạy kiểm có MỘT tỉ số a/b với a ≠ b thì không phải chạy xanh, dù tỉ số đó không đứng đầu', () => {
+  /* docs/interop.md: "`a/b` hay `a of b` thì `a = b`". Bản cũ chỉ soát tỉ số ĐẦU TIÊN. */
+  for (const run of [
+    'npm test · unit 48/48 pass, e2e 3/5 pass · An - 2026-12-03',
+    'npm test · 48/48 xanh, e2e 2 of 3 · An - 2026-12-03',
+  ]) {
+    assert.notEqual(testRunProblem(run), null, run)
+  }
+  assert.equal(testRunProblem('npm test · unit 48/48 xanh, e2e 5/5 xanh · An - 2026-12-03'), null, 'mọi tỉ số khớp thì vẫn là xanh')
+})
+
+test('HỒI QUY: hai lớp chặn hàng tiêu đề giả - mỗi lớp có ca riêng của nó', () => {
+  const read = (bad) =>
+    parseParity(table(['| M1 | Gửi | | 1 | gửi đơn đi | DONE |', bad, '| M2 | Huỷ | | 3 | bấm huỷ thì hỏi lại | DONE |'], { info: [TEST_RUN] }))
+  /* Lớp 1 - tên cột phải BẮT ĐẦU bằng "Trạng thái": dòng không có ô giá trị trạng thái nào, ô chỉ NHẮC chữ đó. */
+  const noStatus = read('| M1b | Gửi | | 2 | chuyển sang trạng thái SUBMITTED |  |')
+  assert.deepEqual(noStatus.rows.map((r) => `${r.id}:${r.status}`), ['M1:DONE', 'M2:DONE'], 'lớp neo đầu tên cột')
+  /* Lớp 2 - hàng có ô là giá trị trạng thái là dòng dữ liệu: ô Mục bắt đầu đúng bằng chữ "Trạng thái". */
+  const startsWith = read('| M1c | Trạng thái đơn | | 2 | badge đổi màu | TODO |')
+  assert.deepEqual(startsWith.rows.map((r) => `${r.id}:${r.status}`), ['M1:DONE', 'M2:DONE'], 'lớp giá trị trạng thái')
+  for (const [p, id] of [[noStatus, 'M1b'], [startsWith, 'M1c']]) {
+    assert.ok(p.issues.some((x) => x.level === 'error' && new RegExp(id).test(`${x.id} ${x.message}`)), `${id}: ${JSON.stringify(p.issues)}`)
+  }
+})
+
+/* ------------------------------------------- bộ đọc dòng thông tin: chỉ dòng mở bằng `|` (v0.4, hướng 1) */
+
+const SIG = '| Người duyệt | An - 2026-12-01 |'
+/** Bảng thông tin chuẩn, rồi `extra` LIỀN dưới nó (không dòng trống), rồi bảng dòng. */
+const withInfo = (extra, info = []) =>
+  ['# Bảng', '', META(CONTRACT, info).replace(/\n$/, ''), ...extra, '', HEAD, DONE_ROW, '', '## Danh sách lệch', '(không)', ''].join('\n')
+
+test('HỒI QUY (a): dòng thông tin trong khối code nằm TRONG trích dẫn là ví dụ - không thành chữ ký, dấu chạy kiểm hay "nhẹ"', () => {
+  /* Bài thi bug nội bộ 2026-12-24: bộ đọc dòng thông tin nhận khối code trên dòng CHƯA gỡ `>`, nên `> ```` không mở
+     khối nào; rồi nó gỡ `>` và đọc dòng bên trong như dòng bảng. Cổng --require-review / --require-done thoát 0 trên
+     chữ ký chỉ có trong ví dụ. Bộ đọc bảng dòng gỡ `>` TRƯỚC rồi mới nhận khối - hai bộ đọc phải cùng một thứ tự. */
+  for (const fence of ['```', '~~~']) {
+    const sig = withInfo(['', '> Ví dụ bảng đã duyệt:', `> ${fence}md`, `> ${SIG}`, `> ${fence}`])
+    const r = runCliFull(writeTemp('a-ky.md', sig), '--require-review')
+    assert.equal(r.code, 1, `${fence}: chữ ký trong ví dụ không phải chữ ký\n${r.out}`)
+    const deep = withInfo(['', `>> ${fence}`, `>> ${SIG}`, `>> ${fence}`])
+    assert.equal(runCliFull(writeTemp('a-ky2.md', deep), '--require-review').code, 1, `${fence} trong trích dẫn hai tầng`)
+    const run = withInfo(['', `> ${fence}`, `> ${TEST_RUN}`, `> ${fence}`])
+    const d = runCliFull(writeTemp('a-chay.md', run), '--require-done')
+    assert.equal(d.code, 1, `${fence}: dấu chạy kiểm trong ví dụ không phải dấu chạy kiểm\n${d.out}`)
+    /* "nhẹ" trong ví dụ mà được đọc thì Pha 3 bị bỏ - đúng chiều nguy hiểm của dòng Quy trình. */
+    const light = withInfo(['', `> ${fence}`, '> | Quy trình | nhẹ |', `> ${fence}`], [TEST_RUN])
+    assert.doesNotMatch(runCliFull(writeTemp('a-nhe.md', light)).out, /Quy trình nhẹ/, `${fence}: "nhẹ" trong ví dụ`)
+  }
+})
+
+test('HỒI QUY (b): gạch đầu dòng, trích dẫn, dòng không mở bằng | ngay dưới bảng - LỖI chỉ cách sửa, không thành chữ ký', () => {
+  /* Lượt kiểm 3 v0.4: cờ "đang trong bảng" bật ở mọi dòng mở bằng `|` (không cần hàng ---) và không tắt khi gặp đầu
+     khối mới (`*`, `>`), nên các dòng dưới đây thành chữ ký / dấu chạy kiểm hợp lệ - v0.3.1 đỏ đúng. Nay chỉ dòng mở
+     bằng `|` (sau khi gỡ `>`) được đọc; dòng mang nhãn mà không mở bằng `|` là LỖI, và câu LỖI nói cách sửa. */
+  const cases = [
+    [['* Người duyệt | An - 2026-12-01'], '--require-review'],
+    [['- **Người duyệt** | An - 2026-12-01'], '--require-review'],
+    [['1. Người duyệt | An - 2026-12-01'], '--require-review'],
+    [['* | Người duyệt | An - 2026-12-01 |'], '--require-review'],
+    [['> Người duyệt | An - 2026-12-01'], '--require-review'],
+    [['', '| Ghi chú | đọc kỹ trước khi dựng |', 'Người duyệt | An - 2026-12-01'], '--require-review'],
+    [['* Chạy kiểm | npm test · 12/12 xanh · An - 2026-12-03'], '--require-done'],
+    [['> Chạy kiểm | npm test · 12/12 xanh · An - 2026-12-03'], '--require-done'],
+  ]
+  for (const [extra, flag] of cases) {
+    const r = runCliFull(writeTemp('b.md', withInfo(extra)), flag)
+    assert.equal(r.code, 1, `${extra.join(' / ')}\n${r.out}`)
+    assert.match(r.out, /LỖI .*không mở bằng dấu \|.*mở dòng bằng dấu \|/, `${extra.join(' / ')}: câu LỖI phải chỉ cách sửa\n${r.out}`)
+  }
+})
+
+test('HỒI QUY (c): bảng thông tin không có | đầu dòng ghi "nhẹ" - LỖI chỉ cách sửa, không im lặng đọc "đủ"', () => {
+  /* GitHub vẽ bảng không có `|` đầu dòng thành bảng, người đọc thấy "nhẹ"; bản b8d361a chỉ đọc dòng không có `|` đầu
+     khi một dòng có `|` đã "mở bảng", nên cả bảng này bị bỏ qua và script đọc "đủ" mà không nói gì. Hướng 1 không đoán
+     bảng GFM: dòng mang nhãn mà không mở bằng `|` là LỖI. */
+  const pipeless = [
+    '# Bảng', '', 'Mục | Giá trị', '--- | ---', 'Nguồn thiết kế | `x.html`', `Hợp đồng | ${CONTRACT}`, 'Quy trình | nhẹ - màn nhỏ', '',
+    HEAD, DONE_ROW, '', '## Danh sách lệch', '(không)', '',
+  ].join('\n')
+  const r = runCliFull(writeTemp('c.md', pipeless))
+  assert.equal(r.code, 1, r.out)
+  assert.match(r.out, /LỖI .*Quy trình.*không mở bằng dấu \|.*mở dòng bằng dấu \|/, r.out)
+  /* Bảng mở bằng `|` mà một dòng thiếu `|` đầu: cũng LỖI, không đọc lỏng như b8d361a. */
+  for (const row of ['Quy trình | nhẹ |', 'Quy trình | nhẹ']) {
+    const m = runCliFull(writeTemp('c2.md', table([DONE_ROW], { info: [TEST_RUN, row] })))
+    assert.equal(m.code, 1, `${row}\n${m.out}`)
+    assert.match(m.out, /mở dòng bằng dấu \|/, row)
+  }
+  /* Một dòng "nhẹ" đọc được + một dòng Quy trình không đọc được: không biết chế độ nào thật - không nhắc như đã chọn nhẹ. */
+  const mixed = runCliFull(writeTemp('c3.md', table([DONE_ROW], { info: [TEST_RUN, '| Quy trình | nhẹ |', 'Quy trình | đủ'] })))
+  assert.equal(mixed.code, 1, mixed.out)
+  assert.doesNotMatch(mixed.out, /NHẮC Quy trình nhẹ/, mixed.out)
+})
+
+test('HỒI QUY: hai dòng | Người duyệt | thì không biết dòng nào thật - không tính là đã duyệt', () => {
+  /* Bộ đọc lấy dòng ĐẦU: một dòng chép từ bảng khác (trong trích dẫn) đứng trên dòng "(chưa duyệt)" thật của bảng làm
+     --require-review thoát 0. Chạy kiểm và Quy trình đã có luật "đúng một dòng"; Người duyệt thì chưa. */
+  const two = [
+    '# Bảng', '', '> Bảng mẫu đã duyệt:', '>', '> | | |', '> |---|---|', `> ${SIG}`, '',
+    META(CONTRACT, ['| Người duyệt | (chưa duyệt) |']), HEAD, DONE_ROW, '', '## Danh sách lệch', '(không)', '',
+  ].join('\n')
+  const r = runCliFull(writeTemp('hai-ky.md', two), '--require-review')
+  assert.equal(r.code, 1, r.out)
+  assert.match(r.out, /có 2 dòng \| Người duyệt \|/, r.out)
+})
+
+test('QUYẾT ĐỊNH: dòng | Người duyệt | … | mở bằng | mà không có hàng --- VẪN được nhận (như v0.3.1)', () => {
+  /* Không có hàng `---` thì GitHub không vẽ bảng, nhưng hiện nguyên chữ "| Người duyệt | An - 2026-12-01 |": người đọc
+     thấy đúng thứ script đọc. Các ca xanh giả (a) (b) là chỗ người đọc thấy một ví dụ, một gạch đầu dòng, một trích dẫn
+     mà script đọc thành chữ ký; dòng này không thuộc loại đó. Từ chối nó thì bảng viết tay từng dòng rời (và bảng v0.3)
+     đỏ oan mà không chặn thêm được xanh giả nào. Đổi quyết định này thì đổi bài kiểm này, cùng một lần. */
+  const alone = ['# Bảng', '', SIG, '', `| Hợp đồng | ${CONTRACT} |`, '', HEAD, DONE_ROW, '', '## Danh sách lệch', '(không)', ''].join('\n')
+  const underProse = ['# Bảng', '', 'Bảng này đã được duyệt:', SIG, '', META(CONTRACT), HEAD, DONE_ROW, '', '## Danh sách lệch', '(không)', ''].join('\n')
+  for (const [name, text] of [['tran-rieng.md', alone], ['tran-duoi-van.md', underProse]]) {
+    const r = runCliFull(writeTemp(name, text), '--require-review')
+    assert.equal(r.code, 0, `${name}\n${r.out}`)
+    assert.match(r.out, /Người duyệt: An - 2026-12-01/, name)
+  }
+})
+
+test('dòng TODO trong <pre> vẫn bị báo: bộ đọc dòng thông tin bỏ qua <pre>, bộ đọc bảng dòng thì KHÔNG', () => {
+  /* Với dòng thông tin, <pre> là ví dụ - chữ ký trong ví dụ không phải chữ ký. Với dòng TODO thì ngược lại: bỏ qua là
+     im lặng trên việc chưa làm, nên bộ đọc bảng dòng vẫn đếm (thà đỏ oan). Dùng chung bộ duyệt dòng không được kéo
+     luật <pre> sang bảng dòng. */
+  const inside = table([DONE_ROW, '<pre>', '| M3 | c | | 3 | việc thứ ba | TODO |', '</pre>'], { info: [TEST_RUN] })
+  const a = runCliFull(writeTemp('pre-a.md', inside))
+  assert.equal(a.code, 1, a.out)
+  assert.match(a.out, /còn 1 dòng TODO: M3/)
+  const whole = [
+    '# Bảng', '', META(CONTRACT, [TEST_RUN]), HEAD, DONE_ROW, '', '<pre>', HEAD, '| M3 | c | | 3 | việc thứ ba | TODO |', '</pre>', '',
+    '## Danh sách lệch', '(không)', '',
+  ].join('\n')
+  const b = runCliFull(writeTemp('pre-b.md', whole))
+  assert.equal(b.code, 1, b.out)
+  assert.match(b.out, /còn 1 dòng TODO: M3/)
+  assert.match(hookIn({ 'parity-pre.md': whole }).stdout, /Còn 1 dòng chưa xong/, 'hook đếm như script')
+})
+
+test('MỘT bộ duyệt dòng: hook giữ bản chép Y HỆT blockWalker, và bảng dòng, dòng thông tin, hook đều đi qua nó', () => {
+  /* Lỗ (a) sinh ra vì bộ đọc dòng thông tin tự ghép ba bước theo thứ tự khác bộ đọc bảng dòng. Một hàm tự ghép lại
+     là lỗ cũ quay về - bài này đỏ khi một bên thôi gọi blockWalker. */
+  const hook = readFileSync(join(ROOT, 'hooks', 'parity-reminder.mjs'), 'utf8').replaceAll('\r\n', '\n')
+  assert.ok(hook.includes(blockWalker.toString()), 'hook và check-parity duyệt dòng khác nhau')
+  /* Tách dòng, tách ô, chuẩn hoá ô: cũng một bản (hướng 2, 2026-12-24). */
+  for (const fn of [splitLines, cleanCell, splitCells]) assert.ok(hook.includes(fn.toString()), `hook và check-parity khác nhau ở ${fn.name}`)
+  const script = readFileSync(CLI, 'utf8').replaceAll('\r\n', '\n')
+  const body = (src, name) => {
+    const start = src.indexOf(`function ${name}(`)
+    assert.ok(start >= 0, `không thấy hàm ${name}`)
+    const end = src.slice(start + 1).search(/\n(?:export )?function /)
+    return src.slice(start, end < 0 ? undefined : start + 1 + end)
+  }
+  const counter = body(hook, 'countUnfinished')
+  assert.match(counter, /blockWalker\(\)/, 'hook phải đếm qua blockWalker')
+  assert.match(counter, /splitLines\(/, 'hook phải tách dòng qua splitLines')
+  assert.match(counter, /splitCells\(/, 'hook phải tách ô qua splitCells')
+  for (const fn of ['parseParity', 'readInfoRow']) {
+    const b = body(script, fn)
+    assert.match(b, /blockWalker\(\)/, `${fn} phải duyệt dòng qua blockWalker`)
+    assert.match(b, /splitLines\(/, `${fn} phải tách dòng qua splitLines`)
+    assert.match(b, /splitCells\(/, `${fn} phải tách ô qua splitCells`)
+    assert.doesNotMatch(b, /\b(?:fenceStep|commentStep|quoteStep)\(/, `${fn} không được tự ghép lại các bước`)
+    assert.doesNotMatch(b, /slice\(1, -1\)|split\(\/\\r\?\\n\/\)/, `${fn} không được tự tách ô / tách dòng`)
+  }
+})
+
+/* -------- đọc như GitHub hiện ra ở những chỗ người viết VÔ TÌNH gặp (lượt tấn công độc lập 2026-12-24, hướng 2) -------- */
+
+const tail = ['', '## Danh sách lệch', '(không)', '']
+
+test('HỒI QUY G1: ``` nằm trong <!-- --> không mở khối code - dòng TODO / MISSING GitHub vẫn vẽ phải được đếm, cả ở hook', () => {
+  /* blockWalker gọi fenceStep cả khi một khối `<!--` đang mở, nên ``` trong chú thích (chú thích che một ví dụ code)
+     mở "khối code" cho script tới tận ``` kế tiếp. Theo CommonMark, trong khối HTML thì ``` là chữ thô. GitHub vẽ M3, M4;
+     --require-done thoát 0 và hook im. */
+  const hidden = [
+    '# Bảng', '', META(CONTRACT, [TEST_RUN]), HEAD, DONE_ROW, '', '## (b) Nút', '', '<!--', '```', '-->', HEAD,
+    '| M3 | Lưu | | 3 | lưu rồi quay về | TODO |', '| M4 | Huỷ | | 4 | hỏi lại trước khi bỏ | MISSING |', '<!--', '```', '-->', ...tail,
+  ].join('\n')
+  assert.deepEqual(parseParity(hidden).rows.map((r) => `${r.id}:${r.status}`), ['M2:DONE', 'M3:TODO', 'M4:MISSING'])
+  assert.equal(runCliFull(writeTemp('g1.md', hidden), '--require-done').code, 1)
+  assert.match(hookIn({ 'parity-g1.md': hidden }).stdout, /Còn 2 dòng chưa xong/)
+  /* Bảng thông tin kẹp giữa hai chú thích như vậy: dòng "(chưa duyệt)" thật phải được đọc - một chữ ký chép trong chú
+     thích nội dòng không được thay nó. */
+  const sig = [
+    '# Bảng', '', '<!--', '```', '-->', META(CONTRACT, ['| Người duyệt | (chưa duyệt) |']).replace(/\n$/, ''), '<!--', '```', '-->', '',
+    'Ghi chú <!--', SIG, '-->', '', HEAD, DONE_ROW, ...tail,
+  ].join('\n')
+  assert.equal(runCliFull(writeTemp('g1-ky.md', sig), '--require-review').code, 1)
+})
+
+test('HỒI QUY: bảng không có | cuối dòng vẫn là bảng - còn TODO thì không được thoát 0; hook đếm như script', () => {
+  /* GFM không bắt buộc `|` cuối dòng. `slice(1, -1)` vứt ô cuối: hàng tiêu đề mất cột "Trạng thái", cả bảng bị bỏ qua
+     im lặng, "Bảng dùng được" (bài thi bug nội bộ 2026-12-24, lượt có plugin). */
+  const open = (r) => r.replace(/ \|$/, '')
+  const text = [
+    '# Bảng', '', META(CONTRACT, [TEST_RUN]), ...HEAD.split('\n').map(open), open(DONE_ROW), '| M3 | Gửi | | 3 | gửi đơn đi | TODO', ...tail,
+  ].join('\n')
+  assert.deepEqual(parseParity(text).rows.map((r) => `${r.id}:${r.status}`), ['M2:DONE', 'M3:TODO'])
+  const r = runCliFull(writeTemp('khong-ong-cuoi.md', text))
+  assert.equal(r.code, 1, r.out)
+  assert.match(r.out, /còn 1 dòng TODO: M3/)
+  assert.match(hookIn({ 'parity-ong.md': text }).stdout, /Còn 1 dòng chưa xong/)
+  /* Cùng gốc: dòng khai hợp đồng không có | cuối không được thành "không khai" rồi đọc bảng v9 bằng luật v1. */
+  const v9 = table([DONE_ROW], { contract: null, info: ['| Hợp đồng | parity-table v9'] })
+  assert.equal(runCliFull(writeTemp('v9.md', v9)).code, 2)
+})
+
+test('HỒI QUY: BOM, CR đơn, NFD, ký tự vô hình, \\( - đọc như GitHub hiện ra', () => {
+  /* BOM: `<!--` ở dòng 1 không được nhận vì BOM đứng trước, chữ ký trong chú thích thành chữ ký. */
+  const bom = '\uFEFF' + ['<!-- bảng cũ', SIG, '-->', '', META(CONTRACT), HEAD, DONE_ROW, ...tail].join('\n')
+  assert.equal(runCliFull(writeTemp('bom.md', bom), '--require-review').code, 1, 'chữ ký trong chú thích ở dòng 1 sau BOM')
+  /* CR đơn (Mac cũ): cả file đọc được, dòng TODO được đếm ở cả script lẫn hook. */
+  const cr = table([DONE_ROW, '| M3 | c | | 3 | việc thứ ba | TODO |'], { info: [TEST_RUN] }).replaceAll('\n', '\r')
+  const c = runCliFull(writeTemp('cr.md', cr))
+  assert.equal(c.code, 1, c.out)
+  assert.match(c.out, /còn 1 dòng TODO: M3/)
+  assert.match(hookIn({ 'parity-cr.md': cr }).stdout, /Còn 1 dòng chưa xong/)
+  /* Dấu thoát Markdown: `\(` hiện là `(` - tự nó (không nhờ luật nào khác) "\(chưa duyệt)" phải là chưa điền. */
+  assert.equal(cleanCell('\\(chưa duyệt\\)'), '(chưa duyệt)')
+  assert.equal(isFilled('\\(chưa duyệt)'), false)
+  /* Giá trị ô: NFD, ký tự vô hình, dấu thoát - GitHub hiện "(chưa duyệt)" / "(chưa chạy)". */
+  for (const v of ['(chưa duyệt)'.normalize('NFD'), '\u200B(chưa duyệt)', '\u00AD(chưa duyệt)', '\u2060(chưa duyệt)', '\\(chưa duyệt)']) {
+    const r = runCliFull(writeTemp('o.md', table([DONE_ROW], { info: [`| Người duyệt | ${v} |`] })), '--require-review')
+    assert.equal(r.code, 1, JSON.stringify(v))
+  }
+  for (const v of [
+    'npm test · 12/12 xanh (chưa chạy lại sau khi sửa) · An - 2026-12-01'.normalize('NFD'),
+    'npm test · 12/12 xanh (chưa\u200B chạy lại sau khi sửa) · An - 2026-12-01',
+    '\\(chưa chạy\\) · ok · An - 2026-12-01',
+  ]) {
+    const r = runCliFull(writeTemp('d.md', table([DONE_ROW], { info: [`| Chạy kiểm | ${v} |`] })), '--require-done')
+    assert.equal(r.code, 1, JSON.stringify(v))
+  }
+})
+
+test('Người duyệt phải đúng khuôn <tên> - <YYYY-MM-DD>: "Chờ duyệt", "N/A", "Đang chờ khách", "An", "(chưa duyệt)" NFD đều ĐỎ', () => {
+  /* Bản trước nhận mọi chữ không bắt đầu bằng "chưa": "Chờ duyệt", "N/A" là đã duyệt. Danh sách chữ "chưa duyệt" không
+     bao giờ đủ; khuôn thì đủ - như phần cuối dòng Chạy kiểm. */
+  const run = (v) => runCliFull(writeTemp('khuon.md', table([DONE_ROW], { info: [`| Người duyệt | ${v} |`] })), '--require-review')
+  for (const v of ['Chờ duyệt', 'N/A', 'Đang chờ khách', 'An', '(chưa duyệt)'.normalize('NFD'), 'An - 2026-02-30', '- 2026-12-01', 'An - 2026-12-01 (rút lại)']) {
+    const r = run(v)
+    assert.equal(r.code, 1, `${v}\n${r.out}`)
+  }
+  assert.match(run('Chờ duyệt').out, /<tên> - <YYYY-MM-DD>/, 'câu LỖI nói khuôn đúng')
+  for (const v of ['An - 2026-12-01', 'Nguyễn Văn An - 2026-12-01', 'Người duyệt mẫu - 2026-12-04', 'An – 2026-12-01']) {
+    const r = run(v)
+    assert.equal(r.code, 0, `${v}\n${r.out}`)
+  }
+})
+
+test('Phần đầu file: nhãn Người duyệt / Chạy kiểm / Quy trình / Hợp đồng đứng trước | quá một lần (đếm trên chữ thô) là LỖI, nêu số dòng', () => {
+  /* Chữ ký giấu ở chỗ script không biết là ẩn (khối HTML, chú thích nội dòng, alt ảnh…) thì một bộ hiển thị tự viết không
+     đọc lại được. Nhưng bảng do scan sinh luôn có dòng thật: đếm trên chữ thô thì bản giấu thành lần thứ hai - đỏ, dù
+     không biết lần nào bị giấu. */
+  const withReal = (extra, label = 'Người duyệt') =>
+    ['# Bảng', '', META(CONTRACT, [`| ${label} | (chưa duyệt) |`]), ...extra, '', HEAD, DONE_ROW, ...tail].join('\n')
+  for (const extra of [
+    ['<details>', '', SIG, '', '</details>'],
+    ['Ghi chú <!--', SIG, '-->'],
+    ['<!-- | Người duyệt | An - 2026-11-01 | -->'],
+    ['![ảnh', SIG, '](x.png)'],
+  ]) {
+    const r = runCliFull(writeTemp('dem.md', withReal(extra)))
+    assert.equal(r.code, 1, `${extra.join(' / ')}\n${r.out}`)
+    assert.match(r.out, /LỖI .*Người duyệt.* 2 lần .*dòng \d+, \d+/, `${extra.join(' / ')}\n${r.out}`)
+  }
+  /* Nhãn viết lạ vẫn được đếm: ký tự vô hình, thẻ HTML, thực thể HTML. */
+  for (const label of ['Người\u200Bduyệt', '<b>Người duyệt</b>', 'Ng&#432;ời duyệt']) {
+    const r = runCliFull(writeTemp('dem2.md', withReal(['<!--', SIG, '-->'], label)))
+    assert.equal(r.code, 1, `${label}\n${r.out}`)
+    assert.match(r.out, / 2 lần /, label)
+  }
+  const twoContracts = ['# Bảng', '', `<!-- | Hợp đồng | ${CONTRACT} | -->`, META(CONTRACT), HEAD, DONE_ROW, ...tail].join('\n')
+  const h = runCliFull(writeTemp('hd.md', twoContracts))
+  assert.equal(h.code, 1, h.out)
+  assert.match(h.out, /Hợp đồng.* 2 lần /)
+  /* Bảng mẫu, bảng scan sinh và bảng mẫu của benchmark không tự vấp luật này. */
+  const scanned = join(mkdtempSync(join(tmpdir(), 'scan-dem-')), 'parity.md')
+  execFileSync(process.execPath, [join(ROOT, 'scripts', 'scan-design.mjs'), join(ROOT, 'examples', 'expense-claim', 'design', 'expense-claim.html'), '--out', scanned, '--quiet'])
+  for (const f of [join(ROOT, 'templates', 'parity-table.md'), join(ROOT, 'benchmarks', 'maintenance', 'parity-lich-hen.md'), scanned]) {
+    assert.doesNotMatch(runCliFull(f).out, / lần ở phần đầu file/, f)
+  }
+})
+
+test('HỒI QUY O01: trích dẫn có tab sau dấu > vẫn là trích dẫn - bảng thông tin trong đó được đọc', () => {
+  /* CommonMark cho tab đứng thay dấu cách sau `>`. quoteStep chỉ bỏ một dấu cách, tab còn lại làm dòng trông như khối
+     code thụt lề - GitHub vẽ bảng có chữ ký, script không thấy (đỏ oan). */
+  const quoted = META(CONTRACT, ['| Người duyệt | An - 2026-12-01 |']).replace(/\n$/, '').split('\n').map((l) => `>\t${l}`)
+  const r = runCliFull(writeTemp('tab.md', ['# Bảng', '', ...quoted, '', HEAD, DONE_ROW, ...tail].join('\n')), '--require-review')
+  assert.equal(r.code, 0, r.out)
+})
+
+test('Chạy kiểm: các cách ghi một lần chạy hỏng / chưa chạy mà người viết hay dùng đều không phải chạy xanh', () => {
+  /* Lượt tấn công 2026-12-24 (nhóm vô tình): chữ hỏng ngoài danh sách, tỉ số viết khác, phủ định đứng sau chữ xanh, chữ
+     "chưa chạy" ở phần lệnh / phần tên, kết quả bị gạch ngang (đã rút). Danh sách vẫn là danh sách: chữ hỏng mới chưa có
+     ở đây thì vẫn lọt - dòng này là lời khai (known-issues). */
+  for (const v of [
+    'npm test · pass · exit code: 1 · An - 2026-12-01',
+    'npm test · xanh: không · An - 2026-12-01',
+    'npm test · ~~48/48 xanh~~ chạy lại: 3 bài tạch · An - 2026-12-01',
+    'npm test · ok (dự kiến, sẽ chạy khi có máy) · An - 2026-12-01',
+    'npm test · ✅ 45 pass · ❌ 3 · An - 2026-12-01',
+    'npm test · green? no - red, 3 tests · An - 2026-12-01',
+    'npm test · 48 passed; npm ERR! code ELIFECYCLE · An - 2026-12-01',
+    'npm test · 48/48 xanh (của commit cũ abc123, bản này chưa thử) · An - 2026-12-01',
+    'npm test · 45 passed, 3 panicked · An - 2026-12-01',
+    'npm test · 45 passed · 3 aborted · An - 2026-12-01',
+    'npm test · ~~12/12 xanh~~ · An - 2026-12-01',
+    'npm test · 3\u204412 xanh · An - 2026-12-01',
+    'npm test (chưa chạy - CI hỏng) · xanh · An - 2026-12-01',
+    'npm test · xanh · An (chưa chạy) - 2026-12-01',
+    'npm test · 3 trong 12 xanh · An - 2026-12-01',
+    'npm test · 12/12 xanh (lần trước); lần này 4 test vỡ · An - 2026-12-01',
+  ]) {
+    assert.notEqual(testRunProblem(v), null, v)
+  }
+  /* Vẫn là chạy xanh: không được đỏ oan vì các luật trên. */
+  for (const v of [
+    'npm test · 12/12 xanh · An - 2026-12-01',
+    'npm test · 48 passed, 2 skipped · An - 2026-12-01',
+    'node --test · pass 48, fail 0 · An - 2026-12-01',
+    'npm test · ✅ 48 pass · ❌ 0 · An - 2026-12-01',
+    'npm run e2e · 12/12 xanh, đã chạy lại sau khi sửa · An - 2026-12-01',
+  ]) {
+    assert.equal(testRunProblem(v), null, v)
+  }
+})
+
+/* ------------------------------------------------ mã truy vết, --quiet, ô hành vi (bài thi bug đề 9, 2026-12-24) */
+
+test('HỒI QUY: MỌI dấu @parity trên một dòng đều được đọc, không chỉ dấu đầu', async () => {
+  /* JSX hay viết hai chú thích trên một dòng. Bản cũ chỉ khớp dấu `@parity:` đầu: mã thứ hai không được quét, mã mồ
+     côi lọt, script in "khớp hai chiều" và thoát 0. */
+  const { parseTraceIds } = await import('../scripts/check-parity.mjs')
+  assert.deepEqual(parseTraceIds('<button /* @parity: M1 */ onClick={save /* @parity: M9, M10 */}>'), ['M1', 'M9', 'M10'])
+  const dir = codeDir({ 'src/Form.jsx': '<button /* @parity: M2 */ onClick={save /* @parity: M9 */}>Lưu</button>\n' })
+  const file = join(dir, 'parity-man.md')
+  writeFileSync(file, table([DONE_ROW], { info: [TEST_RUN] }))
+  const r = runCliFull(file, '--trace', join(dir, 'src'))
+  assert.equal(r.code, 1, r.out)
+  assert.match(r.out, /code mang mã M9 mà bảng không có dòng nào/)
+})
+
+/** Một dự án có nhiều màn: mỗi bảng một file, code chung một thư mục `src`. */
+function screens(tables, code) {
+  const dir = codeDir(code)
+  const files = Object.entries(tables).map(([name, rows]) => {
+    const f = join(dir, name)
+    writeFileSync(f, table(rows, { info: [TEST_RUN] }))
+    return f
+  })
+  return { dir, files }
+}
+const row = (id, status = 'DONE') => `| ${id} | x | | 1 | làm việc gì đó rõ ràng | ${status} |`
+
+test('--trace nhiều bảng: mã có ở HƠN MỘT bảng thì không được báo "khớp" - --trace-strict LỖI, không có cờ thì NHẮC, kèm cách sửa', () => {
+  /* Bài thi bug đề 9: mẫu CI chạy `parity-*.md --trace src --trace-strict`, scan đánh số M1.. lại từ đầu cho từng bảng.
+     Bản cũ so TỪNG bảng với MỌI mã trong src: mã M2 của màn B thành "mồ côi" ở bảng màn A (đỏ oan), và mã M1 của màn B
+     che dòng DONE M1 của màn A dù code màn A đã mất (xanh giả). */
+  const shared = screens(
+    { 'parity-a.md': [row('M1')], 'parity-b.md': [row('M1'), row('M2')] },
+    { 'src/b.js': '// @parity: M1\n// @parity: M2\n' } // code màn A đã mất
+  )
+  const strict = runCliFull(...shared.files, '--trace', join(shared.dir, 'src'), '--trace-strict')
+  assert.equal(strict.code, 1, strict.out)
+  assert.match(strict.out, /LỖI .*M1.* có ở hơn một bảng/, strict.out)
+  assert.match(strict.out, /--id-prefix/, 'câu báo phải chỉ cách sửa')
+  assert.doesNotMatch(strict.out, /khớp hai chiều/, 'mã dùng chung thì không được nói khớp')
+  assert.doesNotMatch(strict.out, /code mang mã M2 mà bảng không có/, 'M2 có ở bảng B - không phải mã mồ côi')
+  const loose = runCliFull(...shared.files, '--trace', join(shared.dir, 'src'))
+  assert.equal(loose.code, 0, loose.out)
+  assert.match(loose.out, /NHẮC .*M1.* có ở hơn một bảng/, loose.out)
+  assert.doesNotMatch(loose.out, /khớp hai chiều/)
+  /* Mã mồ côi thật (không bảng nào có) vẫn là LỖI khi chạy nhiều bảng. */
+  const orphan = screens({ 'parity-a.md': [row('A-1')], 'parity-b.md': [row('B-1')] }, { 'src/x.js': '// @parity: A-1\n// @parity: B-1\n// @parity: B-9\n' })
+  const o = runCliFull(...orphan.files, '--trace', join(orphan.dir, 'src'))
+  assert.equal(o.code, 1, o.out)
+  assert.match(o.out, /code mang mã B-9 mà bảng không có dòng nào/)
+})
+
+test('mẫu CI vẫn dùng được: nhiều bảng, mỗi màn một tiền tố mã, đúng lệnh templates/parity-gate.yml -> thoát 0, "khớp hai chiều"', () => {
+  const ok = screens(
+    { 'parity-don.md': [row('DON-1')], 'parity-ds.md': [row('DS-1'), row('DS-2')] },
+    { 'src/don.js': '// @parity: DON-1\n', 'src/ds.js': '// @parity: DS-1\n// @parity: DS-2\n' }
+  )
+  const r = runCliFull(...ok.files, '--trace', join(ok.dir, 'src'), '--trace-strict')
+  assert.equal(r.code, 0, r.out)
+  assert.equal(r.out.match(/khớp hai chiều/g)?.length, 2, r.out)
+  /* Mẫu phải nói điều kiện đó ra - nếu không, dự án nhiều màn bật bước này là đỏ ngay. */
+  assert.match(readFileSync(join(ROOT, 'templates', 'parity-gate.yml'), 'utf8'), /--id-prefix/)
+})
+
+test('--quiet: bảng đạt thì không in dòng thành công; NHẮC vẫn in và mang tên file; trợ giúp nói đúng điều đó', () => {
+  /* Bài thi bug đề 9 (5 lượt độc lập): trợ giúp hứa "chỉ in khi có lỗi", script in "Mã truy vết: khớp hai chiều" (dòng
+     THÀNH CÔNG) dưới --quiet; còn dòng NHẮC (cố ý in cả khi --quiet) đứng trơ trọi, không biết của bảng nào. */
+  const dir = codeDir({ 'src/a.js': '// @parity: M2\n' })
+  const clean = join(dir, 'parity-sach.md')
+  writeFileSync(clean, table([DONE_ROW], { info: [TEST_RUN] }))
+  const r = runCliFull(clean, '--quiet', '--trace', join(dir, 'src'))
+  assert.equal(r.code, 0, r.out)
+  assert.equal(r.out.trim(), '', `bảng đạt, không có NHẮC: --quiet không in gì\n${r.out}`)
+  const remind = join(dir, 'parity-nhac.md')
+  writeFileSync(remind, table([DONE_ROW]))
+  const n = runCliFull(remind, '--quiet')
+  assert.equal(n.code, 0, n.out)
+  assert.match(n.out, /parity-nhac\.md[\s\S]*NHẮC/, `dòng NHẮC dưới --quiet phải đi sau tên file\n${n.out}`)
+  const help = runCliFull('--help').out
+  assert.doesNotMatch(help, /chỉ in khi có lỗi/)
+  assert.match(help, /--quiet .*NHẮC/)
+})
+
+test('ô hành vi: chữ "x" trong một từ là chữ thật - chỉ dấu tick đứng riêng mới không tính', () => {
+  /* Bài thi bug đề 9: lớp ký tự bỏ đi có `x` kèm cờ /i, nên mọi chữ x/X mất - "Xuất" còn 3 ký tự, dòng DONE bị báo "chỉ
+     có một dấu gạch" (đỏ oan, câu báo sai sự thật). */
+  const issues = (b) => parseParity(table([`| M1 | Nút | | 1 | ${b} | DONE |`])).issues.filter((i) => /cột hành vi/.test(i.message))
+  for (const b of ['Xuất', 'xoay ngang', 'mở hộp Box']) assert.deepEqual(issues(b), [], b)
+  for (const b of ['x', 'X', '✓', '×', 'x x', '- x -']) assert.equal(issues(b).length, 1, b)
+})
+
+test('đối số có * mà shell không mở rộng (PowerShell, cmd) vẫn khớp file - lệnh `parity-*.md` của README chạy được', () => {
+  /* Vòng người ngoài v0.4: README và mẫu CI dặn `node scripts/check-parity.mjs parity-*.md`. PowerShell và cmd không
+     mở rộng `*` cho lệnh ngoài, script nhận nguyên chuỗi và báo "không đọc được: ENOENT" - người dùng Windows không
+     biết vì sao. runCliFull gọi không qua shell, nên `*` tới script nguyên như trên PowerShell. */
+  const dir = mkdtempSync(join(tmpdir(), 'glob-'))
+  writeFileSync(join(dir, 'parity-a.md'), table([DONE_ROW], { info: [TEST_RUN] }))
+  writeFileSync(join(dir, 'parity-b.md'), table([DONE_ROW, '| M3 | c | | 3 | việc thứ ba | TODO |'], { info: [TEST_RUN] }))
+  writeFileSync(join(dir, 'ghi-chu.md'), '# không phải bảng\n')
+  const r = runCliFull(join(dir, 'parity-*.md'))
+  assert.equal(r.code, 1, r.out)
+  assert.match(r.out, /parity-a\.md/)
+  assert.match(r.out, /parity-b\.md[\s\S]*còn 1 dòng TODO: M3/)
+  assert.doesNotMatch(r.out, /ghi-chu\.md|ENOENT/)
+  /* Mẫu không khớp file nào: vẫn đỏ (thoát 2), và nói đúng lý do. */
+  const none = runCliFull(join(dir, 'khong-co-*.md'))
+  assert.equal(none.code, 2, none.out)
+  assert.match(none.out, /không có file nào khớp/)
 })

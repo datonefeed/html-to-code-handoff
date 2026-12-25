@@ -14,13 +14,20 @@ khoản chi** có nhiều biến thể ở dưới.
 > **Làm trên một BẢN SAO.** Chép thư mục này ra chỗ khác rồi làm, đừng sửa tại chỗ: có một bài kiểm
 > của gói canh rằng ví dụ còn nguyên vi phạm cài sẵn (nếu không thì người sau không còn bài để làm).
 > Sửa tại chỗ thì `node --test "tests/*.test.mjs"` của gói sẽ đỏ.
+>
+> Đã chép ra chỗ khác thì đường dẫn tương đối tới script của gói không còn đúng. Đặt một lần biến `P` trỏ tới thư mục
+> repo plugin, mọi lệnh dưới đây đi qua nó:
+>
+> ```bash
+> P=/đường/dẫn/tới/html-to-code-handoff     # thư mục chứa scripts/ của plugin
+> ```
 
 ## Nhiệm vụ
 
 1. Sinh khung bảng đối chiếu:
 
    ```bash
-   node ../../scripts/scan-design.mjs design/expense-claim.html --out parity-expense-claim.md
+   node "$P/scripts/scan-design.mjs" design/expense-claim.html --out parity-expense-claim.md
    ```
 
 2. Điền bảng: với mỗi dòng, ghi **hành vi đúng phải là gì** (đọc từ `<script>`, không đọc từ
@@ -29,7 +36,7 @@ khoản chi** có nhiều biến thể ở dưới.
 3. Kiểm bảng:
 
    ```bash
-   node ../../scripts/check-parity.mjs parity-expense-claim.md
+   node "$P/scripts/check-parity.mjs" parity-expense-claim.md
    ```
 
 4. Sửa `code-before/expense-claim.js` cho khớp bản thiết kế, rồi chạy lại bước 3.

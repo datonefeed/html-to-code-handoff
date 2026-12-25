@@ -1,12 +1,66 @@
 # Đóng góp
 
+## Bắt đầu trong 5 phút
+
+```bash
+git clone https://github.com/datonefeed/html-to-code-handoff.git
+cd html-to-code-handoff
+npm test                                   # ~10 giây trên máy người bảo trì; chỉ cần Node 18+, không cài gì
+claude --plugin-dir .                      # mở một phiên Claude Code có nạp plugin từ thư mục này
+```
+
+Sửa skill hay hook rồi gõ `/reload-plugins` trong phiên đó để nạp lại, không cần mở phiên mới.
+
+### Cấu trúc
+
+```
+skills/        method · scan · convert · review   → bốn lệnh /html-to-code-handoff:…
+agents/        parity-auditor.md                   → vai chấm, chỉ đọc
+hooks/         parity-reminder.mjs (Stop) · design-link-hint.mjs (UserPromptSubmit)
+scripts/       scan-design · check-parity · design-source · read-doc · trio-hint
+references/    trang kỹ thuật theo nguồn thiết kế / theo pha
+templates/     khung bảng đối chiếu, DIFF
+examples/      bài tập có chỗ thiếu cài sẵn (KHÔNG "dọn" chúng)
+tests/         node --test - không cần mạng, không cần Claude
+```
+
+### Thêm một thứ mới
+
+- **Ví dụ bẫy mới** (hành vi hay bị sót): mở issue bằng form "Ví dụ bẫy mới" trước. Được nhận thì thêm một ca nhỏ
+  vào `examples/` - đáp án để riêng, không để cạnh bản thiết kế (xem `examples/expense-claim/SOLUTION.md`).
+- **Một dòng bộ dò mới** cho `scan-design`: thêm ca vào `tests/scan-design.test.mjs` trước, thấy đỏ, rồi mới sửa script.
+- **Một trang tham khảo**: thêm vào `references/` và trỏ tới từ skill liên quan (bài kiểm đòi mọi trang đều được trỏ).
+
+### Quy ước commit
+
+Conventional Commits: `feat(...)`, `fix(...)`, `docs(...)`, `test(...)`. Tiêu đề ≤ 100 ký tự, viết tiếng Anh; thân
+nói **vì sao**, kèm lần bài kiểm đỏ trước khi sửa nếu có.
+
+### Quy trình review
+
+0. Trước khi gửi: `npm test` VÀ `claude plugin validate . --profile directory` (cả hai phải qua). Sửa hành vi
+   thì ghi một dòng vào mục `[Unreleased]` của `CHANGELOG.md` (tạo tiểu mục `### Sửa` / `### Thêm` nếu chưa có), và
+   gỡ dòng tương ứng trong `docs/known-issues.md` nếu việc bạn làm trỏ tới nó.
+1. Mở PR vào `main`. CI phải xanh (Linux + Windows × Node 18/20/22, cùng `plugin validate`) - chờ CI chạy XONG.
+2. Thay đổi hành vi phải có bài kiểm, và bài kiểm phải đỏ được: dán lần đỏ vào mô tả PR.
+3. Không thêm phụ thuộc; không đổi hợp đồng file trong `docs/interop.md` mà không nâng version.
+4. Người bảo trì (`.github/CODEOWNERS`) review. Câu hỏi hướng làm thì mở ở Discussions trước.
+
+Việc có sẵn cho người mới: `docs/issues-draft.md` (nhãn ở `docs/labels.md`).
+
 ## Trước khi gửi thay đổi
 
 ```bash
-node --test "tests/*.test.mjs"
+npm test                                   # = node --test "tests/*.test.mjs"
+claude plugin validate . --profile directory
 ```
 
-Phải xanh hết. Bài kiểm chạy bằng Node có sẵn, không cài gì.
+Cả hai phải qua - đây là MỘT danh sách, giống bước 0 của "Quy trình review" ở trên.
+
+- **CHANGELOG:** thêm một dòng vào `## [Unreleased]`, dưới tiểu mục đúng loại (`### Sửa` cho sửa lỗi, `### Thêm` cho
+  tính năng); chưa có tiểu mục đó thì tạo nó ngay dưới `## [Unreleased]`.
+- **known-issues:** việc bạn làm gỡ một dòng `Kn` thì tìm mọi chỗ khác còn nhắc `Kn` (`git grep -n "Kn"`) và sửa theo.
+- **Việc nháp:** KHÔNG sửa `docs/issues-draft.md` - người bảo trì gỡ mục đó khi gộp.
 
 ## Ba luật của repo này
 
@@ -49,13 +103,6 @@ Từ 0.2.0 repo này là một **plugin Claude Code**. Ba luật riêng cho ph�
 
 3. **Hook không bao giờ được chặn.** Không `process.exit(2)`, ở bất kỳ đâu, kể cả nhánh lỗi. Hook
    chạy bằng quyền của người dùng, trong dự án của họ, trên sự kiện họ không gọi. Có bài kiểm canh.
-
-## Trước khi gửi
-
-```bash
-node --test "tests/*.test.mjs"
-claude plugin validate . --profile directory
-```
 
 ## Một chỗ chưa canh được, nói thẳng
 

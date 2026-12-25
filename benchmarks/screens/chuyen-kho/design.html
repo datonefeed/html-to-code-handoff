@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Phiếu chuyển kho</title>
+<style>
+  body { font: 14px/1.5 system-ui, sans-serif; margin: 24px; color: #1d2330; }
+  .grid { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr auto; gap: 6px 10px; max-width: 820px; }
+  .err { color: #b42318; font-size: 12px; } .note { color: #8a5a00; }
+  .design-notes { margin-top: 24px; max-width: 820px; font-size: 13px; color: #4b5563; border-top: 1px dashed #c9ced8; }
+</style>
+</head>
+<body>
+<h2>Phiếu chuyển kho</h2>
+<label>Kho nguồn <select id="src"><option>Kho A</option><option>Kho B</option></select></label>
+<label>Kho nhận <select id="dst"><option>Kho B</option><option>Kho A</option></select></label>
+<p class="err" id="form-error" hidden></p>
+
+<div class="grid" id="lines">
+  <strong>Mặt hàng</strong><strong>Tồn</strong><strong>Số lượng</strong><strong>Khối lượng</strong><span></span>
+  <span>Thùng nhựa 60L</span><span>40</span><input value="10"><span>32,50 kg</span><button data-action="remove">Xoá</button>
+</div>
+<label>Thêm mặt hàng <select id="item-picker"><option>Thùng nhựa 60L</option><option>Pallet nhựa 1200</option></select></label>
+
+<p>Tổng khối lượng: <strong id="total">32,50 kg</strong></p>
+<p class="note" id="overload" hidden>Vượt tải một chuyến xe (1.000 kg) - cần tách chuyến.</p>
+<button data-action="submit" id="submit">Lập phiếu</button>
+
+<aside class="design-notes">
+  <h3>Ghi chú của người thiết kế</h3>
+  <ul>
+    <li>Cột "Tồn" căn phải, đơn vị là cái.</li>
+    <li>Ô số lượng nhận số kiểu gõ Việt Nam: "1.000" là một nghìn, "2,5" là hai phẩy năm.</li>
+    <li>Ô "Thêm mặt hàng" chỉ liệt kê mặt hàng còn tồn (lớn hơn 0) ở kho nguồn đang chọn.</li>
+    <li>Nút "Lập phiếu" ở góc phải dưới, cố định khi cuộn.</li>
+  </ul>
+</aside>
+
+<script>
+const TRUCK_LIMIT_KG = 1000
+const props = {
+  stock: { A: { TN60: 40, PA12: 300, TH05: 0 }, B: { TN60: 5, PA12: 12, TH05: 80 } },
+  items: { TN60: { name: 'Thùng nhựa 60L', unitKg: 3.25 }, PA12: { name: 'Pallet nhựa 1200', unitKg: 12.333 },
+           TH05: { name: 'Thùng hở 5L', unitKg: 0.4 } },
+}
+const state = { src: 'A', dst: 'B', lines: [ { itemId: 'TN60', qty: 10 } ] }
+
+function lineError(l) {
+  if (!(l.qty > 0)) return 'Số lượng phải lớn hơn 0'
+  const have = props.stock[state.src][l.itemId] ?? 0
+  if (l.qty > have) return 'Vượt tồn (còn ' + have + ')'
+  return ''
+}
+function formError() {
+  if (state.src === state.dst) return 'Kho nhận phải khác kho nguồn'
+  if (state.lines.length === 0) return 'Chưa có dòng nào'
+  return ''
+}
+function totalKg() { return state.lines.reduce((s, l) => s + l.qty * props.items[l.itemId].unitKg, 0) }
+
+function onChangeSource(wh) {
+  if (wh === state.src) return
+  if (state.lines.length > 0 &&
+      !confirm('Đổi kho nguồn sẽ xoá các dòng đã chọn. Tiếp tục?')) { render(); return }
+  state.src = wh
+  state.lines = []
+  render()
+}
+function onChangeDest(wh) { state.dst = wh; render() }
+function onAddItem(itemId) {
+  if (state.lines.some((l) => l.itemId === itemId)) return
+  state.lines.push({ itemId, qty: 1 })
+  render()
+}
+function onQty(i, text) { state.lines[i].qty = Number(text); render() }
+
+function canSubmit() { return !formError() && state.lines.every((l) => !lineError(l)) }
+
+function onSubmit() {
+  if (!canSubmit()) return
+  console.log('Đã lập phiếu chuyển ' + state.lines.length + ' dòng')
+}
+
+function render() {
+  const kg = totalKg()
+  document.getElementById('total').textContent = kg.toFixed(2).replace('.', ',') + ' kg'
+  document.getElementById('overload').hidden = !(kg > TRUCK_LIMIT_KG)
+  document.getElementById('form-error').textContent = formError()
+  document.getElementById('submit').disabled = !canSubmit()
+}
+render()
+</script>
+</body>
+</html>

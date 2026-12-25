@@ -65,6 +65,14 @@ jobs:
       # Mã truy vết: chỉ bật khi dự án đã quyết gắn `// @parity: <ID>` cho các dòng DONE.
       # Chưa gắn thì bỏ comment ở bước này đi, đừng bật - nó sẽ nhắc liên tục về việc bạn chưa làm.
       #
+      # NHIỀU MÀN: mọi bảng so với cùng thư mục `src`, nên mã phải KHÁC NHAU giữa các bảng. `scan-design`
+      # đánh số M1, M2… lại từ đầu cho từng bảng - sinh mỗi bảng với tiền tố riêng, bằng script nằm trong
+      # REPO PLUGIN (không chép riêng nó vào kho này: nó cần các script khác của plugin đứng cạnh):
+      #   node /đường/dẫn/tới/html-to-code-handoff/scripts/scan-design.mjs don.html --id-prefix DON-
+      # Bảng đã điền rồi thì đổi mã bằng tay (trong bảng và trong code), đừng sinh lại. Hoặc chạy mỗi màn một
+      # bước với --trace trỏ vào thư mục code của màn đó. Mã có ở hai bảng thì --trace-strict ĐỎ: không biết
+      # đoạn code mang mã đó thuộc màn nào, nên công cụ không nói "khớp".
+      #
       # - name: Mã truy vết khớp hai chiều
       #   run: node scripts/check-parity.mjs parity-*.md --trace src --trace-strict
 
