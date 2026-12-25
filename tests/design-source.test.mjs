@@ -376,6 +376,117 @@ test('sources.json lồng HAI cấp trong nguồn cũng bị từ chối', () =>
   rmSync(f.dir, { recursive: true, force: true })
 })
 
+/*
+ * v0.4.1 - khóa chia sẻ. Link dán từ nút chia sẻ có dạng `<link>?sk=<khóa>#<trang>`, và link CÓ KHÓA thì
+ * người ngoài tổ chức cũng mở được. v0.4.0 ghi nguyên link đó vào `design/sources.json` - file hay bị
+ * commit. Khóa trong bài kiểm cũng dựng lúc chạy, không có khóa thật nào trong repo.
+ */
+const keyed = (base) => {
+  const sk = `k${randomUUID().replaceAll('-', '')}`
+  return { sk, url: `${base}?sk=${sk}#page-2` }
+}
+
+/** Dựng một sổ y như v0.4.0 để lại: chép file bằng import với nhãn trơn, rồi thay `source` của mục đó. */
+function legacyBook(f, sources) {
+  assert.equal(runImport({ from: f.from, to: f.to, source: 'tam', expect: f.expect, force: false }).code, 0)
+  const p = join(f.to, SOURCES_FILE)
+  const entry = JSON.parse(readFileSync(p, 'utf8')).sources[0]
+  writeFileSync(p, JSON.stringify({ v: 1, sources: sources.map((s) => ({ ...entry, source: s })) }, null, 2), 'utf8')
+  return p
+}
+
+test('import: bỏ phần ?… và #… của link thiết kế trước khi ghi sổ và trước khi in ra', () => {
+  const f = fixture()
+  const base = link(true)
+  const { sk, url } = keyed(base)
+  const r = runImport({ from: f.from, to: f.to, source: url, expect: f.expect, force: false })
+  assert.equal(r.code, 0, r.lines.join('\n'))
+  const raw = readFileSync(join(f.to, SOURCES_FILE), 'utf8')
+  assert.equal(JSON.parse(raw).sources[0].source, base, 'sổ phải ghi link đã bỏ ?… và #…')
+  for (const bad of [sk, 'sk=', '#page']) assert.ok(!raw.includes(bad), `sổ còn "${bad}"`)
+  assert.ok(!r.lines.join('\n').includes(sk), 'màn hình còn khóa')
+  // Qua CLI: cả stdout lẫn stderr, và cả nhánh lỗi (thiếu file nguồn báo trong --expect).
+  const g = fixture()
+  const run = (...a) => spawnSync(process.execPath, [SCRIPT, 'import', '--from', 'saved', '--source', url, ...a], { cwd: g.dir, encoding: 'utf8' })
+  const ok = run()
+  assert.equal(ok.status, 0, ok.stderr)
+  assert.ok(!(ok.stdout + ok.stderr).includes(sk), 'CLI in ra khóa')
+  assert.ok(!readFileSync(join(g.to, SOURCES_FILE), 'utf8').includes(sk), 'CLI ghi khóa vào sổ')
+  const bad = run('--expect', `project/Z.html=${'a'.repeat(64)}`)
+  assert.equal(bad.status, 1)
+  assert.ok(!(bad.stdout + bad.stderr).includes(sk), 'nhánh lỗi in ra khóa')
+  rmSync(f.dir, { recursive: true, force: true })
+  rmSync(g.dir, { recursive: true, force: true })
+})
+
+test('nguồn KHÔNG phải link claude.ai (nhãn, tên file) giữ nguyên, kể cả khi có ? hoặc #', () => {
+  // Ở nhãn và tên file, phần sau ? / # là một phần của tên - cắt đi là gộp nhầm hai nguồn khác nhau.
+  for (const s of ['ban-xuat#2.zip', 'thiet-ke?v=2']) {
+    const f = fixture()
+    assert.equal(runImport({ from: f.from, to: f.to, source: s, expect: f.expect, force: false }).code, 0)
+    assert.equal(JSON.parse(readFileSync(join(f.to, SOURCES_FILE), 'utf8')).sources[0].source, s)
+    rmSync(f.dir, { recursive: true, force: true })
+  }
+})
+
+test('câu NHẮC về link nói đúng: link có khóa chia sẻ thì người ngoài tổ chức cũng mở được', () => {
+  // v0.4.0 nói "link chỉ người cùng tổ chức được chia sẻ mới mở được" - sai với link có khóa.
+  const f = fixture()
+  const out = runImport({ from: f.from, to: f.to, source: keyed(link()).url, expect: f.expect, force: false }).lines.join('\n')
+  assert.match(out, /link có khóa chia sẻ thì người ngoài tổ chức cũng mở được/i)
+  assert.match(out, /đã bỏ phần \?… và #…/)
+  assert.doesNotMatch(out, /chỉ người cùng tổ chức/)
+  rmSync(f.dir, { recursive: true, force: true })
+})
+
+test('verify: sổ cũ còn khóa trong link → NHẮC và chỉ cách gỡ, không in lại khóa; sổ sạch thì không nhắc', () => {
+  const f = fixture()
+  const base = link()
+  const { sk, url } = keyed(base)
+  const book = legacyBook(f, [url, 'nguon-khac'])
+  const v = runVerify({ to: f.to })
+  assert.equal(v.code, 0, 'file chưa đổi - khóa trong sổ là chuyện riêng, không làm đỏ phép đối chiếu file')
+  const text = v.lines.join('\n')
+  assert.match(text, /NHẮC: sổ nguồn còn 1 link có phần \?… \/ #…/)
+  assert.match(text, /người ngoài tổ chức cũng mở được/)
+  assert.ok(text.includes(base), 'phải chỉ ra mục nào (bằng link đã bỏ khóa)')
+  assert.match(text, /chạy lại import cho thiết kế đó/)
+  assert.match(text, /xoá từ dấu \? \(hoặc #\) tới hết link/)
+  assert.match(text, /đổi khóa chia sẻ/)
+  assert.ok(!text.includes(sk), 'verify in lại khóa')
+  // File đã đổi (verify đỏ) thì vẫn phải nhắc.
+  writeFileSync(join(f.to, 'project', 'A.html'), 'khác\n', 'utf8')
+  const red = runVerify({ to: f.to })
+  assert.equal(red.code, 1)
+  assert.match(red.lines.join('\n'), /sổ nguồn còn 1 link có phần/)
+  // Sổ sạch: không nhắc oan.
+  writeFileSync(book, readFileSync(book, 'utf8').replace(url, base), 'utf8')
+  writeFileSync(join(f.to, 'project', 'A.html'), f.files['project/A.html'], 'utf8')
+  const clean = runVerify({ to: f.to })
+  assert.equal(clean.code, 0)
+  assert.doesNotMatch(clean.lines.join('\n'), /khóa chia sẻ/)
+  rmSync(f.dir, { recursive: true, force: true })
+})
+
+test('import lại cùng thiết kế khi sổ cũ còn khóa → thay đúng mục đó, không tạo mục trùng, sổ hết khóa', () => {
+  const f = fixture()
+  const base = link(true)
+  const a = keyed(base)
+  const b = keyed(base)
+  // v0.4.0 so nguyên chuỗi: cùng thiết kế, hai khóa khác nhau đã thành HAI mục.
+  const book = legacyBook(f, [a.url, b.url, 'nguon-khac'])
+  const r = runImport({ from: f.from, to: f.to, source: keyed(base).url, expect: f.expect, force: false })
+  assert.equal(r.code, 0, r.lines.join('\n'))
+  const raw = readFileSync(book, 'utf8')
+  assert.deepEqual(JSON.parse(raw).sources.map((s) => s.source), ['nguon-khac', base])
+  assert.ok(!raw.includes('sk='), 'sổ còn khóa')
+  // Thiết kế KHÁC (id khác) là nguồn khác: thêm mục, không gộp nhầm.
+  const other = link(true)
+  runImport({ from: f.from, to: f.to, source: keyed(other).url, expect: f.expect, force: false })
+  assert.deepEqual(JSON.parse(readFileSync(book, 'utf8')).sources.map((s) => s.source), ['nguon-khac', base, other])
+  rmSync(f.dir, { recursive: true, force: true })
+})
+
 /* Luật "không link artifact có id trong repo" nằm ở bộ kiểm dùng chung (tests/lib/skill-suite.mjs). */
 
 /*

@@ -20,6 +20,8 @@
  *    `verify` cho biết file nào đã đổi / mất so với lúc tải.
  * 5. Thư mục tạm của công cụ nằm ngoài thư mục làm việc: chép bằng lệnh `cp` thường bị chặn khi
  *    chạy không tương tác (đã đo). Một lệnh `node` của plugin thì skill miễn hỏi được.
+ * 6. **Khóa chia sẻ không vào sổ** (v0.4.1). Link claude.ai bị bỏ phần `?…` / `#…` trước khi ghi và
+ *    trước khi in; `verify` nhắc khi sổ cũ còn khóa.
  *
  * Mã thoát: 0 đạt · 1 kiểm không đạt / lỗi dữ liệu · 2 sai đối số. `--exit-zero` luôn thoát 0
  * (in thông báo ra stdout) - dùng khi script được gọi từ thân skill.
@@ -40,6 +42,25 @@ export const SOURCES_VERSION = 1
  */
 export function isArtifactLink(s) {
   return typeof s === 'string' && /^https?:\/\/claude\.ai\/(?:code\/)?artifact\/[A-Za-z0-9_-]+/.test(s.trim())
+}
+
+/*
+ * Link của claude.ai (mọi dạng: xem, bàn giao, công khai) giữ định danh ở PHẦN ĐƯỜNG DẪN. Phần `?…` và `#…`
+ * là khóa chia sẻ (`sk=`) và vị trí trang - mà link CÓ KHÓA thì người ngoài tổ chức cũng mở được. v0.4.0 ghi
+ * nguyên link vào `sources.json`, file hay bị commit. Nguồn khác (nhãn, tên file, link dịch vụ khác) giữ
+ * nguyên: ở đó phần sau `?` / `#` có thể chính là định danh, cắt đi là gộp nhầm hai nguồn.
+ */
+const CLAUDE_LINK = /^https?:\/\/(?:[A-Za-z0-9-]+\.)*claude\.ai(?:[/?#]|$)/i
+
+/** Nguồn sẽ ghi vào sổ và in ra: link claude.ai thì bỏ từ `?` hoặc `#` tới hết; nguồn khác trả nguyên. */
+export function cleanSource(s) {
+  if (typeof s !== 'string' || !CLAUDE_LINK.test(s.trim())) return s
+  return s.trim().replace(/[?#][\s\S]*$/, '')
+}
+
+/** Nguồn (thường là trong sổ cũ) còn phần `?…` / `#…` mà `cleanSource` sẽ bỏ. */
+export function hasLinkSecret(s) {
+  return typeof s === 'string' && cleanSource(s) !== s.trim()
 }
 
 /** Đọc sổ nguồn: bỏ BOM (Notepad, PowerShell 5.1 ghi kèm) rồi mới parse - ba chỗ đọc dùng chung một cách. */
@@ -117,8 +138,10 @@ const HELP = `design-source.mjs - đưa file thiết kế đã tải về vào d
       Chép NGUYÊN BYTE mọi file trong <thư-mục> vào <to>/ (giữ đường dẫn tương đối), rồi ghi
       <to>/sources.json. --expect (lặp lại được): mã băm mà nguồn báo cho từng file - lệch một file
       là không chép gì. File đích đã có mà khác nội dung: từ chối cả lượt, trừ khi --force.
+      --source là link claude.ai thì phần ?… và #… (khóa chia sẻ sk=) bị bỏ trước khi ghi và in.
   verify
       So file trong <to>/ với mã băm ghi ở <to>/sources.json: file nào đã đổi, file nào mất.
+      Nhắc khi sổ còn link kèm khóa chia sẻ (sổ ghi bởi bản 0.4.0), và chỉ cách gỡ.
 
   --exit-zero   luôn thoát 0, in mọi thông báo ra stdout (dùng trong thân skill)
 
@@ -126,9 +149,12 @@ Mã thoát: 0 đạt · 1 kiểm không đạt · 2 sai đối số.`
 
 /* ------------------------------------------------------------------ import */
 
-export function runImport({ from, to, source, expect, force }) {
+export function runImport({ from, to, source: rawSource, expect, force }) {
   const lines = []
-  if (!from || !source) return { code: 2, lines: ['import cần --from <thư-mục> và --source <link-hoặc-nhãn>.'] }
+  if (!from || !rawSource) return { code: 2, lines: ['import cần --from <thư-mục> và --source <link-hoặc-nhãn>.'] }
+  // Bỏ khóa NGAY ĐẦU: từ đây trở xuống không chỗ nào - sổ, dòng in, nhánh lỗi - thấy được link gốc.
+  const source = cleanSource(rawSource)
+  const stripped = hasLinkSecret(rawSource)
   if (!existsSync(from) || !statSync(from).isDirectory()) {
     return { code: 1, lines: [`Không thấy thư mục nguồn: ${from}`] }
   }
@@ -225,7 +251,11 @@ export function runImport({ from, to, source, expect, force }) {
     files: files.map((f) => ({ path: f, sha256: hashes.get(f), bytes: statSync(join(from, f)).size, verified: expected.has(f) })),
   }
   book.v = SOURCES_VERSION
-  book.sources = [...book.sources.filter((s) => s.source !== source), entry]
+  /*
+   * So nguồn ở dạng đã bỏ khóa: sổ v0.4.0 ghi link KÈM khóa, nên cùng một thiết kế (kể cả dán với khóa khác
+   * nhau) là cùng một nguồn - thay mọi mục cũ của nó, không thêm mục trùng.
+   */
+  book.sources = [...book.sources.filter((s) => cleanSource(s?.source) !== source), entry]
   writeFileSync(sourcesPath, JSON.stringify(book, null, 2) + '\n', 'utf8')
 
   lines.push(`Đã đưa ${files.length} file vào ${to}/ (chép ${copied}, đã có y hệt ${same}). Sổ nguồn: ${sourcesPath.split(sep).join('/')}`)
@@ -239,9 +269,12 @@ export function runImport({ from, to, source, expect, force }) {
     lines.push(`  (sổ ghi "verified": false cho các file đó): ${extra.join(', ')}`)
     lines.push('  Kiểm lại có lấy nhầm thư mục không, hoặc thêm --expect cho chúng.')
   }
-  if (isArtifactLink(source)) {
-    lines.push(`NHẮC: ${SOURCES_FILE} ghi link thiết kế. Link chỉ người cùng tổ chức được chia sẻ mới mở được,`)
-    lines.push('  nhưng repo công khai thì ai cũng ĐỌC được link - cân nhắc đưa file này vào .gitignore.')
+  if (CLAUDE_LINK.test(source)) {
+    if (stripped) lines.push(`NHẮC: đã bỏ phần ?… và #… của link trước khi ghi ${SOURCES_FILE} - khóa chia sẻ (sk=) nằm ở đó.`)
+    else lines.push(`NHẮC: ${SOURCES_FILE} ghi link thiết kế.`)
+    lines.push('  Link có khóa chia sẻ thì người ngoài tổ chức cũng mở được - đừng dán link có khóa vào repo, issue,')
+    lines.push('  commit hay ảnh chụp. Link không khóa vẫn trỏ tới thiết kế của bạn: repo công khai thì cân nhắc')
+    lines.push(`  đưa ${SOURCES_FILE} vào .gitignore.`)
   }
   const screens = files.filter((f) => /\.html?$/i.test(f))
   if (screens.length > 0) {
@@ -265,6 +298,23 @@ export function runVerify({ to }) {
   } catch (err) {
     return { code: 1, lines: [`${sourcesPath} hỏng: ${err.message}`] }
   }
+  /*
+   * Sổ do v0.4.0 ghi còn nguyên link kèm khóa. NHẮC ở MỌI nhánh (khớp hay không khớp file), chỉ ra mục bằng
+   * link đã bỏ khóa - không in lại khóa. Không tự sửa sổ: verify chỉ đọc.
+   */
+  const keyed = book.sources.filter((s) => hasLinkSecret(s?.source))
+  const keyLines =
+    keyed.length === 0
+      ? []
+      : [
+          `NHẮC: sổ nguồn còn ${keyed.length} link có phần ?… / #… - chỗ đó có thể là khóa chia sẻ (sk=), mà link có`,
+          '  khóa chia sẻ thì người ngoài tổ chức cũng mở được:',
+          ...keyed.map((s) => `  ${cleanSource(s.source)} (phần ?… / #… không in ra)`),
+          '  Gỡ: chạy lại import cho thiết kế đó (bản này tự bỏ phần ?… / #… và thay đúng mục cũ, không tạo mục',
+          `  trùng), hoặc mở ${sourcesPath.split(sep).join('/')} và xoá từ dấu ? (hoặc #) tới hết link trong "source".`,
+          '  Đã commit file này lên git thì đổi khóa chia sẻ của thiết kế: xoá file hay sửa commit sau không xoá',
+          '  được lịch sử git.',
+        ]
   const problems = []
   let total = 0
   for (const s of book.sources) {
@@ -280,7 +330,7 @@ export function runVerify({ to }) {
       else if (sha256(readFileSync(p)) !== f.sha256) problems.push(`  đã đổi so với lúc tải: ${rel}`)
     }
   }
-  if (total === 0) return { code: 1, lines: [`${sourcesPath} không ghi file nào - không có gì để đối chiếu.`] }
+  if (total === 0) return { code: 1, lines: [`${sourcesPath} không ghi file nào - không có gì để đối chiếu.`, ...keyLines] }
   if (problems.length > 0) {
     return {
       code: 1,
@@ -288,6 +338,7 @@ export function runVerify({ to }) {
         `${problems.length}/${total} file không khớp sổ nguồn:`,
         ...problems,
         'Đổi là có chủ ý (đã tải bản thiết kế mới) thì chạy lại import cho nguồn đó.',
+        ...keyLines,
       ],
     }
   }
@@ -301,6 +352,7 @@ export function runVerify({ to }) {
         ? [`NHẮC: ${unverified.length}/${total} file lúc tải CHƯA đối chiếu mã băm với nguồn ("verified": false) - "khớp"`,
            '  chỉ nói file chưa đổi từ lúc tải, KHÔNG nói file đúng với thiết kế gốc.']
         : []),
+      ...keyLines,
     ],
   }
 }

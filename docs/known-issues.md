@@ -123,6 +123,16 @@ lỗi nặng cùng đợt đã sửa - xem CHANGELOG.
 
 K32-K39 tìm ra trong vòng "người ngoài" trước v0.4.0 (2026-12-25).
 
+- **K40 (nhẹ, tài liệu dùng chung).** `docs/roadmap.md` (mục nguồn link) và chú thích của bài kiểm "không link artifact"
+  trong `tests/lib/skill-suite.mjs` còn câu "link chỉ mở được bởi người cùng tổ chức đã được chia sẻ" - sai với link có
+  khóa chia sẻ. Hai file này giống hệt ở cả ba repo của bộ, phải sửa đồng bộ cả ba trong một lượt; bản vá 0.4.1 chỉ sửa
+  `html-to-code-handoff` nên để lượt sau. Kết luận của cả hai chỗ (không link artifact nào trong repo) vẫn đúng.
+- **K41 (vừa, `design-source.mjs`).** Chỉ link `claude.ai` được bỏ phần `?…` / `#…`. Link của dịch vụ khác truyền vào
+  `--source` ghi nguyên văn - link có chữ ký hay khóa trong phần `?…` sẽ vào sổ. *Cách tránh:* với nguồn khác, truyền một
+  nhãn (tên bản xuất, ngày) thay cho link.
+
+K40-K41 ghi lúc vá 0.4.1 (2026-12-25).
+
 K15-K18 tìm ra ở lượt kiểm độc lập của bản nhận link thiết kế; hai lỗi nặng cùng lượt (sổ ghi "đã đối
 chiếu" cho cả nguồn khi `--expect` chỉ phủ một phần; `SOURCES.JSON` khác hoa / thường chép đè sổ nguồn)
 đã sửa trước khi gộp.

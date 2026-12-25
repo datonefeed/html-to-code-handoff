@@ -2,6 +2,28 @@
 
 Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/), đánh số theo [SemVer](https://semver.org/lang/vi/).
 
+## [Unreleased]
+
+### Bảo mật
+
+- **Khóa chia sẻ không còn vào `design/sources.json`.** 0.4.0 ghi nguyên link thiết kế được dán vào, kể cả phần
+  `?sk=…` (khóa chia sẻ) và `#…` - mà link có khóa chia sẻ thì người ngoài tổ chức cũng mở được. `design-source.mjs
+  import` nay bỏ phần từ `?` hoặc `#` của link `claude.ai` trước khi ghi sổ và trước khi in ra màn hình. Nhãn, tên file
+  và link của dịch vụ khác giữ nguyên: ở đó phần sau `?` có thể chính là định danh.
+- **Bạn đã commit `design/sources.json` có `sk=`: đổi khóa chia sẻ của thiết kế đó.** Xoá file, sửa file hay viết lại
+  các commit sau đó đều không xoá được khóa khỏi lịch sử git - và khỏi các bản clone, fork đã có.
+
+### Sửa
+
+- `verify` NHẮC khi sổ còn link có phần `?…` / `#…` (sổ do 0.4.0 ghi) và chỉ cách gỡ: chạy lại `import` cho thiết kế
+  đó, hoặc xoá tay từ dấu `?` (hoặc `#`) tới hết link trong `"source"`. Mục được chỉ ra bằng link đã bỏ khóa, không in
+  lại khóa. Nhắc cả khi file khớp lẫn khi lệch; mã thoát không đổi; `verify` vẫn chỉ đọc, không tự sửa sổ.
+- `import` lại cùng thiết kế so nguồn ở dạng đã bỏ khóa: mọi mục cũ của thiết kế đó - kể cả nhiều mục do 0.4.0 tạo khi
+  dán cùng link với khóa khác nhau - được thay bằng MỘT mục sạch, không tạo mục trùng. Thiết kế khác id vẫn là nguồn khác.
+- Câu NHẮC về link nói đúng: link có khóa chia sẻ thì người ngoài tổ chức cũng mở được (0.4.0 nói "link chỉ người cùng
+  tổ chức được chia sẻ mới mở được"). Sửa cùng câu ở README, skill `scan`, `references/source-claude-design.md` và
+  kịch bản demo.
+
 ## [0.4.0] - 2026-12-25
 
 ### Đổi

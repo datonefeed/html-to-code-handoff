@@ -51,8 +51,10 @@ lời giống hệt nhau cho id sai, người đọc khác tổ chức với ng�
 Nói với người dùng đúng ba khả năng đó, và đường thay thế: **tải file gốc của thiết kế** (nút tải
 file gốc / xuất dự án) vào thư mục dự án, rồi chạy lại skill này với file `.html` của từng màn.
 
-**Đừng chép link vào bảng đối chiếu hay vào code.** Link chỉ nằm trong `design/sources.json`; repo
-công khai thì cân nhắc đưa file đó vào `.gitignore` (script nhắc khi gặp link).
+**Đừng chép link vào bảng đối chiếu hay vào code.** Link chỉ nằm trong `design/sources.json`, và script
+đã bỏ phần `?…` / `#…` trước khi ghi: link có khóa chia sẻ (`sk=`) thì người ngoài tổ chức cũng mở được,
+nên **đừng nhắc lại link gốc có khóa** trong câu trả lời, commit hay issue. Repo công khai thì cân nhắc đưa
+`sources.json` vào `.gitignore` (script nhắc khi gặp link).
 
 ---
 

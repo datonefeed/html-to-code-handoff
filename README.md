@@ -244,8 +244,10 @@ The **file** is the interface. Any tool that exports HTML with behaviour in a `<
 today with no integration. From Claude, export the project as a `.zip` (*Share → Project HTML →
 Project archive*) and unzip it into `design/` — that works everywhere, including CI. This package
 does not depend on any design tool's MCP server, and nothing in it calls the network. Never commit
-a `claude.ai` artifact link to a public repo: it only opens for members of the organization it was
-shared with.
+a `claude.ai` artifact link to a public repo: a link carrying a share key (`?sk=…`) opens for people
+outside your organization too. `design-source.mjs import` drops everything from `?` or `#` before it
+writes `design/sources.json`; if a keyed link was ever committed, change the share key - deleting the
+file does not remove it from git history.
 
 **Two ways in - one guaranteed, one experimental.**
 
