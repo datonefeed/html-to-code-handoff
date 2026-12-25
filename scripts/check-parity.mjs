@@ -18,8 +18,8 @@
  * (không mở được, sai hợp đồng, không có bảng nào). Nhiều file thì lấy mã nặng nhất.
  */
 
-import { readFileSync, readdirSync } from 'node:fs'
-import { join, extname, basename } from 'node:path'
+import { readFileSync, readdirSync, existsSync } from 'node:fs'
+import { join, extname, basename, dirname } from 'node:path'
 
 /*
  * `--exit-zero` phải được tôn trọng KỂ CẢ ở nhánh lỗi đối số.
@@ -1359,6 +1359,35 @@ function report(file, result, { allowTodo, allowMissing, quiet, trace, traceStri
   return ok ? 0 : 1
 }
 
+/**
+ * Đối số có `*` / `?` mà không phải tên một file có thật: tự mở rộng trong thư mục của nó. README và mẫu CI dặn
+ * `check-parity.mjs parity-*.md`; bash mở rộng giùm, còn PowerShell và cmd đưa nguyên chuỗi `parity-*.md` vào, và bản
+ * trước báo "không đọc được: ENOENT" - người dùng Windows không biết vì sao (vòng người ngoài v0.4). Không khớp file nào
+ * thì vẫn là lỗi, và nói đúng lý do. Trả `[{ file, error? }]`.
+ */
+function expandPatterns(files) {
+  const out = []
+  for (const f of files) {
+    if (!/[*?]/.test(f) || existsSync(f)) {
+      out.push({ file: f })
+      continue
+    }
+    const dir = dirname(f)
+    const re = new RegExp(
+      '^' + basename(f).replace(/[.+^${}()|[\]\\]/g, '\\$&').replaceAll('*', '.*').replaceAll('?', '.') + '$'
+    )
+    let names = []
+    try {
+      names = readdirSync(dir).filter((n) => re.test(n)).sort()
+    } catch {
+      names = []
+    }
+    if (names.length === 0) out.push({ file: f, error: `không có file nào khớp mẫu "${f}"` })
+    for (const n of names) out.push({ file: join(dir, n) })
+  }
+  return out
+}
+
 function main() {
   const args = parseArgs(process.argv.slice(2))
   const bye = (code) => process.exit(args.exitZero ? 0 : code)
@@ -1373,7 +1402,8 @@ function main() {
      dòng TODO". Một người dùng thử độc lập chỉ ra. */
   /* Đọc MỌI bảng trước rồi mới báo: --trace cần biết mã của các bảng khác trong lượt (xem compareTrace). Thứ tự in giữ
      nguyên thứ tự file. */
-  const tables = args.files.map((file) => {
+  const tables = expandPatterns(args.files).map(({ file, error }) => {
+    if (error !== undefined) return { file, error }
     try {
       return { file, result: parseParity(readFileSync(file, 'utf8')) }
     } catch (err) {

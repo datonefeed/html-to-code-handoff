@@ -103,6 +103,26 @@ sau khi tự chạy bài kiểm thì `--trace` nhắc từng dòng chưa có mã
 K27-K31 tìm ra trong bài thi bug nội bộ, lúc sửa bộ đọc dòng thông tin và trong lượt tấn công độc lập (2026-12-24); các
 lỗi nặng cùng đợt đã sửa - xem CHANGELOG.
 
+- **K32 (nhẹ).** Dòng `Hợp đồng | parity-table v1` không mở bằng `|` chỉ được NHẮC "thêm `| Hợp đồng | … |`"; làm đúng
+  vậy thì nhãn đứng trước `|` hai lần và ĐỎ (câu đỏ đó nói rõ). Đúng ra là sửa dòng có sẵn, không thêm dòng mới.
+- **K33 (nhẹ).** Bảng chưa có dòng DONE mà còn TODO: `check-parity` in cùng lúc "NHẮC … bảng không có lỗ" và "LỖI còn N
+  dòng TODO" - hai câu ngược nhau.
+- **K34 (nhẹ).** `scan-design` từ chối ghi đè bảng đã điền (đúng) nhưng vẫn in "Câu này đã ghi vào đầu bảng" cho câu NHẮC
+  về nguồn thiết kế - thật ra chưa ghi gì.
+- **K35 (vừa, `design-source.mjs`).** Sửa tay file thiết kế CÓ CHỦ Ý thì không cập nhật được sổ nguồn mà vẫn giữ chỗ
+  sửa: `verify` khuyên chạy lại `import`, `import` đòi `--force`, `--force` chép đè mất chỗ sửa. *Cách tránh:* giữ
+  bản sửa trong git, `import --force` rồi chép lại chỗ sửa.
+- **K36 (nhẹ).** Câu báo "mã có ở hơn một bảng" khuyên sinh bảng với `--id-prefix`; bảng đã điền thì `scan` từ chối ghi
+  (đúng), nên phải đổi mã bằng tay trong bảng và trong code - câu báo chưa nói điều đó (mẫu CI đã nói).
+- **K37 (nhẹ).** CHANGELOG 0.4.0 nói chữ khác `đủ` / `nhẹ` ở dòng `Quy trình` là LỖI; thật ra ô trống là `đủ`, và `du`,
+  `nhe` (không dấu) được nhận - đúng như `docs/interop.md` ghi, câu CHANGELOG nói chưa đủ.
+- **K38 (nhẹ, `design-source.mjs`).** `import --expect` lệch mã băm chỉ báo "lệch mã băm: <file>", không in mã mong đợi
+  và mã thật - không biết là gõ nhầm mã hay file hỏng.
+- **K39 (nhẹ).** README.vi, mục Cấu trúc: thiếu `design-source.mjs`, `read-doc.mjs`, `trio-hint.mjs`,
+  `design-link-hint.mjs`; số trang `references/` và số mẫu `templates/` đã cũ.
+
+K32-K39 tìm ra trong vòng "người ngoài" trước v0.4.0 (2026-12-25).
+
 K15-K18 tìm ra ở lượt kiểm độc lập của bản nhận link thiết kế; hai lỗi nặng cùng lượt (sổ ghi "đã đối
 chiếu" cho cả nguồn khi `--expect` chỉ phủ một phần; `SOURCES.JSON` khác hoa / thường chép đè sổ nguồn)
 đã sửa trước khi gộp.

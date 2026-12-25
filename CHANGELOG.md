@@ -115,6 +115,11 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/), đánh số theo 
 - **`--quiet`** không in dòng thành công "Mã truy vết: khớp hai chiều" nữa; dòng NHẮC (cố ý vẫn in) đi sau tên file; trợ
   giúp nói đúng điều đó thay cho "chỉ in khi có lỗi".
 - **Ô hành vi có chữ "x"** ("Xuất") không còn bị đếm thiếu và báo "chỉ có một dấu gạch"; chỉ dấu tick đứng riêng mới bỏ.
+- Vòng "người ngoài" trước phát hành: `check-parity parity-*.md` chạy được cả trên PowerShell / cmd (shell không mở rộng
+  `*` thì script tự mở rộng; không khớp file nào thì nói đúng vậy); hướng dẫn ví dụ `expense-claim` dặn chép ra chỗ khác
+  rồi lại dùng `../../scripts` - nay đi qua biến `P` trỏ tới repo plugin; mẫu CI dặn sinh bảng có tiền tố bằng script
+  trong repo plugin (chép riêng `scan-design.mjs` thì thiếu script nó cần); huy hiệu số bản trong README.vi. Lỗi nhỏ cùng
+  vòng: `docs/known-issues.md` K32-K39.
 
 ### Bộ kiểm dùng chung (người đóng góp)
 

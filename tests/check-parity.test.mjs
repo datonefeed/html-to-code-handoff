@@ -1834,3 +1834,22 @@ test('ô hành vi: chữ "x" trong một từ là chữ thật - chỉ dấu tic
   for (const b of ['Xuất', 'xoay ngang', 'mở hộp Box']) assert.deepEqual(issues(b), [], b)
   for (const b of ['x', 'X', '✓', '×', 'x x', '- x -']) assert.equal(issues(b).length, 1, b)
 })
+
+test('đối số có * mà shell không mở rộng (PowerShell, cmd) vẫn khớp file - lệnh `parity-*.md` của README chạy được', () => {
+  /* Vòng người ngoài v0.4: README và mẫu CI dặn `node scripts/check-parity.mjs parity-*.md`. PowerShell và cmd không
+     mở rộng `*` cho lệnh ngoài, script nhận nguyên chuỗi và báo "không đọc được: ENOENT" - người dùng Windows không
+     biết vì sao. runCliFull gọi không qua shell, nên `*` tới script nguyên như trên PowerShell. */
+  const dir = mkdtempSync(join(tmpdir(), 'glob-'))
+  writeFileSync(join(dir, 'parity-a.md'), table([DONE_ROW], { info: [TEST_RUN] }))
+  writeFileSync(join(dir, 'parity-b.md'), table([DONE_ROW, '| M3 | c | | 3 | việc thứ ba | TODO |'], { info: [TEST_RUN] }))
+  writeFileSync(join(dir, 'ghi-chu.md'), '# không phải bảng\n')
+  const r = runCliFull(join(dir, 'parity-*.md'))
+  assert.equal(r.code, 1, r.out)
+  assert.match(r.out, /parity-a\.md/)
+  assert.match(r.out, /parity-b\.md[\s\S]*còn 1 dòng TODO: M3/)
+  assert.doesNotMatch(r.out, /ghi-chu\.md|ENOENT/)
+  /* Mẫu không khớp file nào: vẫn đỏ (thoát 2), và nói đúng lý do. */
+  const none = runCliFull(join(dir, 'khong-co-*.md'))
+  assert.equal(none.code, 2, none.out)
+  assert.match(none.out, /không có file nào khớp/)
+})
