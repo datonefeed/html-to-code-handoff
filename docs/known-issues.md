@@ -109,7 +109,7 @@ chiếu" cho cả nguồn khi `--expect` chỉ phủ một phần; `SOURCES.JSON
 
 K2, K4, K11, K12, K13 và nửa sau của K14 (`DIFF-<màn>.md` đã có thì không chép đè) đã sửa - xem CHANGELOG.
 
-## Giới hạn có chủ ý (không định sửa ở 0.3.1)
+## Giới hạn có chủ ý
 
 - **Dòng `| Chạy kiểm |` là lời khai.** Nó ghi lệnh, kết quả, người, ngày - kiểm lại được, nhưng
   không nối với một lần chạy CI thật, và có thể cũ nếu code đổi sau đó. Xem

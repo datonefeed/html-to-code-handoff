@@ -1,7 +1,7 @@
 # 0005 - Ngoại lệ: đường link thiết kế dựa vào hành vi quan sát được (thử nghiệm)
 
 - **Ngày:** 2026-12-04
-- **Trạng thái:** đã quyết, đã làm (chưa phát hành)
+- **Trạng thái:** đã quyết, đã làm, phát hành ở v0.4.0
 - **Ngoại lệ của:** luật "tính năng Claude Code chưa xác nhận trong tài liệu chính thức thì không dùng"
   ([claude-code-features.md](../claude-code-features.md), F57 / F58)
 
