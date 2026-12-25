@@ -87,7 +87,7 @@ Thông điệp cần truyền: *dán link thiết kế là đủ - gói kiểm h
 
 | Giây | Trên màn hình | Ghi chú khi quay |
 |---|---|---|
-| 0-3 | dán một dòng: link thiết kế `https://claude.ai/artifact/…` (không kèm câu nào) | **che phần id của link** (khung mờ hoặc thay bằng `…`) - link chỉ người cùng tổ chức mở được, nhưng ai thấy ảnh cũng đọc được |
+| 0-3 | dán một dòng: link thiết kế `https://claude.ai/artifact/…` (không kèm câu nào) | **che phần id và mọi thứ từ `?` của link** (khung mờ hoặc thay bằng `…`) - link có khóa chia sẻ (`?sk=…`) thì người ngoài tổ chức cũng mở được, và ai thấy ảnh cũng đọc được |
 | 3-6 | Claude trả lời: đây là thiết kế 3 màn, chưa viết code, đề nghị chạy `/html-to-code-handoff:scan <link>` | dừng 1 giây ở câu "chưa viết code" |
 | 6-10 | gõ lệnh scan; hiện "Đã đưa 4 file vào design/ … khớp cả 4", rồi dòng đếm của từng màn | cuộn đều, không dừng ở đường dẫn |
 | 10-14 | gõ `/html-to-code-handoff:review <màn>`, bảng chỗ hở hiện ra | để thấy cột "thiết kế ↔ code" |

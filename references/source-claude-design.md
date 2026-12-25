@@ -34,9 +34,10 @@ máy chủ MCP của bản riêng đó, và không hứa tính năng MCP nào.
 dựa vào nó ở đâu cả. Việc nhận link, tải file về và tự chạy quy trình khi bàn giao nằm ở
 `docs/roadmap.md` (mục 7 và 10), và chỉ làm sau khi xác nhận được trong tài liệu chính thức.
 
-**Không đưa link artifact vào repo công khai** - kể cả ví dụ, benchmark hay ghi chú. Link chỉ mở được
-bởi người cùng tổ chức đã được chia sẻ: với người lạ nó là một link chết, và với tổ chức của bạn nó là
-một chỉ dẫn tới thứ không định công khai.
+**Không đưa link artifact vào repo công khai** - kể cả ví dụ, benchmark hay ghi chú. Link **có khóa chia
+sẻ** (phần `?sk=…`) thì người ngoài tổ chức cũng mở được; link không khóa vẫn là một chỉ dẫn tới thứ tổ
+chức của bạn không định công khai. `design-source.mjs import` bỏ phần `?…` / `#…` trước khi ghi
+`design/sources.json`; đã lỡ commit link có khóa thì đổi khóa chia sẻ - xoá file không xoá được lịch sử git.
 
 ## Lịch sử: đã thử MCP, và vì sao không dùng
 
